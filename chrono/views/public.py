@@ -3,15 +3,17 @@
 
 import os
 
-from flask import redirect, render_template, request, send_from_directory, url_for, current_app
+from flask import (current_app, make_response, redirect, render_template, request,
+                   send_from_directory, url_for)
 
 from chrono.db import (_comp_db_path, _connect, _get_competition, get_db)
 from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
 from chrono.results_helpers import (
     _build_dashboard_heats, _finish_screen_data_response, _finish_screen_response, _hub_data,
-    _public_competition, _results_response,
+    _prepare_results_data, _public_competition, _results_response,
 )
+from chrono.views.results import _results_export_response
 
 
 def app_page():
@@ -104,7 +106,53 @@ def public_results(slug):
         return _results_response(conn, comp['id'],
                                  request.args.get('target', '').strip(),
                                  request.args.get('include_auto', '1') == '1',
-                                 public_view=True)
+                                 public_view=True, public_slug=slug)
+    finally:
+        conn.close()
+
+
+def public_results_details(slug):
+    """Публичное автообновление таблицы результатов (без авторизации)."""
+    entry = _public_competition(slug)
+    if not entry:
+        return '', 404
+    path = _comp_db_path(entry)
+    conn = _connect(path)
+    try:
+        _reload_settings_cache_from_db(conn, path)
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        if not comp:
+            return '', 404
+        target = request.args.get('target', '').strip()
+        include_auto = request.args.get('include_auto', '1') == '1'
+        if not target:
+            return '', 400
+        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
+        resp = make_response(render_template('_results_details.html', details=details))
+        heat = (info or {}).get('heat') or {}
+        if heat.get('status'):
+            resp.headers['X-Heat-Status'] = heat['status']
+        return resp
+    finally:
+        conn.close()
+
+
+def public_results_export(slug):
+    """Экспорт результатов в Excel с публичной страницы."""
+    entry = _public_competition(slug)
+    if not entry:
+        return 'Соревнование не найдено', 404
+    conn = _connect(_comp_db_path(entry))
+    try:
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        target = request.args.get('target', '').strip()
+        include_auto = request.args.get('include_auto', '1') == '1'
+        if not comp or not target:
+            return redirect(url_for('public_results', slug=slug))
+        resp = _results_export_response(conn, comp['id'], target, include_auto)
+        if resp is None:
+            return redirect(url_for('public_results', slug=slug, target=target))
+        return resp
     finally:
         conn.close()
 
@@ -161,6 +209,8 @@ RULES = [
     ('/finish-screen/data', 'finish_screen_data', finish_screen_data, ['GET']),
     ('/p/<slug>', 'public_hub', public_hub, ['GET']),
     ('/p/<slug>/results', 'public_results', public_results, ['GET']),
+    ('/p/<slug>/results/details', 'public_results_details', public_results_details, ['GET']),
+    ('/p/<slug>/results/export', 'public_results_export', public_results_export, ['GET']),
     ('/p/<slug>/live', 'public_live', public_live, ['GET']),
     ('/p/<slug>/live/data', 'public_live_data', public_live_data, ['GET']),
     ('/p/<slug>/sl/<int:hid>', 'public_startlist', public_startlist, ['GET']),

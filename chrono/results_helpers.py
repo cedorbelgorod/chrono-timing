@@ -77,7 +77,7 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
                 info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 
-def _results_response(conn, cid, target, include_auto, public_view=False):
+def _results_response(conn, cid, target, include_auto, public_view=False, public_slug=None):
     """Страница результатов для указанной базы (используется и публично)."""
     # без выбора показываем последний старт — публичная страница должна быть сразу осмысленной
     if not target:
@@ -92,7 +92,7 @@ def _results_response(conn, cid, target, include_auto, public_view=False):
                            details=details, info=info, target=target, include_auto=include_auto,
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            qr_svg=_qr_svg(public_url), public_url=public_url,
-                           public_view=public_view)
+                           public_view=public_view, public_slug=public_slug)
 
 def _read_log_tail(path, lines=40):
     """Последние строки лог-файла (без чтения всего файла)."""

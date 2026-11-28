@@ -45,10 +45,17 @@
         </label>
 
         {% if target %}
-            <a href="{{ url_for('results_export', cid=competition.id, target=target, include_auto='1' if include_auto else '0') }}"
+            {% if public_view %}
+            <a href="{{ url_for('public_results_export', slug=public_slug, target=target, include_auto='1' if include_auto else '0') }}"
                style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
                 📥 Экспорт в Excel
             </a>
+            {% else %}
+            <a href="{{ url_for('results_export', cid=competition.id, target=target, include_auto='1' if include_auto else '0') }}"
+               style="display:inline-flex;align-items:center; gap:6px; padding:8px 16px; background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+                📥 Экспорт в Excel
+            </a>
+            {% endif %}
         {% endif %}
     {% endif %}
 </form>
@@ -160,6 +167,7 @@
     const indicator = document.getElementById('live-indicator');
     const CID = {{ competition.id if competition else 'null' }};
     const TARGET = {{ target|tojson }};
+    const DETAILS_URL = {{ (url_for('public_results_details', slug=public_slug) if public_view else url_for('results_details'))|tojson }};
     const INCLUDE_AUTO = {{ 'true' if include_auto else 'false' }};
     let isFetching = false;
     let lastHtml = container ? container.innerHTML.trim() : '';
@@ -172,7 +180,7 @@
 
         try {
             const resp = await fetch(
-                `/results/details?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}`,
+                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}`,
                 { cache: 'no-store' });
             if (resp.ok) {
                 const heatStatus = resp.headers.get('X-Heat-Status');

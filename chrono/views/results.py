@@ -47,63 +47,72 @@ def results_details():
     finally: conn.close()
 
 
+def _results_export_response(conn, cid, target, include_auto):
+    """XLSX с результатами старта/категории. None — если данных нет."""
+    hid, cat_id = None, None
+    if target.startswith('heat:'):
+        try: hid = int(target.split(':', 1)[1])
+        except: pass
+    elif target.startswith('cat:'):
+        try:
+            cat_id = int(target.split(':', 1)[1])
+            h = conn.execute('SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ("running","finished") ORDER BY h.id DESC LIMIT 1', (cat_id, cid)).fetchone()
+            if h: hid = h['id']
+        except: pass
+    if not hid: return None
+    details = _build_results_detail(conn, hid, cat_filter_id=cat_id, include_auto=include_auto)
+    comp = conn.execute('SELECT name FROM competitions WHERE id = ?', (cid,)).fetchone()
+    heat = conn.execute('SELECT heat_number, name FROM heats WHERE id = ?', (hid,)).fetchone()
+    heat_name = f"Старт_{heat['heat_number']}" + (f"_{heat['name']}" if heat['name'] else '')
+    if not details: return None
+    wb = Workbook(); wb.remove(wb.active)
+    for block in details:
+        safe_title = re.sub(r'[\\/*?:\[\]]', '', block['category']['name'])[:31] or "Без категории"
+        ws = wb.create_sheet(title=safe_title)
+        is_itt = block.get('format') == 'itt'
+        if is_itt:
+            headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время", "Отставание"]
+        else:
+            headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог", "Отставание"]
+        ws.append(headers)
+        for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
+        ws.column_dimensions['B' if not is_itt else 'C'].width = 32
+        for row_data in block['rows']:
+            r = row_data['race']
+            if is_itt:
+                row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
+                            r['number'], r['full_name'], r['birth_year'] or '',
+                            'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else ''),
+                            f"{row_data.get('laps_done', 0)} / {row_data.get('laps_total', 1)}",
+                            row_data.get('start_display') or '', row_data.get('finish_display') or '',
+                            row_data['total_display'] or '', row_data['gap_display'] or '']
+                ws.append(row_vals)
+                continue
+            row_vals = [r['number'], r['full_name'], r['birth_year'] or '', 'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
+            for i in range(block['laps_total']):
+                cell_data = row_data['laps'][i]
+                if cell_data:
+                    src = 'AUTO' if cell_data['source'] == 'A' else (cell_data.get('user') or 'M')
+                    row_vals.append(f"{cell_data['cumulative']} ({cell_data['split']}) [{src}]")
+                else:
+                    row_vals.append("")
+            row_vals.extend([row_data['total_display'] or '', row_data['gap_display'] or '']); ws.append(row_vals)
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    filename = re.sub(r'[\\/*?:<>|"]', '_', f"{comp['name']}_{heat_name}.xlsx")
+    return send_file(buf, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
 def results_export():
     conn = get_db()
     try:
         cid = request.args.get('cid', type=int); target = request.args.get('target', '').strip()
         include_auto = request.args.get('include_auto', '1') == '1'
-        if not cid or not target: flash('Не выбраны параметры', 'error'); return redirect(url_for('results_page'))
-        hid, cat_id = None, None
-        if target.startswith('heat:'):
-            try: hid = int(target.split(':', 1)[1])
-            except: pass
-        elif target.startswith('cat:'):
-            try:
-                cat_id = int(target.split(':', 1)[1])
-                h = conn.execute('SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ("running","finished") ORDER BY h.id DESC LIMIT 1', (cat_id, cid)).fetchone()
-                if h: hid = h['id']
-            except: pass
-        if not hid: flash('Данные не найдены', 'error'); return redirect(url_for('results_page', cid=cid, target=target))
-        details = _build_results_detail(conn, hid, cat_filter_id=cat_id, include_auto=include_auto)
-        comp = conn.execute('SELECT name FROM competitions WHERE id = ?', (cid,)).fetchone()
-        heat = conn.execute('SELECT heat_number, name FROM heats WHERE id = ?', (hid,)).fetchone()
-        heat_name = f"Старт_{heat['heat_number']}" + (f"_{heat['name']}" if heat['name'] else '')
-        if not details: flash('Нет данных', 'error'); return redirect(url_for('results_page', cid=cid, target=target))
-        wb = Workbook(); wb.remove(wb.active)
-        for block in details:
-            safe_title = re.sub(r'[\\/*?:\[\]]', '', block['category']['name'])[:31] or "Без категории"
-            ws = wb.create_sheet(title=safe_title)
-            is_itt = block.get('format') == 'itt'
-            if is_itt:
-                headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время", "Отставание"]
-            else:
-                headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог", "Отставание"]
-            ws.append(headers)
-            for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
-            ws.column_dimensions['B' if not is_itt else 'C'].width = 32
-            for row_data in block['rows']:
-                r = row_data['race']
-                if is_itt:
-                    row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
-                                r['number'], r['full_name'], r['birth_year'] or '',
-                                'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else ''),
-                                f"{row_data.get('laps_done', 0)} / {row_data.get('laps_total', 1)}",
-                                row_data.get('start_display') or '', row_data.get('finish_display') or '',
-                                row_data['total_display'] or '', row_data['gap_display'] or '']
-                    ws.append(row_vals)
-                    continue
-                row_vals = [r['number'], r['full_name'], r['birth_year'] or '', 'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
-                for i in range(block['laps_total']):
-                    cell_data = row_data['laps'][i]
-                    if cell_data:
-                        src = 'AUTO' if cell_data['source'] == 'A' else (cell_data.get('user') or 'M')
-                        row_vals.append(f"{cell_data['cumulative']} ({cell_data['split']}) [{src}]")
-                    else:
-                        row_vals.append("")
-                row_vals.extend([row_data['total_display'] or '', row_data['gap_display'] or '']); ws.append(row_vals)
-        buf = io.BytesIO(); wb.save(buf); buf.seek(0)
-        filename = re.sub(r'[\\/*?:<>|"]', '_', f"{comp['name']}_{heat_name}.xlsx")
-        return send_file(buf, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        if not cid or not target:
+            flash('Не выбраны параметры', 'error'); return redirect(url_for('results_page'))
+        resp = _results_export_response(conn, cid, target, include_auto)
+        if resp is None:
+            flash('Нет данных', 'error')
+            return redirect(url_for('results_page', cid=cid, target=target))
+        return resp
     finally: conn.close()
 
 

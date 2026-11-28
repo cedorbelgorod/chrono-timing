@@ -90,6 +90,32 @@ class PublicHubTest(ChronoTestCase):
         self.client.post(f'/heats/{hid}/force_finish')
         self.assertEqual(self.client.get(url).headers.get('X-Heat-Status'), 'finished')
 
+    def test_public_results_details_uses_slug_db(self):
+        hid, p1, p2 = self.itt_heat(laps=(2, 2))
+        self.board('begin')
+        self.board('start')
+        self.lap(1)
+        anon = self.public_client()
+        url = f"/p/{self.comp['slug']}/results/details?target=heat:{hid}&include_auto=1"
+        resp = anon.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('Первый Участник', resp.get_data(as_text=True))
+        self.assertEqual(resp.headers.get('X-Heat-Status'), 'running')
+
+    def test_public_results_page_uses_public_refresh_and_export(self):
+        hid, p1, p2 = self.itt_heat(laps=(2, 2))
+        self.board('begin')
+        self.board('start')
+        slug = self.comp['slug']
+        anon = self.public_client()
+        html = anon.get(f'/p/{slug}/results').get_data(as_text=True)
+        self.assertIn(f'/p/{slug}/results/details', html)
+        self.assertIn(f'/p/{slug}/results/export', html)
+        self.assertNotIn('"DETAILS_URL = "/results/details"', html)
+        xlsx = anon.get(f'/p/{slug}/results/export?target=heat:{hid}&include_auto=1')
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', xlsx.headers.get('Content-Type', ''))
+
     def test_hidden_and_archived_are_404(self):
         self._add_competition('Скрытое', 'hidden-one', hidden=True)
         self._add_competition('Архивное', 'archive-one', archived=True)
