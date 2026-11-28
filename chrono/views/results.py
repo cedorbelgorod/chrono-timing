@@ -15,6 +15,7 @@ from chrono.pdf import (_render_protocol_pdf)
 from chrono.settings import (set_cached_setting)
 from chrono.timing import (_build_results_detail)
 from chrono.catalog import (_to_float)
+from chrono.penalties import has_penalties
 from chrono.results_helpers import (
     _build_protocol, _fetch_weather, _geocode_city, _prepare_results_data, _results_response,
     _save_proto_settings,
@@ -39,7 +40,8 @@ def results_details():
     conn = get_db()
     try:
         _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
-        resp = make_response(render_template('_results_details.html', details=details))
+        resp = make_response(render_template('_results_details.html', details=details,
+                                             has_penalties=has_penalties(conn, cid)))
         heat = (info or {}).get('heat') or {}
         if heat.get('status'):
             resp.headers['X-Heat-Status'] = heat['status']
@@ -70,10 +72,17 @@ def _results_export_response(conn, cid, target, include_auto):
         safe_title = re.sub(r'[\\/*?:\[\]]', '', block['category']['name'])[:31] or "Без категории"
         ws = wb.create_sheet(title=safe_title)
         is_itt = block.get('format') == 'itt'
+        has_pen = has_penalties(conn, cid)
         if is_itt:
-            headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время", "Штраф", "Отставание"]
+            headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время"]
+            if has_pen:
+                headers.append("Штраф")
+            headers.append("Отставание")
         else:
-            headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог", "Штраф", "Отставание"]
+            headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог"]
+            if has_pen:
+                headers.append("Штраф")
+            headers.append("Отставание")
         ws.append(headers)
         for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
         ws.column_dimensions['B' if not is_itt else 'C'].width = 32
@@ -85,7 +94,10 @@ def _results_export_response(conn, cid, target, include_auto):
                             'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else ''),
                             f"{row_data.get('laps_done', 0)} / {row_data.get('laps_total', 1)}",
                             row_data.get('start_display') or '', row_data.get('finish_display') or '',
-                            row_data['total_display'] or '', row_data.get('race', {}).get('penalty_display') or '', row_data['gap_display'] or '']
+                            row_data['total_display'] or '']
+                if has_pen:
+                    row_vals.append(row_data.get('race', {}).get('penalty_display') or '')
+                row_vals.append(row_data['gap_display'] or '')
                 ws.append(row_vals)
                 continue
             row_vals = [r['number'], r['full_name'], r['birth_year'] or '', 'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
@@ -96,8 +108,11 @@ def _results_export_response(conn, cid, target, include_auto):
                     row_vals.append(f"{cell_data['cumulative']} ({cell_data['split']}) [{src}]")
                 else:
                     row_vals.append("")
-            row_vals.extend([row_data['total_display'] or '', row_data['race'].get('penalty_display') or '',
-                             row_data['gap_display'] or '']); ws.append(row_vals)
+            row_vals.append(row_data['total_display'] or '')
+            if has_pen:
+                row_vals.append(row_data['race'].get('penalty_display') or '')
+            row_vals.append(row_data['gap_display'] or '')
+            ws.append(row_vals)
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     filename = re.sub(r'[\\/*?:<>|"]', '_', f"{comp['name']}_{heat_name}.xlsx")
     return send_file(buf, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

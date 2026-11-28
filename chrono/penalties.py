@@ -108,6 +108,15 @@ def ensure_penalties_table(conn):
     conn.execute('CREATE INDEX IF NOT EXISTS idx_penalties_race ON penalties (race_id)')
 
 
+def has_penalties(conn, cid):
+    """Есть ли в соревновании хотя бы один штраф (для показа колонки)."""
+    try:
+        return conn.execute('SELECT 1 FROM penalties WHERE competition_id = ? LIMIT 1',
+                            (cid,)).fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
+
+
 def race_penalties(conn, race_id):
     ensure_penalties_table(conn)
     return [dict(r) for r in conn.execute(

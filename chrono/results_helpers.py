@@ -11,6 +11,7 @@ from chrono.timing import (
     _load_auto_laps_by_race, _load_laps_by_race, prepare_race,
 )
 from chrono.utils import (_qr_svg, _speed_kmh, format_secs_short)
+from chrono.penalties import has_penalties
 
 def _public_competition(slug):
     """Соревнование для публичной страницы: None, если скрыто/архив/нет базы."""
@@ -92,7 +93,8 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
                            details=details, info=info, target=target, include_auto=include_auto,
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            qr_svg=_qr_svg(public_url), public_url=public_url,
-                           public_view=public_view, public_slug=public_slug)
+                           public_view=public_view, public_slug=public_slug,
+                           has_penalties=has_penalties(conn, cid))
 
 def _read_log_tail(path, lines=40):
     """Последние строки лог-файла (без чтения всего файла)."""
@@ -278,6 +280,7 @@ def _build_protocol(conn, cid):
         'dsk': 0,
     }
     return {'settings': s, 'blocks': blocks, 'totals': totals,
+            'has_penalties': has_penalties(conn, cid),
             'format': _comp_format(conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()),
             'date_display': date_display, 'start_display': start_display, 'finish_display': finish_display}
 

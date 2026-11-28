@@ -9,6 +9,7 @@ from flask import (current_app, make_response, redirect, render_template, reques
 from chrono.db import (_comp_db_path, _connect, _get_competition, get_db)
 from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
+from chrono.penalties import has_penalties
 from chrono.results_helpers import (
     _build_dashboard_heats, _finish_screen_data_response, _finish_screen_response, _hub_data,
     _prepare_results_data, _public_competition, _results_response,
@@ -128,7 +129,8 @@ def public_results_details(slug):
         if not target:
             return '', 400
         _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
-        resp = make_response(render_template('_results_details.html', details=details))
+        resp = make_response(render_template('_results_details.html', details=details,
+                                             has_penalties=has_penalties(conn, comp['id'])))
         heat = (info or {}).get('heat') or {}
         if heat.get('status'):
             resp.headers['X-Heat-Status'] = heat['status']

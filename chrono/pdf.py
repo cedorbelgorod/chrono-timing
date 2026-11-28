@@ -188,10 +188,13 @@ def _render_protocol_pdf(comp, data):
     is_itt = data.get('format') == 'itt'
     # ширины подобраны по метрикам DejaVu 8pt: время «16:51:53» ≈ 14,1 мм с отступами,
     # «Отставание» ≈ 18,8 мм, «1:05:21,21» ≈ 16,8 мм — слова не должны рваться
-    col_w = [13, 8, 46, 13, 16, 19, 17, 22, 12, 12]  # мм: масса + «Штраф»
+    has_pen = bool(data.get('has_penalties'))
+    col_w = ([13, 8, 46, 13, 16, 19, 17, 22, 12, 12] if has_pen
+             else [14, 9, 52, 15, 19, 22, 19, 23, 13])  # мм
     if is_itt:
-        # Место, №, ФИО, Год, Город, Команда, Круги, Старт, Финиш, Время, Штраф, Отставание, V.ср
-        col_w = [12, 8, 25, 11, 16, 15, 11, 14, 14, 18, 10, 18, 10]
+        # Место, №, ФИО, Год, Город, Команда, Круги, Старт, Финиш, Время, [Штраф], Отставание, V.ср
+        col_w = ([12, 8, 25, 11, 16, 15, 11, 14, 14, 18, 10, 18, 10] if has_pen
+                 else [12, 8, 26, 12, 18, 17, 12, 15, 15, 19, 21, 11])
     # масштабируем под доступную ширину
     total_mm = sum(col_w)
     col_w = [w * W / total_mm for w in col_w]
@@ -200,7 +203,10 @@ def _render_protocol_pdf(comp, data):
         names = ['Место', '№', 'ФИО', 'Год<br/>рожд.', 'Город', 'Команда']
         if is_itt:
             names += ['Круги', 'Старт', 'Финиш']
-        names += ['Общее<br/>время', 'Штраф', 'Отставание', 'V.ср<br/>км/ч']
+        names.append('Общее<br/>время')
+        if has_pen:
+            names.append('Штраф')
+        names += ['Отставание', 'V.ср<br/>км/ч']
         header = [Paragraph(h, head_c) for h in names]
         body = []
         for r in rows:
@@ -219,9 +225,10 @@ def _render_protocol_pdf(comp, data):
                     Paragraph(str(race.get('start_display') or ''), cell_c),
                     Paragraph(str(race.get('finish_display') or ''), cell_c),
                 ]
+            cells.append(Paragraph(str(race.get('time_display') or 'н/ф'), cell_c))
+            if has_pen:
+                cells.append(Paragraph(str(race.get('penalty_display') or ''), cell_c))
             cells += [
-                Paragraph(str(race.get('time_display') or 'н/ф'), cell_c),
-                Paragraph(str(race.get('penalty_display') or ''), cell_c),
                 Paragraph(str(race.get('gap_display') or ''), cell_c),
                 Paragraph(str(race.get('speed_display') or ''), cell_c),
             ]

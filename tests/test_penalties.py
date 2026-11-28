@@ -101,6 +101,33 @@ class PenaltyTest(ChronoTestCase):
             "SELECT COUNT(*) FROM timing_log WHERE action IN ('penalty_add','penalty_edit','penalty_delete')").fetchone()[0]
         self.assertGreaterEqual(log, 3)
 
+    def _xlsx_headers(self, hid):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        resp = self.client.get(
+            f'/results/export?cid={self.comp["id"]}&target=heat:{hid}&include_auto=1')
+        wb = load_workbook(BytesIO(resp.data))
+        return [c.value for c in wb.worksheets[0][1]]
+
+    def test_penalty_columns_hidden_without_penalties(self):
+        rid, hid = self._setup_race()
+        details = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
+        self.assertNotIn('>Штраф</th>', details)
+        self.assertNotIn('Штраф', self._xlsx_headers(hid))
+        proto = self.client.get('/protocol').get_data(as_text=True)
+        self.assertNotIn('>Штраф</th>', proto)
+        self.assertEqual(self.client.get('/protocol.pdf').status_code, 200)
+
+    def test_penalty_columns_shown_with_penalty(self):
+        rid, hid = self._setup_race()
+        self._add(rid, 'time', 10)
+        details = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
+        self.assertIn('>Штраф</th>', details)
+        self.assertIn('Штраф', self._xlsx_headers(hid))
+        proto = self.client.get('/protocol').get_data(as_text=True)
+        self.assertIn('>Штраф</th>', proto)
+        self.assertEqual(self.client.get('/protocol.pdf').status_code, 200)
+
     def test_penalties_page_with_penalty_renders(self):
         rid, hid = self._setup_race()
         self._add(rid, 'time', 10)
