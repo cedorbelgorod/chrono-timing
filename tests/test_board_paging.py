@@ -21,6 +21,17 @@ class BoardPagingTest(ChronoTestCase):
         self.assertIn('applyPage', html)
         self.assertIn('nextPage', html)
 
+    def test_page_badge_present(self):
+        html = self.client.get('/finish-screen').get_data(as_text=True)
+        self.assertIn('id="fs-page"', html)
+        self.assertIn('экран ', html)
+        self.assertIn(' из ', html)
+
+    def test_qr_removed_from_board_header(self):
+        html = self.client.get('/finish-screen').get_data(as_text=True)
+        self.assertNotIn('fs-qr', html)
+        self.assertNotIn('Текущие<br>результаты', html)
+
     def test_seconds_saved_and_used(self):
         resp = self._save('7')
         self.assertEqual(resp.get_json()['ok'], True)

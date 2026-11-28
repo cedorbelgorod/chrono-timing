@@ -352,13 +352,11 @@ def _build_dashboard_heats(conn, cid):
 def _finish_screen_response(conn, data_url=None):
     """Экран финиша для базы подключения (публично и внутри)."""
     competition = _get_competition(conn)
-    public_url = _public_url()
     try:
         page_seconds = max(3, min(120, int(float(get_cached_setting('board_page_seconds', '10') or 10))))
     except (TypeError, ValueError):
         page_seconds = 10
     return render_template('finish_screen.html', competition=competition, cid=competition['id'],
-                           qr_svg=_qr_svg(public_url), public_url=public_url,
                            data_url=data_url or url_for('finish_screen_data'),
                            page_seconds=page_seconds)
 

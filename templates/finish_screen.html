@@ -65,28 +65,21 @@
         .fs-empty { text-align: center; padding: 60px; font-size: 24px; color: #6b7280; }
 
         .fs-head-right { display: flex; align-items: center; gap: 18px; }
-        /* фиксируем ширину статуса: иначе от смены текста QR сдвигается */
-        #fs-live { display: inline-block; min-width: 170px; text-align: right; }
-        .fs-qr { display: flex; align-items: center; gap: 10px; }
-        .fs-qr-code { background: #fff; padding: 5px; border-radius: 8px; line-height: 0; }
-        .fs-qr-code svg { width: 84px; height: 84px; display: block; }
-        .fs-qr span { font-size: 13px; color: #9ca3af; line-height: 1.3; }
-        @media (max-width: 700px) {
-            .fs-qr { display: none; }
-            .fs-header h1 { font-size: 20px; }
+        .fs-page-badge {
+            display: inline-block; padding: 5px 12px; border-radius: 999px;
+            background: #374151; color: #e5e7eb; font-size: 14px; font-weight: 600;
+            white-space: nowrap;
         }
+        /* фиксируем ширину статуса, чтобы текст не дёргался */
+        #fs-live { display: inline-block; min-width: 170px; text-align: right; }
+
     </style>
 </head>
 <body>
 <div class="fs-header">
     <h1>🏁 Финиш{% if competition %} — {{ competition.name }}{% endif %}</h1>
     <div class="fs-head-right">
-        {% if qr_svg %}
-            <div class="fs-qr" title="{{ public_url }}">
-                <div class="fs-qr-code">{{ qr_svg|safe }}</div>
-                <span>Текущие<br>результаты</span>
-            </div>
-        {% endif %}
+        <span id="fs-page" class="fs-page-badge" hidden></span>
         <span id="fs-live" style="font-size:14px;color:#4ade80">● автообновление</span>
     </div>
 </div>
@@ -99,6 +92,7 @@
     const PAGE_SECONDS = {{ page_seconds|default(10) }};
     const container = document.getElementById('fs-container');
     const indicator = document.getElementById('fs-live');
+    const pageBadge = document.getElementById('fs-page');
     let isFetching = false;
     let lastHtml = '';
     let page = 0;
@@ -133,7 +127,11 @@
 
     function applyPage() {
         const list = cats();
-        if (!list.length) { perPage = 0; return; }
+        if (!list.length) {
+            perPage = 0;
+            if (pageBadge) pageBadge.hidden = true;
+            return;
+        }
         const per = computePerPage(list);
         perPage = per;
         const pages = Math.max(1, Math.ceil(list.length / per));
@@ -142,6 +140,14 @@
             const visible = index >= page * per && index < (page + 1) * per;
             cat.style.display = visible ? '' : 'none';
         });
+        if (pageBadge) {
+            if (pages > 1) {
+                pageBadge.hidden = false;
+                pageBadge.textContent = 'экран ' + (page + 1) + ' из ' + pages;
+            } else {
+                pageBadge.hidden = true;
+            }
+        }
     }
 
     function nextPage() {
