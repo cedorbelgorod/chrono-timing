@@ -101,6 +101,16 @@ class PenaltyTest(ChronoTestCase):
             "SELECT COUNT(*) FROM timing_log WHERE action IN ('penalty_add','penalty_edit','penalty_delete')").fetchone()[0]
         self.assertGreaterEqual(log, 3)
 
+    def test_penalties_page_with_penalty_renders(self):
+        rid, hid = self._setup_race()
+        self._add(rid, 'time', 10)
+        html = self.client.get(f'/penalties?heat={hid}').get_data(as_text=True)
+        self.assertIn('+10', html)
+        self.assertIn('Штрафной Спортсмен', html)
+        pid = self.conn.execute('SELECT MAX(id) FROM penalties').fetchone()[0]
+        edit_html = self.client.get(f'/penalties?heat={hid}&edit={pid}').get_data(as_text=True)
+        self.assertIn('Изменить штраф', edit_html)
+
     def test_penalties_page_and_reasons(self):
         rid, hid = self._setup_race()
         html = self.client.get(f'/penalties?heat={hid}').get_data(as_text=True)
