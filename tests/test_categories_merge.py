@@ -34,8 +34,10 @@ class CategoriesMergeTest(ChronoTestCase):
                 (self.comp['id'], number, name, gender, birth_year, cat))
         return cur.lastrowid
 
-    def _merge(self, target, ids, ajax=True):
+    def _merge(self, target, ids, ajax=True, delete_sources=False):
         data = {'target_id': target, 'ids': ids}
+        if delete_sources:
+            data['delete_sources'] = '1'
         headers = {'X-Requested-With': 'fetch'} if ajax else {}
         return self.client.post(f'/competitions/{self.comp["id"]}/categories/merge',
                                 data=data, headers=headers)
@@ -53,7 +55,7 @@ class CategoriesMergeTest(ChronoTestCase):
         b = self._add('Юноши 15-17', 'M', '15-17', laps=1, sort=9)
         p1 = self._participant(1, 'Первый', a, 'M', 2012)   # 14 лет — подходит
         p2 = self._participant(2, 'Второй', b, 'M', 2008)   # 18 лет — не подходит
-        resp = self._merge(a, [a, b])
+        resp = self._merge(a, [a, b], delete_sources=True)
         data = resp.get_json()
         self.assertTrue(data['ok'])
         self.assertEqual(data['moved'], 1)
@@ -70,6 +72,21 @@ class CategoriesMergeTest(ChronoTestCase):
             row = self.conn.execute(
                 'SELECT category_id FROM participants WHERE id = ?', (pid,)).fetchone()
             self.assertEqual(row['category_id'], a)
+
+    def test_sources_kept_by_default(self):
+        self.login_admin()
+        a = self._add('Цель', 'M', '')
+        b = self._add('Источник', 'M', '')
+        p = self._participant(1, 'Первый', b)
+        resp = self._merge(a, [a, b])
+        self.assertTrue(resp.get_json()['ok'])
+        self.assertIsNotNone(self._cat(b))
+        row = self.conn.execute(
+            'SELECT category_id FROM participants WHERE id = ?', (p,)).fetchone()
+        self.assertEqual(row['category_id'], a)
+        left = self.conn.execute(
+            'SELECT COUNT(*) FROM participants WHERE category_id = ?', (b,)).fetchone()[0]
+        self.assertEqual(left, 0)
 
     def test_target_conditions_unchanged_when_merging_other_gender(self):
         self.login_admin()
@@ -105,7 +122,7 @@ class CategoriesMergeTest(ChronoTestCase):
             self.conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)',
                               (hid, b))
             self.conn.execute("UPDATE heats SET status = 'finished' WHERE id = ?", (hid,))
-        resp = self._merge(a, [a, b])
+        resp = self._merge(a, [a, b], delete_sources=True)
         self.assertTrue(resp.get_json()['ok'])
         self.assertIsNone(self._cat(b))
         rows = self.conn.execute(
@@ -155,7 +172,7 @@ class CategoriesMergeTest(ChronoTestCase):
         a = self._add('Цель', 'M', '')
         b = self._add('Источник', 'M', '')
         self._participant(1, 'Первый', b)
-        self._merge(a, [a, b])
+        self._merge(a, [a, b], delete_sources=True)
         html = self.client.get(f'/competitions/{self.comp["id"]}/categories').get_data(as_text=True)
         self.assertIn('class="cat-cnt', html)
         self.assertNotIn('Источник', html)

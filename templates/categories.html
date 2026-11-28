@@ -716,11 +716,16 @@ body.modal-open { overflow: hidden; }
             <p class="merge-lead">
                 Участники переезжают в выбранную категорию. Её название, круги, порядок и условия
                 (пол и возраст) не меняются. Участники, которые не подходят под условия, будут
-                подсвечены в списке участников. Остальные выбранные категории удаляются.
+                подсвечены в списке участников. Исходные категории можно удалить галочкой ниже;
+                по умолчанию они остаются пустыми.
             </p>
             <div class="merge-targets" id="merge-targets"></div>
         </div>
         <div class="dialog-foot">
+            <label class="set-check" style="margin-right:auto">
+                <input type="checkbox" name="delete_sources" value="1">
+                Удалить исходные категории
+            </label>
             <button type="button" class="btn btn-sm btn-ghost" data-merge-close>Отмена</button>
             <button type="submit" class="btn btn-sm btn-primary">Объединить</button>
         </div>

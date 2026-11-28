@@ -652,6 +652,7 @@ def categories_merge(cid):
             return 'Не найдено', 404
         raw_ids = [v for v in request.form.getlist('ids') if str(v).strip()]
         raw_target = (request.form.get('target_id') or '').strip()
+        delete_sources = request.form.get('delete_sources') in ('1', 'on', 'true')
         try:
             ids = sorted({int(v) for v in raw_ids})
             target = int(raw_target)
@@ -702,9 +703,10 @@ def categories_merge(cid):
                 (target, *sources))
             conn.execute(f'DELETE FROM heat_categories WHERE category_id IN ({s_ph})',
                          tuple(sources))
-            conn.execute(
-                f'DELETE FROM categories WHERE competition_id = ? AND id IN ({s_ph})',
-                (cid, *sources))
+            if delete_sources:
+                conn.execute(
+                    f'DELETE FROM categories WHERE competition_id = ? AND id IN ({s_ph})',
+                    (cid, *sources))
 
         mismatch = 0
         for p in conn.execute(
@@ -714,7 +716,8 @@ def categories_merge(cid):
                 mismatch += 1
 
         msg = (f'Объединено: {len(sources)} → «{target_cat["name"]}»; '
-               f'участников переехало: {moved}')
+               f'участников переехало: {moved}'
+               + ('' if delete_sources else '; исходные категории сохранены'))
         flash(msg, 'success')
         if mismatch:
             flash(f'Условия целевой категории не менялись: {mismatch} участн. '
