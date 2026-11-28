@@ -98,6 +98,17 @@ class ManualMenuTest(ChronoTestCase):
         resp = self.client.post(f'/manual/race/{rid}/undo')
         self.assertFalse(resp.get_json()['ok'])
 
+    def test_heat_view_with_dnf_does_not_crash(self):
+        from chrono.timing import _build_heat_view
+        rid, hid = self._setup(laps_done=1)
+        self.client.post(f'/manual/race/{rid}/dnf')
+        heat = self.conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+        view = _build_heat_view(self.conn, heat)
+        races = [r for c in view['categories'] for r in c['races']]
+        dnf = next(r for r in races if r['id'] == rid)
+        self.assertEqual(dnf['status'], 'dnf')
+        self.assertEqual(dnf['gap_kind'], '')
+
     def test_restore_after_dnf_from_races(self):
         rid, hid = self._setup(laps_done=1)
         self.client.post(f'/manual/race/{rid}/dnf')

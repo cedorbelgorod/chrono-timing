@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Маршруты ручного хронометража и табло старта."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
 
@@ -186,76 +186,173 @@ def manual_active():
     finally: conn.close()
 
 
+def _parse_numbers(raw):
+    """Разбирает ввод: «8,15» / «8.15» / «8» → ([8, 15], None)."""
+    text = (raw or '').strip()
+    if not text:
+        return [], 'Пустой номер'
+    parts = [p.strip() for p in text.replace('.', ',').split(',')]
+    parts = [p for p in parts if p]
+    if not parts:
+        return [], 'Пустой номер'
+    numbers = []
+    for part in parts:
+        try:
+            value = int(part)
+        except ValueError:
+            return [], f'«{part}» — не число'
+        if value <= 0:
+            return [], f'«{part}» — неверный номер'
+        numbers.append(value)
+    return numbers, None
+
+
+def _manual_record(conn, cid, number_int, now, judge, judge_id):
+    """Одна отметка (круг или финиш) на заданное время.
+
+    Используется и одиночным вводом, и массовым (несколько номеров через запятую).
+    """
+    now_ts = now.strftime('%H:%M:%S')
+    action_ts = now.isoformat()
+    race = conn.execute(
+        'SELECT r.*, p.full_name, h.min_lap_time FROM races r '
+        'JOIN participants p ON p.id = r.participant_id '
+        'JOIN heats h ON h.id = r.heat_id '
+        'WHERE r.competition_id = ? AND p.number = ? AND r.status = "running" '
+        'ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
+    if not race:
+        with conn:
+            _log_timing(conn, 'manual', 'lap', False, reason='Участник не найден среди активных',
+                        competition_id=cid, number=number_int, user_login=judge)
+        return {'ok': False, 'number': number_int, 'full_name': None,
+                'message': 'не найден среди активных', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False}
+
+    min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
+    merged = _build_merged_laps(conn, race['id'], min_lap)
+    laps_done = len(merged)
+
+    if laps_done < race['laps_total']:
+        last_time = (datetime.fromisoformat(merged[-1]['time']) if merged
+                     else datetime.fromisoformat(race['start_time']))
+        spent = (now - last_time).total_seconds()
+        if spent < min_lap:
+            with conn:
+                _log_timing(conn, 'manual', 'lap', False, reason='Слишком быстрый круг',
+                            competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                            participant_id=race['participant_id'], number=number_int,
+                            full_name=race['full_name'], user_login=judge,
+                            detail=f'{spent:.1f} с < {min_lap} с')
+            return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                    'message': f'слишком быстро (< {min_lap} с). Отменено',
+                    'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
+
+        is_last_lap = (laps_done + 1) == race['laps_total']
+        with conn:
+            lap_id = conn.execute(
+                'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login) '
+                'VALUES (?, ?, ?, ?, ?)',
+                (race['id'], laps_done + 1, now.isoformat(), judge_id, judge)).lastrowid
+            if is_last_lap:
+                _process_race_finish(conn, race, now.isoformat(), force=False)
+            _log_timing(conn, 'manual', 'finish' if is_last_lap else 'lap', True,
+                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                        participant_id=race['participant_id'], number=number_int,
+                        full_name=race['full_name'], user_login=judge,
+                        detail=f'Круг {laps_done + 1}/{race["laps_total"]}')
+        if is_last_lap:
+            session['last_action'] = {'type': 'finish', 'id': race['id'], 'lap_id': lap_id,
+                                      'time': now.timestamp()}
+            return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+                    'action': f'ФИНИШ (круг {laps_done + 1}/{race["laps_total"]})',
+                    'time': now_ts, 'action_ts': action_ts, 'is_finish': True,
+                    'race_id': race['id']}
+        session['last_action'] = {'type': 'lap', 'id': lap_id, 'time': now.timestamp()}
+        return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+                'action': f'Круг {laps_done + 1}/{race["laps_total"]}',
+                'time': now_ts, 'action_ts': action_ts, 'is_finish': False,
+                'race_id': race['id']}
+
+    # все круги уже пройдены — дополнительная отметка закрывает финиш
+    with conn:
+        _process_race_finish(conn, race, now.isoformat(), force=False)
+        _log_timing(conn, 'manual', 'finish', True, competition_id=cid,
+                    heat_id=race['heat_id'], race_id=race['id'],
+                    participant_id=race['participant_id'], number=number_int,
+                    full_name=race['full_name'], user_login=judge,
+                    detail=f'Финиш (кругов {laps_done}/{race["laps_total"]})')
+    session['last_action'] = {'type': 'finish', 'id': race['id'], 'time': now.timestamp()}
+    return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+            'action': 'ФИНИШ', 'time': now_ts, 'action_ts': action_ts, 'is_finish': True,
+            'race_id': race['id']}
+
+
 def manual_action():
-    cid = request.form.get('competition_id', type=int); number_str = request.form.get('number', '').strip()
+    cid = request.form.get('competition_id', type=int)
+    number_str = request.form.get('number', '').strip()
     def back(): return redirect(url_for('manual_page', cid=cid)) if cid else redirect(url_for('manual_page'))
     if not cid or not number_str: return back()
-    _now = datetime.now(); now_ts = _now.strftime('%H:%M:%S'); action_ts = _now.isoformat()
+    _now = datetime.now()
     judge = session.get('user'); judge_id = session.get('user_id')
     conn = get_db()
     try:
-        def log(ok, action, reason=None, detail=None, race=None, number=None, full_name=None):
-            _log_timing(conn, 'manual', action, ok, reason=reason, competition_id=cid,
-                        heat_id=race['heat_id'] if race is not None else None,
-                        race_id=race['id'] if race is not None else None,
-                        participant_id=race['participant_id'] if race is not None else None,
-                        number=number, full_name=full_name, user_login=judge, detail=detail)
-
-        def done(last):
-            """Общий выход: JSON для быстрого ввода или редирект для формы."""
+        numbers, error = _parse_numbers(number_str)
+        if error:
+            now_ts = _now.strftime('%H:%M:%S')
+            last = {'ok': False, 'number': number_str, 'message': error,
+                    'time': now_ts, 'action_ts': _now.isoformat(), 'is_finish': False}
+            with conn:
+                _log_timing(conn, 'manual', 'lap', False, reason=error,
+                            competition_id=cid, number=number_str, user_login=judge)
             session['manual_last'] = last; _push_manual_log(last)
             if request.form.get('json') == '1': return jsonify(last)
             return back()
 
-        try: number_int = int(number_str)
-        except:
-            last = {'ok': False, 'number': number_str, 'message': 'Номер должен быть числом', 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
-            with conn: log(False, 'lap', reason='Номер должен быть числом', detail=number_str, number=number_str)
-            return done(last)
+        # дубли убираем, порядок сохраняем
+        unique = []
+        for n in numbers:
+            if n not in unique:
+                unique.append(n)
+        dropped = len(numbers) - len(unique)
+        is_mass = len(unique) > 1
 
-        race = conn.execute('SELECT r.*, p.full_name, h.min_lap_time FROM races r JOIN participants p ON p.id = r.participant_id JOIN heats h ON h.id = r.heat_id WHERE r.competition_id = ? AND p.number = ? AND r.status = "running" ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
-        if not race:
-            last = {'ok': False, 'number': number_int, 'message': 'не найден среди активных', 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
-            with conn: log(False, 'lap', reason='Участник не найден среди активных', number=number_int)
-            return done(last)
+        results = []
+        for index, number in enumerate(unique):
+            results.append(_manual_record(conn, cid, number,
+                                          _now + timedelta(seconds=0.1 * index),
+                                          judge, judge_id))
 
-        min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
-        merged = _build_merged_laps(conn, race['id'], min_lap)
-        laps_done = len(merged)
-        now = datetime.now()
+        if not is_mass:
+            last = results[0]
+            session['manual_last'] = last
+            _push_manual_log(last)
+            if request.form.get('json') == '1': return jsonify(last)
+            return back()
 
-        if laps_done < race['laps_total']:
-            last_time = datetime.fromisoformat(merged[-1]['time']) if merged else datetime.fromisoformat(race['start_time'])
-            spent = (now - last_time).total_seconds()
-            if spent < min_lap:
-                last = {'ok': False, 'number': number_int, 'full_name': race['full_name'], 'message': f'слишком быстро (< {min_lap} с). Отменено', 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
-                with conn: log(False, 'lap', reason='Слишком быстрый круг', race=race,
-                               number=number_int, full_name=race['full_name'],
-                               detail=f'{spent:.1f} с < {min_lap} с')
-                return done(last)
-            is_last_lap = (laps_done + 1) == race['laps_total']
-            with conn:
-                lap_id = conn.execute('INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login) VALUES (?, ?, ?, ?, ?)',
-                                      (race['id'], laps_done + 1, now.isoformat(), judge_id, judge)).lastrowid
-                if is_last_lap: _process_race_finish(conn, race, now.isoformat(), force=False)
-                log(True, 'finish' if is_last_lap else 'lap', race=race, number=number_int,
-                    full_name=race['full_name'], detail=f'Круг {laps_done + 1}/{race["laps_total"]}')
-            if is_last_lap:
-                session['last_action'] = {'type': 'finish', 'id': race['id'], 'lap_id': lap_id,
-                                          'time': now.timestamp()}
-                last = {'ok': True, 'number': number_int, 'full_name': race['full_name'], 'action': f'ФИНИШ (круг {laps_done + 1}/{race["laps_total"]})', 'time': now_ts, 'action_ts': action_ts, 'is_finish': True}
-            else:
-                session['last_action'] = {'type': 'lap', 'id': lap_id, 'time': now.timestamp()}
-                last = {'ok': True, 'number': number_int, 'full_name': race['full_name'], 'action': f'Круг {laps_done + 1}/{race["laps_total"]}', 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
-        else:
-            with conn:
-                _process_race_finish(conn, race, now.isoformat(), force=False)
-                log(True, 'finish', race=race, number=number_int, full_name=race['full_name'],
-                    detail=f'Финиш (кругов {laps_done}/{race["laps_total"]})')
-            session['last_action'] = {'type': 'finish', 'id': race['id'], 'time': now.timestamp()}
-            last = {'ok': True, 'number': number_int, 'full_name': race['full_name'], 'action': 'ФИНИШ', 'time': now_ts, 'action_ts': action_ts, 'is_finish': True}
-        return done(last)
-    finally: conn.close()
+        # массовый ввод: в журнал — каждая отметка, время первой = момент ввода
+        for result in results:
+            _push_manual_log(result)
+        applied = [r['number'] for r in results if r['ok']]
+        failed = [r['number'] for r in results if not r['ok']]
+        parts = [f'Массовый ввод: {len(applied)} из {len(results)}']
+        if failed:
+            parts.append('не отмечены: ' + ', '.join(str(n) for n in failed))
+        if dropped:
+            parts.append(f'дубли пропущены: {dropped}')
+        message = '; '.join(parts)
+        summary = {
+            'ok': bool(applied), 'mass': True, 'number': number_str, 'message': message,
+            'action': f'Массовый ввод ({len(results)})', 'time': results[-1]['time'],
+            'action_ts': results[-1]['action_ts'],
+            'is_finish': any(r.get('is_finish') for r in results),
+            'applied': applied, 'failed': failed,
+        }
+        session['manual_last'] = summary
+        if request.form.get('json') == '1':
+            return jsonify(summary)
+        return back()
+    finally:
+        conn.close()
 
 
 def _manual_race(conn, rid):

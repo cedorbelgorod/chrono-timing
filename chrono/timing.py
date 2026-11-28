@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Домен хронометража: заезды, круги, финиши, результаты, стартовый протокол."""
+import math
 import os
 import sqlite3
 import time
@@ -383,26 +384,46 @@ def _count_races(races):
     return counts
 
 def _assign_category_gaps(races):
-    """Проставляет gap_display/gap_kind внутри одной категории: лидер + отставание от него."""
+    """Проставляет gap_display/gap_kind внутри одной категории: лидер + отставание от него.
+
+    DNF и ещё едущие не имеют конечного sort_time — для них отставание не считаем,
+    иначе inf попадает в format_secs_short (OverflowError).
+    """
+    def finished(r):
+        st = r.get('sort_time')
+        return r.get('status') == 'ok' and st is not None and math.isfinite(st)
+
     leader = None
     for r in races:
         if not r['laps']:
             continue
-        if (leader is None
-                or len(r['laps']) > len(leader['laps'])
-                or (len(r['laps']) == len(leader['laps']) and r['sort_time'] < leader['sort_time'])):
+        if leader is None:
+            leader = r
+            continue
+        better = False
+        if len(r['laps']) > len(leader['laps']):
+            better = True
+        elif len(r['laps']) == len(leader['laps']):
+            if finished(r) and not finished(leader):
+                better = True
+            elif finished(r) and finished(leader) and r['sort_time'] < leader['sort_time']:
+                better = True
+        if better:
             leader = r
 
+    leader_ok = bool(leader and finished(leader))
     for r in races:
         gap, kind = '', ''
-        if leader and r['laps']:
+        status = r.get('status')
+        if leader and r['laps'] and status in ('ok', 'lapped'):
             if r['id'] == leader['id']:
-                gap, kind = 'лидер', 'leader'
+                if leader_ok:
+                    gap, kind = 'лидер', 'leader'
             else:
                 lap_diff = len(leader['laps']) - len(r['laps'])
                 if lap_diff > 0:
                     gap, kind = f'+{lap_diff} кр.', 'laps'
-                else:
+                elif leader_ok and finished(r):
                     diff = r['sort_time'] - leader['sort_time']
                     if diff >= 0.05:
                         gap = f'+{diff:.1f}' if diff < 60 else '+' + format_secs_short(diff)
