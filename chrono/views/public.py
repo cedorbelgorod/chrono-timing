@@ -161,8 +161,10 @@ def public_live(slug):
     entry = _public_competition(slug)
     if not entry:
         return 'Соревнование не найдено', 404
-    conn = _connect(_comp_db_path(entry))
+    path = _comp_db_path(entry)
+    conn = _connect(path)
     try:
+        _reload_settings_cache_from_db(conn, path)
         return _finish_screen_response(conn, url_for('public_live_data', slug=slug))
     finally:
         conn.close()

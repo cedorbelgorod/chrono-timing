@@ -61,6 +61,7 @@ def competitions_list():
         settings['itt_countdown_sound'] = get_cached_setting('itt_countdown_sound', '1')
         settings['start_date'] = get_cached_setting('start_date', '')
         settings['rating_column'] = _active_rating_column()
+        settings['board_page_seconds'] = get_cached_setting('board_page_seconds', '10')
         protocol_filled = bool((settings.get('proto_title') or '').strip())
         rating_count, rating_updated, _raw_columns = _ratings_stats()
         rating_columns = _ratings_columns()
@@ -227,6 +228,28 @@ def competition_edit(cid):
             return jsonify({'ok': True, 'name': name})
         flash('Название сохранено', 'success'); return redirect(url_for('competitions_list'))
     finally: conn.close()
+
+
+def competition_board_save():
+    """Автоперелистывание групп на табло: секунды на страницу."""
+    is_ajax = request.headers.get('X-Requested-With') == 'fetch'
+    raw = (request.form.get('board_page_seconds') or '').strip()
+    try:
+        value = int(float(raw))
+    except (TypeError, ValueError):
+        value = 10
+    value = max(3, min(120, value))
+    conn = get_db()
+    try:
+        _get_competition(conn)
+        with conn:
+            set_cached_setting(conn, 'board_page_seconds', str(value))
+        if is_ajax:
+            return jsonify({'ok': True, 'value': value})
+        flash('Настройка табло сохранена', 'success')
+        return redirect(url_for('competitions_list'))
+    finally:
+        conn.close()
 
 
 def competition_links(cid):
@@ -1559,6 +1582,7 @@ def participants_import_confirm(cid):
 RULES = [
     ('/competitions', 'competitions_list', competitions_list, ['GET']),
     ('/competition/format', 'competition_format_save', competition_format_save, ['POST']),
+    ('/competition/board', 'competition_board_save', competition_board_save, ['POST']),
     ('/competition/rating', 'competition_rating_save', competition_rating_save, ['POST']),
     ('/competition/rating/refresh', 'competition_rating_refresh', competition_rating_refresh, ['POST']),
     ('/competition/start-date', 'competition_start_date_save', competition_start_date_save, ['POST']),

@@ -59,6 +59,26 @@
     </div>
 
     <div class="set-row">
+        <div class="set-label">Табло финиша</div>
+        <div class="set-value">
+            <div class="set-inline">
+                <span>Автоперелистывание групп, с</span>
+                <input type="number" name="board_page_seconds" min="3" max="120" step="1"
+                       value="{{ settings.board_page_seconds }}"
+                       data-autosave-url="{{ url_for('competition_board_save') }}"
+                       data-autosave-field="board_page_seconds"
+                       data-autosave-status="#board-status"
+                       style="width:90px">
+                <span class="save-status" id="board-status"></span>
+            </div>
+            <div class="set-hint">
+                Табло показывает столько групп, сколько помещается без прокрутки;
+                следующие группы сменяются через это время и идут по кругу.
+            </div>
+        </div>
+    </div>
+
+    <div class="set-row">
         <div class="set-label">Формат стартов</div>
         <div class="set-value">
             <div class="set-static">

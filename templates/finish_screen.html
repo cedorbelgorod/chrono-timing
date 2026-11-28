@@ -96,10 +96,62 @@
 <script>
 (function () {
     const CID = {{ cid or 'null' }};
+    const PAGE_SECONDS = {{ page_seconds|default(10) }};
     const container = document.getElementById('fs-container');
     const indicator = document.getElementById('fs-live');
     let isFetching = false;
     let lastHtml = '';
+    let page = 0;
+    let perPage = 0;
+
+    function cats() {
+        return Array.from(container.querySelectorAll('.fs-cat'));
+    }
+
+    /** Сколько групп помещается в экран без вертикальной прокрутки. */
+    function computePerPage(list) {
+        if (!list.length) return 0;
+        list.forEach(cat => { cat.style.display = ''; });
+        const title = container.querySelector('.fs-heat-title');
+        let titleH = 0;
+        if (title) {
+            titleH = title.getBoundingClientRect().height +
+                (parseFloat(getComputedStyle(title).marginBottom) || 0);
+        }
+        const available = window.innerHeight - container.getBoundingClientRect().top - titleH - 28;
+        let used = 0;
+        let count = 0;
+        for (const cat of list) {
+            const h = cat.getBoundingClientRect().height +
+                (parseFloat(getComputedStyle(cat).marginBottom) || 0);
+            if (count > 0 && used + h > available) break;
+            used += h;
+            count += 1;
+        }
+        return Math.max(1, count);
+    }
+
+    function applyPage() {
+        const list = cats();
+        if (!list.length) { perPage = 0; return; }
+        const per = computePerPage(list);
+        perPage = per;
+        const pages = Math.max(1, Math.ceil(list.length / per));
+        if (page >= pages) page = 0;
+        list.forEach((cat, index) => {
+            const visible = index >= page * per && index < (page + 1) * per;
+            cat.style.display = visible ? '' : 'none';
+        });
+    }
+
+    function nextPage() {
+        const list = cats();
+        if (!list.length) return;
+        const per = perPage || computePerPage(list);
+        if (!per || list.length <= per) return;   // всё помещается — не листаем
+        page = (page + 1) % Math.max(1, Math.ceil(list.length / per));
+        applyPage();
+    }
 
     async function refresh() {
         if (!CID || isFetching) return;
@@ -111,6 +163,7 @@
                 if (html === lastHtml) return;   // данные не изменились — не трогаем разметку
                 lastHtml = html;
                 container.innerHTML = html;
+                applyPage();
                 if (indicator) {
                     indicator.textContent = '● обновлено';
                     indicator.style.color = '#4ade80';
@@ -131,6 +184,12 @@
 
     refresh();
     setInterval(refresh, 2000);
+    setInterval(nextPage, Math.max(3, PAGE_SECONDS) * 1000);
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(applyPage, 250);
+    });
 })();
 </script>
 </body>
