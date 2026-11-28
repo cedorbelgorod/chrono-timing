@@ -15,8 +15,9 @@ class ManualFinishedFixTest(ChronoTestCase):
         cid = self.comp['id']
         cat = self.add_category('Категория', 1, 1)
         pid = self.add_participant(7, 'Финишировавший', cat)
+        pid2 = self.add_participant(8, 'Ещё Едет', cat)
         hid = self.add_heat(number=1, fmt='itt')
-        self.add_to_heat(hid, [pid])
+        self.add_to_heat(hid, [pid, pid2])
         start = datetime.now() - timedelta(minutes=5)
         with self.conn:
             self.conn.execute("UPDATE heats SET status = 'running', format = 'itt', min_lap_time = 0 WHERE id = ?",
@@ -49,6 +50,17 @@ class ManualFinishedFixTest(ChronoTestCase):
         self.assertIn('class="m-finished-row', html)
         self.assertIn('data-number="7"', html)
         self.assertIn('Отменить финиш', html)
+
+    def test_finished_heat_not_shown(self):
+        cid, rid = self._setup()
+        self._finish(cid, rid)
+        # старт завершён — карточка отмены не должна показываться
+        with self.conn:
+            self.conn.execute("UPDATE heats SET status = 'finished' WHERE id = (SELECT heat_id FROM races WHERE id = ?)",
+                              (rid,))
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertNotIn('class="m-finished-row', html)
+        self.assertNotIn('id="m-finished-wrap"', html)
 
     def test_undo_from_finished_card_returns_to_active(self):
         cid, rid = self._setup()

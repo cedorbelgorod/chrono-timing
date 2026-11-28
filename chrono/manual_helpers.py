@@ -38,7 +38,7 @@ def _finished_races(conn, cid, limit=100):
         "       c.name AS category_name "
         "FROM races r JOIN participants p ON p.id = r.participant_id "
         "JOIN heats h ON h.id = r.heat_id LEFT JOIN categories c ON c.id = p.category_id "
-        "WHERE r.competition_id = ? AND r.status = 'ok' "
+        "WHERE r.competition_id = ? AND r.status = 'ok' AND h.status = 'running' "
         "ORDER BY r.id DESC LIMIT ?", (cid, limit)).fetchall()
     out = []
     for row in rows:
