@@ -205,7 +205,7 @@ def _render_protocol_pdf(comp, data):
             names += ['Круги', 'Старт', 'Финиш']
         names.append('Общее<br/>время')
         if has_pen:
-            names.append('Штраф')
+            names.append('Штраф,<br/>с')
         names += ['Отставание', 'V.ср<br/>км/ч']
         header = [Paragraph(h, head_c) for h in names]
         body = []
@@ -227,7 +227,7 @@ def _render_protocol_pdf(comp, data):
                 ]
             cells.append(Paragraph(str(race.get('time_display') or 'н/ф'), cell_c))
             if has_pen:
-                cells.append(Paragraph(str(race.get('penalty_display') or ''), cell_c))
+                cells.append(Paragraph(str(race.get('penalty_display') or '—'), cell_c))
             cells += [
                 Paragraph(str(race.get('gap_display') or ''), cell_c),
                 Paragraph(str(race.get('speed_display') or ''), cell_c),

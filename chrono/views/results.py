@@ -76,12 +76,12 @@ def _results_export_response(conn, cid, target, include_auto):
         if is_itt:
             headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время"]
             if has_pen:
-                headers.append("Штраф")
+                headers.append("Штраф, с")
             headers.append("Отставание")
         else:
             headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог"]
             if has_pen:
-                headers.append("Штраф")
+                headers.append("Штраф, с")
             headers.append("Отставание")
         ws.append(headers)
         for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
@@ -96,7 +96,7 @@ def _results_export_response(conn, cid, target, include_auto):
                             row_data.get('start_display') or '', row_data.get('finish_display') or '',
                             row_data['total_display'] or '']
                 if has_pen:
-                    row_vals.append(row_data.get('race', {}).get('penalty_display') or '')
+                    row_vals.append(row_data.get('race', {}).get('penalty_display') or '—')
                 row_vals.append(row_data['gap_display'] or '')
                 ws.append(row_vals)
                 continue
@@ -110,7 +110,7 @@ def _results_export_response(conn, cid, target, include_auto):
                     row_vals.append("")
             row_vals.append(row_data['total_display'] or '')
             if has_pen:
-                row_vals.append(row_data['race'].get('penalty_display') or '')
+                row_vals.append(row_data['race'].get('penalty_display') or '—')
             row_vals.append(row_data['gap_display'] or '')
             ws.append(row_vals)
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)

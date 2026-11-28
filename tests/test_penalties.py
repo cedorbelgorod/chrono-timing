@@ -112,21 +112,33 @@ class PenaltyTest(ChronoTestCase):
     def test_penalty_columns_hidden_without_penalties(self):
         rid, hid = self._setup_race()
         details = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
-        self.assertNotIn('>Штраф</th>', details)
-        self.assertNotIn('Штраф', self._xlsx_headers(hid))
+        self.assertNotIn('>Штраф, с</th>', details)
+        self.assertFalse(any(str(h).startswith('Штраф') for h in self._xlsx_headers(hid)))
         proto = self.client.get('/protocol').get_data(as_text=True)
-        self.assertNotIn('>Штраф</th>', proto)
+        self.assertNotIn('>Штраф, с</th>', proto)
         self.assertEqual(self.client.get('/protocol.pdf').status_code, 200)
 
     def test_penalty_columns_shown_with_penalty(self):
         rid, hid = self._setup_race()
         self._add(rid, 'time', 10)
         details = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
-        self.assertIn('>Штраф</th>', details)
-        self.assertIn('Штраф', self._xlsx_headers(hid))
+        self.assertIn('>Штраф, с</th>', details)
+        self.assertTrue(any(str(h).startswith('Штраф') for h in self._xlsx_headers(hid)))
         proto = self.client.get('/protocol').get_data(as_text=True)
-        self.assertIn('>Штраф</th>', proto)
+        self.assertIn('>Штраф, с</th>', proto)
         self.assertEqual(self.client.get('/protocol.pdf').status_code, 200)
+
+    def test_results_row_matches_header_columns(self):
+        import re
+        rid, hid = self._setup_race()
+        self._add(rid, 'time', 10)
+        html = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
+        table = re.search(r'<table class="results-table">.*?</table>', html, re.S).group(0)
+        heads = len(re.findall(r'<th\b', table))
+        first_row = re.search(r'<tbody>.*?</tr>', table, re.S).group(0)
+        cells = len(re.findall(r'<td\b', first_row))
+        self.assertEqual(heads, cells)
+        self.assertEqual(heads, 10)  # ITT + штраф
 
     def test_penalties_page_with_penalty_renders(self):
         rid, hid = self._setup_race()

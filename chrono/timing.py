@@ -758,13 +758,13 @@ def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
 
             if r['status'] == 'ok':
                 total_short = format_secs_short(r['sort_time']) if r['sort_time'] != float('inf') else '—'
-                total_display = f"{total_short} (+{r['laps_behind']} кр.)" if r['laps_behind'] > 0 else total_short
+                total_display = total_short
                 if leader and r['id'] == leader['id']: gap = '—'
                 elif leader and leader['sort_time'] is not None:
                     gap = f"+{r['laps_behind']} кр." if r['laps_behind'] > 0 else ('+' + format_secs_short(r['sort_time'] - leader['sort_time']) if r['sort_time'] - leader['sort_time'] > 0.0005 else '—')
                 else: gap = ''
             elif r['status'] == 'lapped':
-                total_display = f"+{r['laps_behind']} кр."; gap = total_display
+                total_display = '—'; gap = f"+{r['laps_behind']} кр."
             elif r['status'] in ('dnf', 'dns', 'dsq'):
                 total_display = r['status'].upper(); gap = ''
             else:

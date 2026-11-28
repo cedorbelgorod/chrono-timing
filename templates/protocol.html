@@ -123,7 +123,7 @@
                             <th style="width:74px">Финиш</th>
                         {% endif %}
                         <th style="width:96px">Общее время</th>
-                        {% if has_penalties %}<th style="width:76px">Штраф</th>{% endif %}
+                        {% if has_penalties %}<th style="width:84px">Штраф, с</th>{% endif %}
                         <th style="width:96px">Отставание</th>
                         <th style="width:66px">V.ср км/ч</th>
                     </tr>
@@ -142,7 +142,7 @@
                             <td class="c mono">{{ r.finish_display or '' }}</td>
                         {% endif %}
                         <td class="c">{{ r.time_display or 'н/ф' }}</td>
-                        {% if has_penalties %}<td class="c">{{ r.penalty_display or '' }}</td>{% endif %}
+                        {% if has_penalties %}<td class="c">{{ r.penalty_display or '—' }}</td>{% endif %}
                         <td class="c">{{ r.gap_display }}</td>
                         <td class="c">{{ r.speed_display }}</td>
                     </tr>
