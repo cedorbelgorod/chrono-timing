@@ -29,6 +29,17 @@ class DefaultStartOrderTest(ChronoTestCase):
         for mode in ('category', 'name', 'number'):
             self.assertIn(mode + ':', value)
 
+    def test_heat_create_without_form_value_uses_default(self):
+        cat = self.add_category('Категория', 1, 1)
+        p1 = self.add_participant(1, 'Первый', cat)
+        self.client.post('/races/create_heat', data={
+            'competition_id': self.comp['id'],
+            'participant_ids': [p1],
+            'min_lap_time': '5',
+        })
+        heat = self.conn.execute('SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
+        self.assertEqual(heat['start_order'], DEFAULT_START_ORDER)
+
     def test_heat_create_uses_default_order(self):
         cat = self.add_category('Категория', 1, 1)
         p1 = self.add_participant(1, 'Первый', cat)

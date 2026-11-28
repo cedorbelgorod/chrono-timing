@@ -41,7 +41,7 @@ def races_page():
             'finish_on_leader': get_cached_setting('heat_finish_on_leader', '1') == '1',
             'auto_enabled': get_cached_setting('heat_auto_enabled', '1') == '1',
             'min_lap_time': _min_lap_default,
-            'start_order': get_cached_setting('heat_start_order', 'default') or 'default',
+            'start_order': 'default',
         }
         if competition:
             comp_key = session.get('comp') or _db_key(conn)
@@ -141,9 +141,6 @@ def heat_create():
     finish_on_leader = 1 if request.form.get('finish_on_leader') else 0; auto_enabled = 1 if request.form.get('auto_enabled') else 0
     min_lap_time = request.form.get('min_lap_time', type=float)
     if min_lap_time is None or min_lap_time < 0: min_lap_time = 5.0
-    start_order = (request.form.get('start_order') or 'default').strip()
-    if start_order not in SORT_MODES:
-        start_order = 'default'
     heat_name = (request.form.get('name') or '').strip()[:120] or None
     start_now = request.form.get('start_now') == '1'
     if not cid or not participant_ids: flash('Выберите хотя бы одного участника', 'error'); return redirect(url_for('races_page', cid=cid))
@@ -177,11 +174,7 @@ def heat_create():
         new_num = conn.execute('SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?', (cid,)).fetchone()[0] + 1
         active_count, dns_count, selected_set = 0, 0, set(participant_ids)
         with conn:
-            if start_order == 'default':
-                spec = _parse_sort_spec(get_cached_setting('default_start_order', DEFAULT_START_ORDER))
-            else:
-                spec = [(start_order, _default_dir(start_order))] + [
-                    (m, _default_dir(m)) for m in SORT_MODES if m != start_order]
+            spec = _parse_sort_spec(get_cached_setting('default_start_order', DEFAULT_START_ORDER))
             hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, auto_enabled, format, start_order, start_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, auto_enabled, heat_fmt, _format_sort_spec(spec), 'asc')).lastrowid
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
             group_ids = list(category_ids) + ([0] if has_no_category else [])
@@ -201,7 +194,6 @@ def heat_create():
             set_cached_setting(conn, 'heat_finish_on_leader', finish_on_leader)
             set_cached_setting(conn, 'heat_auto_enabled', auto_enabled)
             set_cached_setting(conn, 'heat_min_lap_time', min_lap_time)
-            set_cached_setting(conn, 'heat_start_order', start_order)
         new_label = heat_name or f'Старт №{new_num}'
         if start_now:
             heat_row = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
