@@ -27,7 +27,7 @@
             <td>{{ r.full_name }}</td>
             <td>{{ r.birth_year or '' }}</td>
             <td>{{ r.category or '' }}</td>
-            <td class="mono">{{ r.rating if r.rating else '—' }}</td>
+            <td class="mono">{{ r.rating_display }}</td>
             <td class="mono">{{ r.laps or 1 }}</td>
             <td>{{ r.city or '' }}</td>
             <td>{{ r.team or '' }}</td>

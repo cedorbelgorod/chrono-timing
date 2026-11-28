@@ -23,6 +23,15 @@ class StartlistTest(ChronoTestCase):
         self.assertIn('>2<', html)
         self.assertIn('>3<', html)
 
+    def test_rating_is_integer(self):
+        hid, p1, p2 = self._prepare()
+        with self.conn:
+            self.conn.execute('UPDATE heat_participants SET rating = 134.0 WHERE heat_id = ? AND participant_id = ?',
+                              (hid, p1))
+        html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
+        self.assertIn('134', html)
+        self.assertNotIn('134.0', html)
+
     def test_page_has_rating_and_category_groups(self):
         hid, p1, p2 = self._prepare()
         html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)

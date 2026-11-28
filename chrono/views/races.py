@@ -600,7 +600,7 @@ def startlist_xlsx(hid):
                     r['full_name'],
                     r['birth_year'] or '',
                     r['category'],
-                    r.get('rating') or '',
+                    r.get('rating_display') if r.get('rating_display') != '—' else '',
                     r.get('laps') or 1,
                     r['city'],
                     r['team'],

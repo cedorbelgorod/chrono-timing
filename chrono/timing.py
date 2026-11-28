@@ -652,11 +652,16 @@ def _heat_start_rows(conn, heat):
                 else:
                     planned = start_at.strftime('%H:%M:%S')
         actual = (r['start_time'] or '')[11:19] if r['race_id'] is not None and not is_dns else ''
+        try:
+            rating_value = int(float(r['rating'] or 0))
+        except (TypeError, ValueError):
+            rating_value = 0
         out.append({
             'participant_id': r['participant_id'],
             'position': position if not is_dns else None,
             'number': r['number'],
-            'rating': r['rating'] or 0,
+            'rating': rating_value,
+            'rating_display': str(rating_value) if rating_value else '—',
             'full_name': r['full_name'],
             'birth_year': r['birth_year'],
             'category': r['category_name'] or '',

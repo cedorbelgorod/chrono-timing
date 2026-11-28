@@ -105,7 +105,7 @@ def _render_startlist_pdf(comp, data):
                 Paragraph(esc(r['full_name']), cell),
                 Paragraph(str(r['birth_year'] or ''), cell_c),
                 Paragraph(esc(r['category']), cell),
-                Paragraph(str(r.get('rating') or '—'), cell_c),
+                Paragraph(str(r.get('rating_display') or '—'), cell_c),
                 Paragraph(str(r.get('laps') or 1), cell_c),
                 Paragraph(esc(r['city']), cell),
                 Paragraph(esc(r['team']), cell),
