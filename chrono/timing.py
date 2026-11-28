@@ -837,6 +837,7 @@ def _build_races_heats(conn, cid):
         laps_map = _load_laps_by_race(conn, [r['id'] for r in race_rows])
         hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], []), include_auto=True) for r in race_rows]
 
+        hd['category_groups'] = []
         if h['status'] == 'finished':
             multi_cat = len(hd['categories']) > 1
             hd['races'].sort(key=lambda r: (
@@ -844,6 +845,14 @@ def _build_races_heats(conn, cid):
                   r['category_name'] or '') if multi_cat else ())
                 + (2 if r['status'] == 'dnf' else (3 if r['status'] == 'dns' else (4 if r['status'] == 'dsq' else 0)),
                    -len(r['laps']), r.get('sort_time', float('inf')), r['number'])))
+            if multi_cat:
+                for r in hd['races']:
+                    name = r.get('category_name') or 'Без категории'
+                    key = (r.get('category_sort') if r.get('category_sort') is not None else 10 ** 9,
+                           name)
+                    if not hd['category_groups'] or hd['category_groups'][-1]['key'] != key:
+                        hd['category_groups'].append({'key': key, 'name': name, 'races': []})
+                    hd['category_groups'][-1]['races'].append(r)
         hd['races_total'] = sum(1 for r in hd['races'] if r['status'] != 'dns')
         hd['races_finished'] = sum(1 for r in hd['races'] if r['status'] in ('ok', 'dnf', 'lapped'))
         if h['started_at']:

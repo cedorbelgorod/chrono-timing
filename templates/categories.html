@@ -804,6 +804,18 @@ body.modal-open { overflow: hidden; }
         if (best) best.checked = true;
         dialog.hidden = false;
     });
+
+    // Предвыбор из карточки завершённого старта: ?merge_ids=1,2
+    var mergeIds = (new URLSearchParams(location.search).get('merge_ids') || '')
+        .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (mergeIds.length >= 2) {
+        checks.forEach(function (c) {
+            var row = c.closest('tr');
+            if (row && mergeIds.indexOf(String(row.dataset.id)) !== -1) c.checked = true;
+        });
+        updateButton();
+        if (!openBtn.disabled) openBtn.click();
+    }
 })();
 </script>
 

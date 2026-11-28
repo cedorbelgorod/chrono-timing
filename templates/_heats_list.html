@@ -369,13 +369,13 @@
                         {# ===== FINISHED ===== #}
                         <form method="post" action="{{ url_for('heat_mark_dnf', hid=h.id) }}">
                             {% if h.categories|length > 1 %}
-                                {% for category_name, races_in_cat in h.races|groupby('category_name') %}
+                                {% for group in h.category_groups %}
                                     <details class="cat-result-group" open>
                                         <summary class="cat-result-summary">
-                                            <b>{{ category_name or 'Без категории' }}</b>
-                                            <small>({{ races_in_cat|length }} уч.)</small>
+                                            <b>{{ group.name }}</b>
+                                            <small>({{ group.races|length }} уч.)</small>
                                         </summary>
-                                        {{ render_races_table(races_in_cat) }}
+                                        {{ render_races_table(group.races) }}
                                     </details>
                                 {% endfor %}
                             {% else %}
@@ -385,6 +385,13 @@
                                 <button type="submit" class="btn btn-secondary">
                                     💾 Сохранить DNF
                                 </button>
+                                {% if h.categories|length > 1 %}
+                                <a class="btn btn-sm btn-ghost"
+                                   href="{{ url_for('categories_list', cid=competition.id, merge_ids=h.categories|map(attribute='id')|join(',')) }}"
+                                   title="Объединить категории этого старта">
+                                    🔗 Объединить категории
+                                </a>
+                                {% endif %}
                                 <a href="{{ url_for('auto_page', cid=competition.id, hid=h.id) }}" class="btn btn-sm btn-secondary">
                                     📡 Авто
                                 </a>

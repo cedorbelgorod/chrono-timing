@@ -96,15 +96,31 @@ class CategoriesMergeTest(ChronoTestCase):
         self.assertIn('row-mismatch', html)
         self.assertIn('не тот пол', html)
 
-    def test_forbidden_when_used_in_finished_heat(self):
+    def test_allowed_when_used_in_finished_heat(self):
         self.login_admin()
-        a = self._add('Пустая', 'M', '')
+        a = self._add('Цель', 'M', '')
         b = self._add('Использованная', 'M', '')
         hid = self.add_heat(number=1)
         with self.conn:
             self.conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)',
                               (hid, b))
             self.conn.execute("UPDATE heats SET status = 'finished' WHERE id = ?", (hid,))
+        resp = self._merge(a, [a, b])
+        self.assertTrue(resp.get_json()['ok'])
+        self.assertIsNone(self._cat(b))
+        rows = self.conn.execute(
+            'SELECT category_id FROM heat_categories WHERE heat_id = ?', (hid,)).fetchall()
+        self.assertEqual([r['category_id'] for r in rows], [a])
+
+    def test_forbidden_when_used_in_running_heat(self):
+        self.login_admin()
+        a = self._add('Пустая', 'M', '')
+        b = self._add('Бегущая', 'M', '')
+        hid = self.add_heat(number=1)
+        with self.conn:
+            self.conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)',
+                              (hid, b))
+            self.conn.execute("UPDATE heats SET status = 'running' WHERE id = ?", (hid,))
         resp = self._merge(a, [a, b])
         self.assertFalse(resp.get_json()['ok'])
         self.assertIn('участвовавшие', resp.get_json()['error'])

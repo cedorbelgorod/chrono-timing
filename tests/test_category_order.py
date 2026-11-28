@@ -65,6 +65,14 @@ class CategoryOrderTest(ChronoTestCase):
         self.assertEqual([c['name'] for c in heat['categories']], ['Яблоко', 'Апельсин'])
         self.assertEqual([r['category_name'] for r in heat['races']], ['Яблоко', 'Апельсин'])
 
+    def test_races_heats_category_groups_order(self):
+        cid, hid = self._setup()
+        heats = _build_races_heats(self.conn, cid)
+        heat = next(h for h in heats if h['id'] == hid)
+        self.assertEqual([g['name'] for g in heat['category_groups']], ['Яблоко', 'Апельсин'])
+        html = self.client.get('/races').get_data(as_text=True)
+        self.assertLess(html.find('<b>Яблоко</b>'), html.find('<b>Апельсин</b>'))
+
     def test_participants_category_filter_order(self):
         self._setup()
         html = self.client.get(f'/competitions/{self.comp["id"]}').get_data(as_text=True)

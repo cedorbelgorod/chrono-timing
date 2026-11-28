@@ -678,7 +678,7 @@ def categories_merge(cid):
             'JOIN heats h ON h.id = hc.heat_id '
             'LEFT JOIN races r ON r.heat_id = h.id '
             f'WHERE c.id IN ({s_ph}) '
-            "AND (h.status IN ('running', 'finished') OR r.id IS NOT NULL) "
+            "AND h.status = 'running' "
             'ORDER BY c.name', tuple(sources)).fetchall()
         if used:
             names = ', '.join(f'«{r["name"]}»' for r in used)
