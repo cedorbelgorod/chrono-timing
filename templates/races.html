@@ -76,12 +76,13 @@
                 <label class="ch-switch">
                     <span>Порядок старта</span>
                     <select name="start_order" class="ch-num" style="width:auto">
-                        <option value="number" {{ 'selected' if heat_defaults.start_order not in ('category', 'name', 'rating') }}>По номеру</option>
+                        <option value="default" {{ 'selected' if heat_defaults.start_order not in ('number', 'category', 'name', 'rating') }}>По умолчанию (из настроек)</option>
+                        <option value="number" {{ 'selected' if heat_defaults.start_order == 'number' }}>По номеру</option>
                         <option value="category" {{ 'selected' if heat_defaults.start_order == 'category' }}>По категории, затем номер</option>
                         <option value="name" {{ 'selected' if heat_defaults.start_order == 'name' }}>По ФИО</option>
                         <option value="rating" {{ 'selected' if heat_defaults.start_order == 'rating' }}>По рейтингу (лучшие выше)</option>
                     </select>
-                    <small>по возрастанию</small>
+                    <small>порядок и направления меняются в карточке старта</small>
                 </label>
             </div>
 

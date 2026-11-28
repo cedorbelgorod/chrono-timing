@@ -32,9 +32,12 @@
     {% if data.finished %} · финишировали {{ data.finished }}{% endif %}
 </div>
 
+{% for group in data.category_groups %}
+<h3 class="slt-cat">{{ group.name }} <small>({{ group.rows|length }})</small></h3>
 <div class="slt-scroll">
-    {% include "_startlist_table.html" %}
+    {% with rows=group.rows %}{% include "_startlist_table.html" %}{% endwith %}
 </div>
+{% endfor %}
 
 <div class="slt-foot">
     <span>Главный судья ____________________</span>
@@ -55,6 +58,9 @@
 .slt .c-num { width: 64px; }
 .slt .c-year { width: 56px; }
 .slt .c-cat { width: 170px; }
+.slt .c-rating { width: 70px; }
+.slt-cat { margin: 18px 0 6px; font-size: 15px; color: #374151; }
+.slt-cat small { color: #6b7280; font-weight: 400; }
 .slt .c-laps { width: 58px; }
 .slt .c-city { width: 120px; }
 .slt .c-team { width: 140px; }

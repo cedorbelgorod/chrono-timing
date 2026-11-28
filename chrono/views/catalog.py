@@ -15,7 +15,8 @@ from chrono.settings import (
     PROTOCOL_DEFAULTS, RACE_FORMATS, _comp_format, _competition_start_year,
     _reload_settings_cache_from_db, get_cached_setting, set_cached_setting,
 )
-from chrono.timing import (_heat_participant_counts)
+from chrono.timing import (DEFAULT_START_ORDER, _format_sort_spec, _heat_participant_counts,
+                           _parse_sort_spec, _sort_spec_view)
 from chrono.utils import (_age_range_hint, _age_range_years, _format_age_range,
                           _normalize_gender, _parse_age_range, _parse_year, _slugify)
 from chrono.catalog import (
@@ -62,6 +63,8 @@ def competitions_list():
         settings['start_date'] = get_cached_setting('start_date', '')
         settings['rating_column'] = _active_rating_column()
         settings['board_page_seconds'] = get_cached_setting('board_page_seconds', '10')
+        settings['default_start_order'] = get_cached_setting('default_start_order', DEFAULT_START_ORDER)
+        default_sort_spec = _sort_spec_view(_parse_sort_spec(settings['default_start_order']))
         protocol_filled = bool((settings.get('proto_title') or '').strip())
         rating_count, rating_updated, _raw_columns = _ratings_stats()
         rating_columns = _ratings_columns()
@@ -75,7 +78,8 @@ def competitions_list():
                                formats=RACE_FORMATS, protocol_filled=protocol_filled,
                                rating_columns=rating_columns, rating_count=rating_count,
                                rating_updated=rating_updated,
-                               default_rating_column=DEFAULT_RATING_COLUMN)
+                               default_rating_column=DEFAULT_RATING_COLUMN,
+                               default_sort_spec=default_sort_spec)
     finally: conn.close()
 
 
@@ -228,6 +232,24 @@ def competition_edit(cid):
             return jsonify({'ok': True, 'name': name})
         flash('Название сохранено', 'success'); return redirect(url_for('competitions_list'))
     finally: conn.close()
+
+
+def competition_start_order_save():
+    """Сортировка стартов по умолчанию (порядок и направления ключей)."""
+    is_ajax = request.headers.get('X-Requested-With') == 'fetch'
+    raw = (request.form.get('default_start_order') or '').strip()
+    value = _format_sort_spec(_parse_sort_spec(raw))
+    conn = get_db()
+    try:
+        _get_competition(conn)
+        with conn:
+            set_cached_setting(conn, 'default_start_order', value)
+        if is_ajax:
+            return jsonify({'ok': True, 'value': value})
+        flash('Сортировка стартов сохранена', 'success')
+        return redirect(url_for('competitions_list'))
+    finally:
+        conn.close()
 
 
 def competition_board_save():
@@ -1586,6 +1608,7 @@ RULES = [
     ('/competitions', 'competitions_list', competitions_list, ['GET']),
     ('/competition/format', 'competition_format_save', competition_format_save, ['POST']),
     ('/competition/board', 'competition_board_save', competition_board_save, ['POST']),
+    ('/competition/start-order', 'competition_start_order_save', competition_start_order_save, ['POST']),
     ('/competition/rating', 'competition_rating_save', competition_rating_save, ['POST']),
     ('/competition/rating/refresh', 'competition_rating_refresh', competition_rating_refresh, ['POST']),
     ('/competition/start-date', 'competition_start_date_save', competition_start_date_save, ['POST']),

@@ -17,6 +17,9 @@ SORT_MODES = ('number', 'category', 'name', 'rating')
 SORT_LABELS = {'number': 'По номеру', 'category': 'По категории', 'name': 'По ФИО',
                'rating': 'По рейтингу'}
 
+# порядок старта по умолчанию: категория и рейтинг — от большего к меньшему
+DEFAULT_START_ORDER = 'category:desc,rating:desc,name:asc,number:asc'
+
 
 def _default_dir(mode):
     """Направление по умолчанию: рейтинг — по убыванию (лучшие выше)."""
@@ -43,6 +46,13 @@ def _parse_sort_spec(raw):
 def _format_sort_spec(spec):
     """[(mode, dir)] → «category:asc,name:asc,number:asc»."""
     return ','.join(f'{mode}:{direction}' for mode, direction in spec)
+
+
+def _sort_spec_view(spec):
+    """[(mode, dir)] → [{mode, dir, label, arrow}] для шаблонов."""
+    return [{'mode': mode, 'dir': direction, 'label': SORT_LABELS[mode],
+             'arrow': '↑' if direction == 'asc' else '↓'}
+            for mode, direction in spec]
 
 
 def _heat_sort_spec(heat):
@@ -667,7 +677,15 @@ def _heat_startlist_data(conn, heat, comp):
     total = sum(1 for r in rows if r['status'] != 'dns')
     started = sum(1 for r in rows if r['status'] in ('running', 'finished'))
     finished = sum(1 for r in rows if r['status'] == 'finished')
+    groups, order = {}, []
+    for r in rows:
+        name = r['category'] or 'Без категории'
+        if name not in groups:
+            groups[name] = []
+            order.append(name)
+        groups[name].append(r)
     return {
+        'category_groups': [{'name': name, 'rows': groups[name]} for name in order],
         'heat': {
             'id': heat['id'],
             'number': heat['heat_number'],
@@ -865,10 +883,7 @@ def _build_races_heats(conn, cid):
         hd['is_itt'] = _heat_format(h) == 'itt'
         hd['start_order'] = (hd.get('start_order') or 'number')
         hd['start_dir'] = (hd.get('start_dir') or 'asc')
-        hd['sort_spec'] = [
-            {'mode': mode, 'dir': direction, 'label': SORT_LABELS[mode],
-             'arrow': '↑' if direction == 'asc' else '↓'}
-            for mode, direction in _heat_sort_spec(h)]
+        hd['sort_spec'] = _sort_spec_view(_heat_sort_spec(h))
         hd['start_at_local'] = (hd.get('start_at') or '')[:16]
         hd['start_at_display'] = _fmt_start_at(hd.get('start_at'))
         hd['interval'] = _itt_interval()

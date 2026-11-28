@@ -29,6 +29,8 @@
         .slt tr.slt-finished { background: #f0fdf4; }
         .slt-note { font-size: 12px; color: #6b7280; }
         .mono { font-variant-numeric: tabular-nums; }
+        .cat-head { margin: 14px 0 6px; font-size: 15px; }
+        .cat-head small { color: #6b7280; font-weight: 400; }
         .foot { margin-top: 12px; font-size: 12px; color: #9ca3af; text-align: center; }
         .wrap .slt-scroll { overflow-x: auto; }
         @media (max-width: 760px) {
@@ -58,9 +60,12 @@
             · участников {{ data.total }}
         </div>
     </div>
+    {% for group in data.category_groups %}
+    <h2 class="cat-head">{{ group.name }} <small>({{ group.rows|length }})</small></h2>
     <div class="card slt-scroll">
-        {% include "_startlist_table.html" %}
+        {% with rows=group.rows %}{% include "_startlist_table.html" %}{% endwith %}
     </div>
+    {% endfor %}
     <div class="foot">Обновляется автоматически</div>
 </div>
 </body>

@@ -79,6 +79,31 @@
     </div>
 
     <div class="set-row">
+        <div class="set-label">Сортировка стартов</div>
+        <div class="set-value">
+            <div class="dso" id="dso-chips">
+                {% for it in default_sort_spec %}
+                <button type="button" class="dso-chip" draggable="true"
+                        data-mode="{{ it.mode }}" data-dir="{{ it.dir }}"
+                        title="Перетащите, чтобы изменить приоритет; нажмите, чтобы сменить направление">
+                    {{ it.label }} <span class="dso-arrow">{{ it.arrow }}</span>
+                </button>
+                {% endfor %}
+            </div>
+            <input type="hidden" id="dso-value" name="default_start_order"
+                   value="{{ settings.default_start_order }}"
+                   data-autosave-url="{{ url_for('competition_start_order_save') }}"
+                   data-autosave-field="default_start_order"
+                   data-autosave-status="#dso-status">
+            <span class="save-status" id="dso-status"></span>
+            <div class="set-hint">
+                Порядок по умолчанию для новых стартов: категория и рейтинг — от большего
+                к меньшему. В карточке старта порядок можно изменить.
+            </div>
+        </div>
+    </div>
+
+    <div class="set-row">
         <div class="set-label">Формат стартов</div>
         <div class="set-value">
             <div class="set-static">
@@ -237,6 +262,18 @@
 .set-hint { font-size: 12px; color: #9ca3af; line-height: 1.45; }
 .set-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; }
 .set-inline input { width: 90px; }
+.dso { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.dso-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; font-size: 12px; font-weight: 600; font-family: inherit;
+    cursor: grab; user-select: none;
+    border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 7px;
+    transition: background .12s, border-color .12s, color .12s;
+}
+.dso-chip:hover { background: #f3f4f6; }
+.dso-chip:active { cursor: grabbing; }
+.dso-chip.dragging { opacity: .45; }
+.dso-arrow { font-size: 13px; color: #2563eb; }
 .set-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; }
 .set-check input { width: 16px; height: 16px; accent-color: #2563eb; }
 .set-inline-fields { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
@@ -391,6 +428,56 @@
             closeDialog();
             setStatus('', '');
         }
+    });
+})();
+</script>
+
+<script>
+/* Сортировка стартов по умолчанию: перетаскивание ключей, клик — направление. */
+(function () {
+    var box = document.getElementById('dso-chips');
+    var val = document.getElementById('dso-value');
+    if (!box || !val) return;
+
+    function sync() {
+        val.value = [].map.call(box.querySelectorAll('.dso-chip'), function (c) {
+            return c.dataset.mode + ':' + c.dataset.dir;
+        }).join(',');
+        val.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    var drag = null, moved = false;
+    box.addEventListener('click', function (e) {
+        var chip = e.target.closest('.dso-chip');
+        if (!chip) return;
+        if (moved) { moved = false; return; }
+        chip.dataset.dir = chip.dataset.dir === 'asc' ? 'desc' : 'asc';
+        chip.querySelector('.dso-arrow').textContent = chip.dataset.dir === 'asc' ? '↑' : '↓';
+        sync();
+    });
+    box.addEventListener('dragstart', function (e) {
+        var chip = e.target.closest('.dso-chip');
+        if (!chip) return;
+        drag = chip;
+        chip.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+    });
+    box.addEventListener('dragend', function () {
+        if (drag) drag.classList.remove('dragging');
+        drag = null;
+    });
+    box.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        var target = e.target.closest('.dso-chip');
+        if (!target || !drag || target === drag) return;
+        var rect = target.getBoundingClientRect();
+        var before = e.clientX < rect.left + rect.width / 2;
+        box.insertBefore(drag, before ? target : target.nextSibling);
+        moved = true;
+    });
+    box.addEventListener('drop', function (e) {
+        e.preventDefault();
+        sync();
     });
 })();
 </script>

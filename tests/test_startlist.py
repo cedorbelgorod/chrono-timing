@@ -23,6 +23,26 @@ class StartlistTest(ChronoTestCase):
         self.assertIn('>2<', html)
         self.assertIn('>3<', html)
 
+    def test_page_has_rating_and_category_groups(self):
+        hid, p1, p2 = self._prepare()
+        html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
+        self.assertIn('>Рейтинг<', html)
+        self.assertIn('slt-cat', html)
+
+    def test_xlsx_has_rating_column(self):
+        hid, p1, p2 = self._prepare()
+        resp = self.client.get(f'/heats/{hid}/startlist.xlsx')
+        wb = load_workbook(io.BytesIO(resp.data))
+        rows = list(wb.active.iter_rows(values_only=True))
+        header = next(r for r in rows if r and r[0] == '№ п/п')
+        self.assertIn('Рейтинг', header)
+
+    def test_public_startlist_has_rating(self):
+        hid, p1, p2 = self._prepare()
+        token = self.client.post(f'/heats/{hid}/startlist_link').get_json()['token']
+        html = self.public_client().get(f'/sl/{token}').get_data(as_text=True)
+        self.assertIn('Рейтинг', html)
+
     def test_pdf(self):
         hid, p1, p2 = self._prepare()
         resp = self.client.get(f'/heats/{hid}/startlist.pdf')

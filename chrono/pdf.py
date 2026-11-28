@@ -80,46 +80,57 @@ def _render_startlist_pdf(comp, data):
                            st(8.5, None, TA_CENTER)))
     story.append(Spacer(1, 4 * mm))
 
-    widths_mm = [11, 13, 36, 11, 26, 12, 18, 20, 19, 20]
+    widths_mm = [11, 12, 34, 10, 24, 12, 10, 16, 18, 17, 18]
     scale = 186.0 / sum(widths_mm)
     col_w = [w * scale * mm for w in widths_mm]
-    head = ['№<br/>п/п', 'Номер', 'ФИО', 'Год', 'Категория', 'Круги',
+    head = ['№<br/>п/п', 'Номер', 'ФИО', 'Год', 'Категория', 'Рейтинг', 'Круги',
             'Город', 'Команда', 'Время<br/>старта', 'Прим.']
     head_style = st(8, bold, TA_CENTER, 9.5)
     cell = st(8, None, TA_LEFT, 9.5)
     cell_c = st(8, None, TA_CENTER, 9.5)
-    body = [[Paragraph(h, head_style) for h in head]]
-    for r in data['rows']:
-        note = ''
-        if r['status'] == 'dns':
-            note = 'DNS'
-        elif r['status'] == 'running':
-            note = 'на дистанции'
-        elif r['status'] == 'finished':
-            note = 'финиш ' + (r['finish_display'] or '')
-        body.append([
-            Paragraph(str(r['position'] or '—'), cell_c),
-            Paragraph(esc(r['number'] if r['number'] is not None else '—'), cell_c),
-            Paragraph(esc(r['full_name']), cell),
-            Paragraph(str(r['birth_year'] or ''), cell_c),
-            Paragraph(esc(r['category']), cell),
-            Paragraph(str(r.get('laps') or 1), cell_c),
-            Paragraph(esc(r['city']), cell),
-            Paragraph(esc(r['team']), cell),
-            Paragraph(esc(r['actual_display'] or r['planned_display'] or '—'), cell_c),
-            Paragraph(esc(note), cell_c),
-        ])
-    t = Table(body, colWidths=col_w, repeatRows=1)
-    t.setStyle(TableStyle([
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('BACKGROUND', (0, 0), (-1, 0), colors.Color(0.94, 0.94, 0.94)),
-        ('LEFTPADDING', (0, 0), (-1, -1), 2),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 2),
-        ('TOPPADDING', (0, 0), (-1, -1), 3),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
-    ]))
-    story.append(t)
+
+    def make_table(rows):
+        body = [[Paragraph(h, head_style) for h in head]]
+        for r in rows:
+            note = ''
+            if r['status'] == 'dns':
+                note = 'DNS'
+            elif r['status'] == 'running':
+                note = 'на дистанции'
+            elif r['status'] == 'finished':
+                note = 'финиш ' + (r['finish_display'] or '')
+            body.append([
+                Paragraph(str(r['position'] or '—'), cell_c),
+                Paragraph(esc(r['number'] if r['number'] is not None else '—'), cell_c),
+                Paragraph(esc(r['full_name']), cell),
+                Paragraph(str(r['birth_year'] or ''), cell_c),
+                Paragraph(esc(r['category']), cell),
+                Paragraph(str(r.get('rating') or '—'), cell_c),
+                Paragraph(str(r.get('laps') or 1), cell_c),
+                Paragraph(esc(r['city']), cell),
+                Paragraph(esc(r['team']), cell),
+                Paragraph(esc(r['actual_display'] or r['planned_display'] or '—'), cell_c),
+                Paragraph(esc(note), cell_c),
+            ])
+        t = Table(body, colWidths=col_w, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.Color(0.94, 0.94, 0.94)),
+            ('LEFTPADDING', (0, 0), (-1, -1), 2),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ]))
+        return t
+
+    groups = data.get('category_groups') or [{'name': '', 'rows': data['rows']}]
+    for group in groups:
+        if group['name']:
+            story.append(Paragraph(esc(group['name']), st(9.5, bold)))
+            story.append(Spacer(1, 1.5 * mm))
+        story.append(make_table(group['rows']))
+        story.append(Spacer(1, 4 * mm))
     story.append(Spacer(1, 10 * mm))
     sign = Table([[Paragraph('Главный судья ____________________', st(9)),
                    Paragraph('Секретарь ____________________', st(9))]],
