@@ -11,7 +11,7 @@ from chrono.timing import (
     _build_merged_laps, _manual_start_queue, _manual_start_state, _process_race_finish,
     _running_itt_heat, _start_heat, maybe_finish_heat,
 )
-from chrono.manual_helpers import (_get_manual_data, _log_timing, _push_manual_log)
+from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _push_manual_log)
 
 
 def manual_page():
@@ -24,6 +24,7 @@ def manual_page():
             state = _manual_start_state(conn, selected_cid)
             return render_template('manual_start.html', competition=comp, state=state)
         competition, active_races = _get_manual_data(conn, selected_cid)
+        finished_races = _finished_races(conn, selected_cid)
         # id соревнований в разных базах одинаковые — разделяем по слагу/пути базы
         comp_key = session.get('comp') or _db_key(conn)
         if competition:
@@ -40,6 +41,7 @@ def manual_page():
             session.pop('manual_key', None)
             session.pop('manual_cid', None)
         return render_template('manual.html', competition=competition, active_races=active_races,
+                               finished_races=finished_races,
                                last=session.get('manual_last'), log=session.get('manual_log', []),
                                race_format=race_fmt)
     finally: conn.close()
@@ -182,7 +184,9 @@ def manual_active():
             session.pop('manual_last', None)
             session.pop('last_action', None)
             session['manual_key'] = comp_key
-        return render_template('_manual_active.html', competition=competition, active_races=active_races, last=session.get('manual_last'), log=session.get('manual_log', []))
+        return render_template('_manual_active.html', competition=competition, active_races=active_races,
+                               finished_races=_finished_races(conn, cid),
+                               last=session.get('manual_last'), log=session.get('manual_log', []))
     finally: conn.close()
 
 

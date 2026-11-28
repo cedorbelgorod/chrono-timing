@@ -157,6 +157,21 @@
 
 /* фильтрация списка по введённому номеру */
 .m-active-row.m-row-hidden { display: none !important; }
+.m-finished-row.m-row-hidden { display: none !important; }
+.m-finished-wrap { margin-top: 12px; }
+.m-finished-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 10px 12px; background: #fff7ed; border: 1px solid #fed7aa;
+    border-radius: 10px; margin-bottom: 6px;
+}
+.m-finished-row .m-active-meta { color: #9a3412; }
+.m-finish-undo {
+    min-height: 44px; min-width: 150px; padding: 8px 12px;
+    font-size: 14px; font-weight: 700; font-family: inherit;
+    border-radius: 8px; border: 1px solid #fca5a5;
+    background: #fef2f2; color: #b91c1c; cursor: pointer;
+}
+.m-finish-undo:active { background: #fee2e2; }
 .m-active-row.m-active-selected {
     outline: 3px solid #2563eb;
     outline-offset: -3px;
@@ -476,6 +491,21 @@ document.addEventListener('DOMContentLoaded', () => {
             row.classList.toggle('m-row-hidden', !hit);
             row.classList.toggle('m-active-selected', tokens.length === 1 && num === tokens[0]);
         });
+
+        // уже финишировавшие: показываем только при точном вводе номера
+        const activeNumbers = new Set();
+        container.querySelectorAll('.m-active-row').forEach(row => {
+            activeNumbers.add(row.dataset.number || '');
+        });
+        let shownFinished = 0;
+        container.querySelectorAll('.m-finished-row').forEach(row => {
+            const num = row.dataset.number || '';
+            const show = tokens.length === 1 && num === tokens[0] && !activeNumbers.has(num);
+            row.classList.toggle('m-row-hidden', !show);
+            if (show) shownFinished += 1;
+        });
+        const finishedWrap = container.querySelector('#m-finished-wrap');
+        if (finishedWrap) finishedWrap.hidden = shownFinished === 0;
     }
 
     if (inp) {
@@ -499,6 +529,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const rawValue = String(inp.value).trim();
             const tokens = rawValue.split(/[,.]/).map(t => t.trim()).filter(Boolean);
             const isMass = tokens.length > 1;
+
+            // номер уже финишировавшего: не отправляем, показываем «Отменить финиш»
+            if (!isMass && tokens.length === 1 && container) {
+                const exactActive = container.querySelector(
+                    '.m-active-row[data-number="' + tokens[0] + '"]');
+                const exactFinished = container.querySelector(
+                    '.m-finished-row[data-number="' + tokens[0] + '"]');
+                if (exactFinished && !exactActive) {
+                    exactFinished.classList.remove('m-row-hidden');
+                    const wrap = container.querySelector('#m-finished-wrap');
+                    if (wrap) wrap.hidden = false;
+                    exactFinished.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    return;
+                }
+            }
 
             const btn = mainForm.querySelector('button[type="submit"]');
             if (btn) btn.disabled = true;
@@ -620,6 +665,11 @@ document.addEventListener('DOMContentLoaded', () => {
             suppressRowClick = false;
             e.preventDefault();
             e.stopPropagation();
+            return;
+        }
+        const undoFinished = e.target.closest('.m-finish-undo');
+        if (undoFinished) {
+            await runRaceAction('undo', undoFinished.dataset.race);
             return;
         }
         const menuBtn = e.target.closest('.m-row-menu-btn');

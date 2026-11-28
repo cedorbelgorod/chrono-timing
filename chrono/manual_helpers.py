@@ -31,6 +31,33 @@ def _log_timing(conn, source, action, ok, reason=None, competition_id=None, heat
     except Exception:
         pass
 
+def _finished_races(conn, cid, limit=100):
+    """Недавно финишировавшие участники: по номеру можно отменить ошибочный финиш."""
+    rows = conn.execute(
+        "SELECT r.id, r.start_time, r.finish_time, p.number, p.full_name, h.heat_number, "
+        "       c.name AS category_name "
+        "FROM races r JOIN participants p ON p.id = r.participant_id "
+        "JOIN heats h ON h.id = r.heat_id LEFT JOIN categories c ON c.id = p.category_id "
+        "WHERE r.competition_id = ? AND r.status = 'ok' "
+        "ORDER BY r.id DESC LIMIT ?", (cid, limit)).fetchall()
+    out = []
+    for row in rows:
+        total = ''
+        try:
+            if row['start_time'] and row['finish_time']:
+                from datetime import datetime
+                secs = (datetime.fromisoformat(row['finish_time'])
+                        - datetime.fromisoformat(row['start_time'])).total_seconds()
+                if secs > 0:
+                    total = f'{int(secs) // 60}:{int(secs) % 60:02d}'
+        except (TypeError, ValueError):
+            total = ''
+        out.append({'id': row['id'], 'number': row['number'], 'full_name': row['full_name'],
+                    'heat_number': row['heat_number'], 'category_name': row['category_name'],
+                    'total_display': total})
+    return out
+
+
 def _push_manual_log(entry):
     log = session.get('manual_log', [])
     log.insert(0, {'ok': entry.get('ok'), 'number': entry.get('number'), 'time': entry.get('time'), 'action': entry.get('action') or entry.get('message') or ''})

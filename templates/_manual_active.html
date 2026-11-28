@@ -84,6 +84,35 @@
     </div>
 {% endif %}
 
+{% if finished_races %}
+{# ===== УЖЕ ФИНИШИРОВАВШИЕ: ввод номера показывает отмену финиша ===== #}
+<div class="m-finished-wrap" id="m-finished-wrap" hidden>
+    <div class="m-section-title">
+        Уже финишировали
+        <span class="m-sort-hint">введите номер, чтобы отменить финиш</span>
+    </div>
+    <div class="m-finished-list">
+        {% for r in finished_races %}
+        <div class="m-finished-row m-row-hidden"
+             data-number="{{ r.number or '' }}"
+             data-name="{{ r.full_name }}">
+            <div class="m-active-info">
+                <div class="m-active-num">{{ r.number or '—' }}</div>
+                <div class="m-active-name">{{ r.full_name }}</div>
+                <div class="m-active-meta">
+                    Ст. №{{ r.heat_number }}
+                    {% if r.category_name %}· {{ r.category_name }}{% endif %}
+                    {% if r.total_display %}· финиш {{ r.total_display }}{% endif %}
+                </div>
+            </div>
+            <button type="button" class="m-finish-undo"
+                    data-action="undo" data-race="{{ r.id }}">↶ Отменить финиш</button>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 {# ===== ЖУРНАЛ ===== #}
 {% if log %}
     <div class="m-section-title">Журнал</div>
