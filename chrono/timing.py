@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from chrono.db import _comp_db_path, _connect, _registry_load
 from chrono.settings import _comp_format, _heat_format, _itt_interval, get_cached_setting
 from chrono.utils import _fmt_eta_short, _fmt_start_at, format_secs, format_secs_short
+from chrono.penalties import apply_penalties
 
 
 SORT_MODES = ('number', 'category', 'name', 'rating')
@@ -202,7 +203,7 @@ def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, i
             d['status_display'] = f'+{d.get("laps_behind", 0)} кр.'; d['result_display'] = d['status_display']
         else:
             d['status_display'] = '—'; d['result_display'] = ''
-        return d
+        return apply_penalties(conn, d)
 
     if d['finish_time']:
         finish = datetime.fromisoformat(d['finish_time'])
@@ -251,7 +252,7 @@ def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, i
         d['status_display'] = f'+{d.get("laps_behind", 0)} кр.'; d['result_display'] = d['status_display']
     else:
         d['status_display'] = '—'; d['result_display'] = ''
-    return d
+    return apply_penalties(conn, d)
 
 def _predict_race(race, now=None, fallback_lap_secs=None):
     if now is None: now = datetime.now()
@@ -738,7 +739,9 @@ def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
                       key=lambda g: (g['id'] is None, g['sort'] if g['sort'] is not None else 0,
                                      (g['name'] or '').lower())):
         races = cat['races']
-        races.sort(key=lambda r: (1 if r['status'] == 'dnf' else (2 if r['status'] == 'dns' else 0), -len(r['laps']), r.get('sort_time', float('inf')), r['number']))
+        def _rank(r):
+            return {'ok': 0, 'running': 0, 'lapped': 0, 'dnf': 1, 'dns': 2, 'dsq': 3}.get(r['status'], 3)
+        races.sort(key=lambda r: (_rank(r), -len(r['laps']), r.get('sort_time', float('inf')), r['number']))
         leader = next((r for r in races if r['status'] == 'ok'), None)
         max_laps = max(cat['laps_total'], max(len(r['laps']) for r in races))
         cat['laps_total'] = max_laps
@@ -762,7 +765,7 @@ def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
                 else: gap = ''
             elif r['status'] == 'lapped':
                 total_display = f"+{r['laps_behind']} кр."; gap = total_display
-            elif r['status'] in ('dnf', 'dns'):
+            elif r['status'] in ('dnf', 'dns', 'dsq'):
                 total_display = r['status'].upper(); gap = ''
             else:
                 total_display = '—'; gap = ''
@@ -839,7 +842,7 @@ def _build_races_heats(conn, cid):
             hd['races'].sort(key=lambda r: (
                 ((r['category_sort'] if r['category_sort'] is not None else 10 ** 9,
                   r['category_name'] or '') if multi_cat else ())
-                + (1 if r['status'] == 'dnf' else (2 if r['status'] == 'dns' else 0),
+                + (2 if r['status'] == 'dnf' else (3 if r['status'] == 'dns' else (4 if r['status'] == 'dsq' else 0)),
                    -len(r['laps']), r.get('sort_time', float('inf')), r['number'])))
         hd['races_total'] = sum(1 for r in hd['races'] if r['status'] != 'dns')
         hd['races_finished'] = sum(1 for r in hd['races'] if r['status'] in ('ok', 'dnf', 'lapped'))

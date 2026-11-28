@@ -38,12 +38,15 @@
                         <td class="fs-result">
                             {% if r.status == 'ok' %}
                                 <span class="fs-ok">{{ r.total_display }}</span>
+                                {% if r.penalty_display %}<small class="fs-penalty">{{ r.penalty_display }}</small>{% endif %}
                             {% elif r.status == 'running' %}
                                 <span class="fs-running">на дистанции</span>
                             {% elif r.status == 'lapped' %}
                                 <span class="fs-lapped">+{{ r.laps_behind }} кр.</span>
                             {% elif r.status == 'dnf' %}
                                 <span class="fs-dnf">DNF</span>
+                            {% elif r.status == 'dsq' %}
+                                <span class="fs-dnf">DSQ</span>
                             {% elif r.status == 'dns' %}
                                 <span class="fs-dns">DNS</span>
                             {% else %}

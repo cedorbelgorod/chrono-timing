@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Причины штрафов — Хронометраж{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Причины штрафов</h2>
+        <p class="page-intro">Общий справочник для всех соревнований. Используется при внесении штрафа.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="{{ url_for('penalties_page') }}">← Штрафы</a>
+    </div>
+</div>
+
+<section class="card">
+    <div class="card-body">
+        {% if can_edit %}
+        <form method="post" action="{{ url_for('penalty_reason_add') }}" class="reason-form" style="margin-bottom:14px">
+            <input type="text" name="name" placeholder="Новая причина" style="flex:1 1 260px" required>
+            <button class="btn btn-primary btn-sm" type="submit">Добавить</button>
+        </form>
+        {% endif %}
+
+        {% if not reasons %}
+            <div class="empty">Справочник пуст.</div>
+        {% else %}
+        <table class="reason-table">
+            <thead>
+                <tr><th>Причина</th>{% if can_edit %}<th style="width:200px">Действия</th>{% endif %}</tr>
+            </thead>
+            <tbody>
+            {% for r in reasons %}
+                <tr>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{{ url_for('penalty_reason_rename', rid=r.id) }}" class="reason-form">
+                            <input type="text" name="name" value="{{ r.name }}" style="flex:1 1 260px">
+                            <button class="btn btn-ghost btn-sm" type="submit">Сохранить</button>
+                        </form>
+                        {% else %}{{ r.name }}{% endif %}
+                    </td>
+                    {% if can_edit %}
+                    <td>
+                        <form method="post" action="{{ url_for('penalty_reason_delete', rid=r.id) }}"
+                              data-confirm-submit="Удалить причину «{{ r.name }}»?" data-confirm-ok="Удалить" data-confirm-danger>
+                            <button class="btn btn-ghost btn-sm" type="submit">Удалить</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</section>
+
+<style>
+.reason-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reason-table { width: 100%; border-collapse: collapse; }
+.reason-table th, .reason-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+.reason-table th { background: #f9fafb; color: #6b7280; font-size: 12px; text-transform: uppercase; }
+</style>
+{% endblock %}

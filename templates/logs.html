@@ -75,6 +75,9 @@
                 {% elif r.action == 'finish_edit' %}правка финиша
                 {% elif r.action == 'dnf' %}DNF (не финишировал)
                 {% elif r.action == 'undnf' %}возврат после DNF
+                {% elif r.action == 'penalty_add' %}штраф
+                {% elif r.action == 'penalty_edit' %}правка штрафа
+                {% elif r.action == 'penalty_delete' %}удаление штрафа
                 {% else %}{{ r.action }}{% endif %}
             </td>
             <td class="mono">{{ r.number or '—' }}</td>

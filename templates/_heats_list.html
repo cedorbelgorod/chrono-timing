@@ -84,7 +84,10 @@
     <tbody>
     {% for r in races %}
         <tr class="{% if r.status == 'dns' %}row-dns{% elif r.status == 'dnf' %}row-dnf{% elif r.status == 'lapped' %}row-lapped{% elif r.status == 'ok' %}row-ok{% endif %}">
-            <td class="mono" style="font-weight:700">{{ r.number_display }}</td>
+            <td class="mono" style="font-weight:700">{{ r.number_display }}
+                <a href="{{ url_for('penalties_page', heat=r.heat_id, race=r.id) }}"
+                   title="Штраф" style="text-decoration:none;font-size:12px">⚖️</a>
+            </td>
             <td>
                 {{ r.full_name }}
                 {% if r.birth_year %}<small>({{ r.birth_year }})</small>{% endif %}
@@ -123,6 +126,7 @@
                     <span class="mono" style="color:#16a34a;font-weight:700">
                         {{ r.total_display }}
                     </span>
+                    {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
                     {% if r.laps_behind > 0 %}
                         <span class="tag tag-lapped" style="margin-left:4px">+{{ r.laps_behind }} кр.</span>
                     {% endif %}
@@ -135,8 +139,8 @@
                     {% if r.last_lap_display %}
                         <small class="mono" style="color:#6b7280;">({{ r.last_lap_display }})</small>
                     {% endif %}
-                {% elif r.status == 'dnf' %}
-                    <span class="tag tag-dnf">DNF</span>
+                {% elif r.status in ('dnf', 'dsq') %}
+                    <span class="tag tag-dnf">{{ 'DSQ' if r.status == 'dsq' else 'DNF' }}</span>
                 {% elif r.status == 'dns' %}
                     <span class="tag tag-dns">DNS</span>
                 {% else %}
@@ -270,7 +274,10 @@
                             {% for r in h.races %}
                                 {% if r.status != 'dns' %}
                                 <tr class="{% if r.status != 'running' %}row-finished{% endif %}">
-                                    <td class="mono" style="font-weight:700">{{ r.number_display }}</td>
+                                    <td class="mono" style="font-weight:700">{{ r.number_display }}
+                                        <a href="{{ url_for('penalties_page', heat=h.id, race=r.id) }}"
+                                           title="Штраф" style="text-decoration:none;font-size:12px">⚖️</a>
+                                    </td>
                                     <td>
                                         {{ r.full_name }}
                                         {% if r.birth_year %}<small>({{ r.birth_year }})</small>{% endif %}
@@ -287,6 +294,7 @@
                                             <span class="mono" style="color:#16a34a;font-weight:700;font-size:15px">
                                                 {{ r.total_display }}
                                             </span>
+                                            {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
                                             <button type="button"
                                                     onclick="editFinish({{ r.id }}, '{{ r.start_time[:19] }}', '{{ r.finish_time[:19] }}')"
                                                     title="Изменить время финиша"
@@ -295,6 +303,7 @@
                                             <span class="mono" style="font-size:14px;color:#b45309">
                                                 {{ r.status_display }}
                                             </span>
+                                            {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
                                             {% if r.status == 'dnf' %}
                                             <form method="post" action="{{ url_for('race_undnf', rid=r.id) }}"
                                                   style="display:inline;margin:0"

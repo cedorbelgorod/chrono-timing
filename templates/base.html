@@ -436,6 +436,8 @@
                 <a href="{{ url_for('finish_screen') }}" target="_blank" rel="noopener">🖥️ Публичное табло ↗</a>
                 {% if session.get('role') != 'timekeeper' %}
                     <a class="{{ 'on' if is_logs }}" href="{{ url_for('logs_page') }}">📜 Журнал</a>
+                    <a class="{{ 'on' if request.endpoint in ('penalties_page', 'penalty_reasons_page') }}"
+                       href="{{ url_for('penalties_page') }}">⚖️ Штрафы</a>
                 {% endif %}
             </div>
         </div>

@@ -71,9 +71,9 @@ def _results_export_response(conn, cid, target, include_auto):
         ws = wb.create_sheet(title=safe_title)
         is_itt = block.get('format') == 'itt'
         if is_itt:
-            headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время", "Отставание"]
+            headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время", "Штраф", "Отставание"]
         else:
-            headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог", "Отставание"]
+            headers = ["№", "ФИО", "Год рожд.", "Пол"] + [f"Круг {i}" for i in range(1, block['laps_total'] + 1)] + ["Итог", "Штраф", "Отставание"]
         ws.append(headers)
         for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
         ws.column_dimensions['B' if not is_itt else 'C'].width = 32
@@ -85,7 +85,7 @@ def _results_export_response(conn, cid, target, include_auto):
                             'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else ''),
                             f"{row_data.get('laps_done', 0)} / {row_data.get('laps_total', 1)}",
                             row_data.get('start_display') or '', row_data.get('finish_display') or '',
-                            row_data['total_display'] or '', row_data['gap_display'] or '']
+                            row_data['total_display'] or '', row_data.get('race', {}).get('penalty_display') or '', row_data['gap_display'] or '']
                 ws.append(row_vals)
                 continue
             row_vals = [r['number'], r['full_name'], r['birth_year'] or '', 'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
@@ -96,7 +96,8 @@ def _results_export_response(conn, cid, target, include_auto):
                     row_vals.append(f"{cell_data['cumulative']} ({cell_data['split']}) [{src}]")
                 else:
                     row_vals.append("")
-            row_vals.extend([row_data['total_display'] or '', row_data['gap_display'] or '']); ws.append(row_vals)
+            row_vals.extend([row_data['total_display'] or '', row_data['race'].get('penalty_display') or '',
+                             row_data['gap_display'] or '']); ws.append(row_vals)
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     filename = re.sub(r'[\\/*?:<>|"]', '_', f"{comp['name']}_{heat_name}.xlsx")
     return send_file(buf, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

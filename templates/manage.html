@@ -201,7 +201,8 @@
     <h1>Управление соревнованиями</h1>
     <div class="sub">
         Вы вошли как <b>{{ manage_user }}</b> ·
-        <a href="{{ url_for('index') }}">к выбору соревнования</a>
+        <a href="{{ url_for('index') }}">к выбору соревнования</a> ·
+        <a href="{{ url_for('penalty_reasons_page') }}">причины штрафов</a>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
