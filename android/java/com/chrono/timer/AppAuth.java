@@ -147,8 +147,23 @@ public class AppAuth {
         String url;
     }
 
+    public static boolean reachable(String server, int timeoutMs) {
+        try {
+            Resp r = request("GET", normalize(server) + "/api/competitions", null, null,
+                    timeoutMs, timeoutMs);
+            return r.code == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static Resp request(String method, String url, String body, String contentType)
             throws Exception {
+        return request(method, url, body, contentType, 6000, 10000);
+    }
+
+    private static Resp request(String method, String url, String body, String contentType,
+                                int connectMs, int readMs) throws Exception {
         String currentMethod = method;
         String currentBody = body;
         String currentUrl = url;
@@ -167,8 +182,8 @@ public class AppAuth {
                 }
                 conn.setRequestMethod(currentMethod);
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(10000);
+                conn.setConnectTimeout(connectMs);
+                conn.setReadTimeout(readMs);
                 conn.setRequestProperty("Accept", "application/json, text/html");
                 String cookie = CookieManager.getInstance().getCookie(currentUrl);
                 if (cookie != null && !cookie.isEmpty()) {

@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -160,6 +160,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(offlineBridge, "ChronoOfflineNative");
 
         showSetup(null);
+        maybeAutoResume();
     }
 
     /** Подбор адреса: сохранённый → встроенные → диалог. */
@@ -472,20 +473,10 @@ public class MainActivity extends Activity {
                     public void run() {
                         if (!probe.ok) {
                             if (OfflineSnapshot.exists(MainActivity.this)) {
-                                new AlertDialog.Builder(MainActivity.this)
-                                        .setTitle("Сервер недоступен")
-                                        .setMessage("Продолжить последнюю офлайн-сессию? Отметки сохранятся в очереди и уйдут при связи.")
-                                        .setPositiveButton("Продолжить офлайн", new DialogInterface.OnClickListener() {
-                                            public void onClick(DialogInterface dialog, int which) {
-                                                openOfflineSnapshot();
-                                            }
-                                        })
-                                        .setNegativeButton("Отмена", new DialogInterface.OnClickListener() {
-                                            public void onClick(DialogInterface dialog, int which) {
-                                                failConnect(probe.error);
-                                            }
-                                        })
-                                        .show();
+                                Toast.makeText(MainActivity.this,
+                                        "Сервер недоступен — открыта последняя офлайн-сессия",
+                                        Toast.LENGTH_LONG).show();
+                                openOfflineSnapshot();
                             } else {
                                 failConnect(probe.error);
                             }
@@ -541,6 +532,27 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    private void maybeAutoResume() {
+        if (!OfflineSnapshot.exists(this)) return;
+        final String server = prefs.getString(KEY_SERVER, "");
+        if (server.isEmpty()) return;
+        new Thread(new Runnable() {
+            public void run() {
+                final boolean online = AppAuth.reachable(server, 3000);
+                if (online) return;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (baseUrl != null) return;
+                        Toast.makeText(MainActivity.this,
+                                "Сервер недоступен — открыта последняя офлайн-сессия",
+                                Toast.LENGTH_LONG).show();
+                        openOfflineSnapshot();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void openOfflineSnapshot() {

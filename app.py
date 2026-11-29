@@ -70,6 +70,14 @@ def _log_request(response):
     return log_request_hook(response)
 
 
+@app.after_request
+def _cache_headers(response):
+    # динамические страницы не кэшируем, чтобы WebView не показывал чужую/старую сессию
+    if response.mimetype == 'text/html':
+        response.headers['Cache-Control'] = 'no-store, max-age=0'
+    return response
+
+
 @app.errorhandler(Exception)
 def _handle_exception(e):
     return handle_exception_hook(e)
