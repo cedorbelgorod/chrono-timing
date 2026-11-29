@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Штрафы — Хронометраж{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Штрафы <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">
+            Штраф прибавляется к итоговому времени участника. DSQ — дисквалификация:
+            участник остаётся в таблице, но без места. Вносить может судья,
+            править и удалять — главный секретарь (админ).
+        </p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" href="{{ url_for('penalty_reasons_page') }}">📋 Причины штрафов</a>
+        <a class="btn btn-ghost" href="{{ url_for('races_page') }}">← Старты</a>
+    </div>
+</div>
+
+{% if not heats %}
+    <div class="empty">Нет идущих или завершённых стартов — штрафовать некого.</div>
+{% else %}
+<form method="get" class="toolbar" style="margin-bottom:12px">
+    <label>Старт:
+        <select name="heat" onchange="this.form.submit()">
+            {% for h in heats %}
+                <option value="{{ h.id }}" {{ 'selected' if heat and heat.id == h.id }}>
+                    {{ h.name or ('Старт №' ~ h.heat_number) }} — {{ 'идёт' if h.status == 'running' else 'завершён' }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+</form>
+
+{% if edit_pen %}
+<section class="card" style="margin-bottom:12px">
+    <div class="card-head"><h3>Изменить штраф №{{ edit_pen.id }}</h3></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('penalty_edit', pid=edit_pen.id) }}" class="pen-form">
+            <select name="type">
+                <option value="time" {{ 'selected' if edit_pen.type == 'time' }}>Время (+секунды)</option>
+                <option value="dsq" {{ 'selected' if edit_pen.type == 'dsq' }}>DSQ</option>
+            </select>
+            <input type="number" name="value_seconds" min="1" max="3600" value="{{ edit_pen.value_seconds or 10 }}" style="width:100px">
+            <select name="reason_id">
+                <option value="">— причина —</option>
+                {% for r in reasons %}
+                    <option value="{{ r.id }}" {{ 'selected' if edit_pen.reason_id == r.id }}>{{ r.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="note" value="{{ edit_pen.note or '' }}" placeholder="Комментарий" style="flex:1 1 220px">
+            <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('penalties_page', heat=heat.id) }}">Отмена</a>
+        </form>
+    </div>
+</section>
+{% endif %}
+
+<section class="card">
+    <div class="card-head"><h3>{{ heat.name or ('Старт №' ~ heat.heat_number) }}</h3></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('penalty_add') }}" class="pen-form" style="margin-bottom:14px">
+            <select name="race_id" required>
+                <option value="">— участник —</option>
+                {% for r in races %}
+                    <option value="{{ r.id }}" {{ 'selected' if prefill_race == r.id }}>
+                        №{{ r.number }} · {{ r.full_name }}{% if r.category_name %} · {{ r.category_name }}{% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+            <select name="type">
+                <option value="time">Время (+секунды)</option>
+                <option value="dsq">DSQ</option>
+            </select>
+            <input type="number" name="value_seconds" min="1" max="3600" value="10" style="width:100px">
+            <select name="reason_id">
+                <option value="">— причина —</option>
+                {% for r in reasons %}
+                    <option value="{{ r.id }}">{{ r.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="note" placeholder="Комментарий" style="flex:1 1 200px">
+            <button class="btn btn-primary btn-sm" type="submit">Добавить штраф</button>
+        </form>
+
+        {% if not races %}
+            <div class="empty">В этом старте нет участников.</div>
+        {% else %}
+        <table class="pen-table">
+            <thead>
+                <tr>
+                    <th style="width:60px">№</th>
+                    <th>ФИО</th>
+                    <th style="width:170px">Категория</th>
+                    <th style="width:90px">Статус</th>
+                    <th>Штрафы</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in races %}
+                {% set pens = pen_map.get(r.id, []) %}
+                {% set dsq = pens|selectattr('type', 'equalto', 'dsq')|list %}
+                <tr class="{% if dsq %}row-dsq{% elif r.status == 'dnf' %}row-dnf{% endif %}">
+                    <td class="mono" style="font-weight:700">{{ r.number or '—' }}</td>
+                    <td>{{ r.full_name }}</td>
+                    <td>{{ r.category_name or '—' }}</td>
+                    <td>
+                        {% if dsq %}<span class="tag tag-dnf">DSQ</span>
+                        {% else %}{{ r.status }}{% endif %}
+                    </td>
+                    <td>
+                        {% for p in pens %}
+                            <div class="pen-row">
+                                <b>{{ 'DSQ' if p.type == 'dsq' else '+' ~ p.value_seconds ~ ' с' }}</b>
+                                {% if p.reason_id %}
+                                    {% for reason in reasons if reason.id == p.reason_id %}<span>{{ reason.name }}</span>{% endfor %}
+                                {% endif %}
+                                {% if p.note %}<small>{{ p.note }}</small>{% endif %}
+                                {% if can_edit %}
+                                    <a class="pen-link" href="{{ url_for('penalties_page', heat=heat.id, edit=p.id) }}">✎</a>
+                                    <form method="post" action="{{ url_for('penalty_delete', pid=p.id) }}" style="display:inline"
+                                          data-confirm-submit="Удалить штраф?" data-confirm-ok="Удалить" data-confirm-danger>
+                                        <button type="submit" class="pen-del" title="Удалить">🗑</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <span class="muted">—</span>
+                        {% endfor %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+<style>
+.pen-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pen-form select, .pen-form input[type=text], .pen-form input[type=number] { font-size: 14px; }
+.pen-table { width: 100%; border-collapse: collapse; }
+.pen-table th, .pen-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 14px; vertical-align: top; }
+.pen-table th { background: #f9fafb; color: #6b7280; font-size: 12px; text-transform: uppercase; }
+.pen-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; }
+.pen-row b { color: #b45309; }
+.pen-link { color: #2563eb; text-decoration: none; font-size: 14px; }
+.pen-del { background: none; border: none; color: #dc2626; cursor: pointer; font-size: 14px; padding: 0 4px; }
+.row-dsq { background: #fef2f2; }
+</style>
+{% endblock %}
