@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Чистые помощники: форматирование, шкалы времени, QR, slug, токены."""
 from datetime import datetime
+import math
 import re
 import secrets
 
@@ -51,6 +52,18 @@ def _fmt_eta_short(secs):
     if s <= 0: return 'сейчас'
     if s < 60: return f'{s} с'
     return f'{s // 60}:{s % 60:02d}'
+
+def _fmt_eta_10(secs):
+    """Ожидание с точностью до 10 секунд; 10 с и меньше — «сейчас». """
+    if secs is None:
+        return None
+    if secs <= 10:
+        return 'сейчас'
+    rounded = int(math.ceil(secs / 10.0)) * 10
+    if rounded < 60:
+        return f'{rounded} с'
+    return f'{rounded // 60}:{rounded % 60:02d}'
+
 
 def _fmt_hms(secs):
     """Секунды → «мм:сс» или «ч:мм:сс» для времени в пути."""

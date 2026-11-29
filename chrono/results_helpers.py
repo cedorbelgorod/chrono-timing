@@ -10,7 +10,7 @@ from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
     _load_auto_laps_by_race, _load_laps_by_race, _predict_race, prepare_race,
 )
-from chrono.utils import (_qr_svg, _speed_kmh, format_secs_short)
+from chrono.utils import (_fmt_eta_10, _qr_svg, _speed_kmh, format_secs_short)
 from chrono.penalties import has_penalties
 
 def _public_competition(slug):
@@ -377,6 +377,7 @@ def _finish_screen_data_response(conn, cid):
     # прогноз финиша для тех, кто уже прошёл хотя бы круг
     for r in view['races']:
         _predict_race(r)
+        r['eta_finish_10'] = _fmt_eta_10(r.get('eta_finish_secs'))
     order = {'ok': 0, 'running': 1, 'lapped': 2, 'dnf': 3, 'dsq': 4}
     for g in view['categories']:
         g['races'].sort(key=lambda r: (order.get(r['status'], 5),

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from tests.support import ChronoTestCase
 
 from chrono.settings import get_cached_setting
+from chrono.utils import _fmt_eta_10
 
 
 class BoardPagingTest(ChronoTestCase):
@@ -28,6 +29,14 @@ class BoardPagingTest(ChronoTestCase):
         self.assertIn('id="fs-page"', html)
         self.assertIn('экран ', html)
         self.assertIn(' из ', html)
+
+    def test_eta_rounds_to_ten_seconds(self):
+        self.assertEqual(_fmt_eta_10(5), 'сейчас')
+        self.assertEqual(_fmt_eta_10(10), 'сейчас')
+        self.assertEqual(_fmt_eta_10(10.5), '20 с')
+        self.assertEqual(_fmt_eta_10(19), '20 с')
+        self.assertEqual(_fmt_eta_10(21), '30 с')
+        self.assertEqual(_fmt_eta_10(61), '1:10')
 
     def test_eta_shown_only_after_first_lap(self):
         cid = self.comp['id']

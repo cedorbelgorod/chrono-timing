@@ -59,8 +59,8 @@
                             {{ r.gap_display or '' }}
                         </td>
                         <td class="fs-eta">
-                            {% if r.status == 'running' and r.laps|length >= 1 and r.eta_finish_secs is not none and r.eta_finish_secs > 0 %}
-                                через {{ r.eta_finish_display }}
+                            {% if r.status == 'running' and r.laps|length >= 1 and r.eta_finish_10 is not none %}
+                                {% if r.eta_finish_10 == 'сейчас' %}сейчас{% else %}через {{ r.eta_finish_10 }}{% endif %}
                             {% else %}
                                 —
                             {% endif %}
