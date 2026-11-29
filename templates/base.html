@@ -536,6 +536,7 @@
         const resolve = resolver;
         resolver = null;
         overlay.hidden = true;
+        window.__uiConfirmOpen = false;
         document.removeEventListener('keydown', onKey, true);
         if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
         resolve(result);
@@ -568,6 +569,7 @@
         okBtn.classList.toggle('is-danger', !!opts.danger);
 
         overlay.hidden = false;
+        window.__uiConfirmOpen = true;
         document.addEventListener('keydown', onKey, true);
         setTimeout(() => cancelBtn.focus(), 0);  // безопасный вариант по умолчанию
 
