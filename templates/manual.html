@@ -55,6 +55,8 @@
         <div id="offline-panel" class="m-offline-panel" hidden>
             <div id="offline-details" class="m-offline-details"></div>
             <div class="m-offline-actions">
+                <button type="button" id="offline-refresh" class="m-offline-btn">Обновить</button>
+                <button type="button" id="offline-reset" class="m-offline-btn" hidden>Сбросить очередь</button>
                 <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
                 <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
             </div>
@@ -577,6 +579,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const clearBtn = document.getElementById('offline-clear');
         if (clearBtn) clearBtn.hidden = !(conflicts || expired);
+        const resetBtn = document.getElementById('offline-reset');
+        if (resetBtn) resetBtn.hidden = !queued;
     }
 
     async function fetchWithTimeout(url, options, ms) {
@@ -659,7 +663,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.textContent = 'ФИНИШ ✓';
                 btn.classList.remove('m-tap-lap');
                 btn.classList.add('m-tap-finish');
-                btn.disabled = true;
                 row.classList.add('m-offline-done');
             } else {
                 btn.textContent = 'КРУГ ' + (st.laps + 1);
@@ -692,7 +695,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (fast.length) {
                 showOfflineMessage('Слишком быстро: ' + fast.join(', ') + ' — отметка не принята');
             } else if (already.length) {
-                showOfflineMessage('Уже финишировал: ' + already.join(', '));
+                showOfflineMessage('Уже финишировал: ' + already.join(', ') + ' — обновляю список…');
+                refreshActive(true);
             } else if (tooSoon.length) {
                 showOfflineMessage('Слишком частые нажатия: ' + tooSoon.join(', '));
             }
@@ -765,6 +769,29 @@ document.addEventListener('DOMContentLoaded', () => {
             toggleBtn.addEventListener('click', function () {
                 offlineExpanded = !offlineExpanded;
                 updateOfflineBanner();
+            });
+        }
+        const refreshBtn = document.getElementById('offline-refresh');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function () {
+                showOfflineMessage('Обновляю список с сервера…');
+                refreshActive(true);
+            });
+        }
+        const resetBtn = document.getElementById('offline-reset');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', async function () {
+                const ok = window.uiConfirm
+                    ? await window.uiConfirm('Удалить все неотправленные отметки из очереди? Это действие нельзя отменить.',
+                        { okText: 'Сбросить', danger: true })
+                    : confirm('Удалить все неотправленные отметки из очереди?');
+                if (!ok) return;
+                let removed = 0;
+                try { removed = nativeBridge.clearAll(); } catch (e) {}
+                offlineState.clear();
+                showOfflineMessage(removed ? ('Очередь очищена: ' + removed) : 'Очередь пуста');
+                updateOfflineBanner();
+                refreshActive(true);
             });
         }
         const syncBtn = document.getElementById('offline-sync');
@@ -843,13 +870,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let refreshTimer = null;
     const REFRESH_DELAYS = [2000, 5000, 15000, 30000];
 
-    async function refreshActive() {
+    async function refreshActive(force) {
         // пока показаны «Отмена/DNF», не перерисовываем список — иначе кнопки исчезают
-        if (expandedRaceId) return true;
+        if (expandedRaceId && !force) return true;
         // короткая подсветка только что финишировавших (массовый ввод)
-        if (Date.now() < highlightUntil) return true;
+        if (Date.now() < highlightUntil && !force) return true;
         if (!container || !cid || isFetching) return true;
-        if (nativeBridge) {
+        if (nativeBridge && !force) {
             const st = nativeStatus();
             if (st && (st.queued > 0 || st.syncing)) return true;
         }
@@ -875,7 +902,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const st = nativeStatus();
                     // сервер — источник истины: сбрасываем локальные счётчики,
                     // иначе после конфликта карточка «залипала» на старом числе кругов
-                    if (st && !st.queued) offlineState.clear();
+                    if (force || (st && !st.queued)) offlineState.clear();
                 }
                 if (countLabel) countLabel.textContent = container.querySelectorAll('.m-active-row').length;
                 if (indicator) {

@@ -103,6 +103,21 @@ public class OfflineQueue extends SQLiteOpenHelper {
         getWritableDatabase().update("events", v, "id = ?", new String[]{String.valueOf(id)});
     }
 
+    /** Полностью очищает очередь текущего соревнования. */
+    public int clearAll(String competitionId) {
+        String comp = competitionId == null ? "" : competitionId;
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM events WHERE competition_id = ?", new String[]{comp});
+        int count = 0;
+        try {
+            if (c.moveToFirst()) count = c.getInt(0);
+        } finally {
+            c.close();
+        }
+        getWritableDatabase().delete("events", "competition_id = ?", new String[]{comp});
+        return count;
+    }
+
     /** Удаляет старые конфликты и просроченные события (в т.ч. без привязки). */
     public int clearOld(String competitionId) {
         String comp = competitionId == null ? "" : competitionId;

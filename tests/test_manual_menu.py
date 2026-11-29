@@ -105,7 +105,7 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('data-action="dnf"', html)
         # действия скрыты, пока не открыты; автообновление не перерисовывает открытую строку
         self.assertIn('m-actions-open', html)
-        self.assertIn('if (expandedRaceId) return true;', html)
+        self.assertIn('if (expandedRaceId && !force) return true;', html)
 
     def test_undo_has_no_time_limit(self):
         rid, hid = self._setup()

@@ -170,6 +170,11 @@ public class OfflineBridge {
     }
 
     @JavascriptInterface
+    public int clearAll() {
+        return queue.clearAll(competitionId);
+    }
+
+    @JavascriptInterface
     public int clearOld() {
         return queue.clearOld(competitionId);
     }
