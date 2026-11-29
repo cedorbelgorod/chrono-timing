@@ -723,8 +723,10 @@ document.addEventListener('DOMContentLoaded', () => {
         updateOfflineBanner();
         const st = nativeStatus();
         if (st && !st.queued && !st.conflicts && !st.expired) offlineState.clear();
-        if (res && res.ok === false && res.error) {
-            showOfflineMessage(russianError(res.error));
+        // ошибки сети/синхронизации не показываем всплывающим окном:
+        // они видны на иконке офлайна и в раскрытой панели
+        if (res && res.ok && res.conflicts) {
+            showOfflineMessage('Синхронизировано, но есть конфликты: ' + res.conflicts);
         }
         refreshActive();
     };
