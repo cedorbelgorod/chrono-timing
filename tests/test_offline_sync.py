@@ -126,6 +126,34 @@ class OfflineSyncTest(ChronoTestCase):
         self.assertEqual(data['results'][0]['status'], 'conflict')
         self.assertEqual(len(self._laps(7)), 0)
 
+    def test_reboot_uses_wall_clock(self):
+        cid, hid = self._setup((7,))
+        created = datetime.now() - timedelta(seconds=90)
+        event = {
+            'uuid': 'u8', 'raw_input': '7', 'created_at': _iso(created),
+            'mono_ms': 5000, 'boot_ms': 900000,
+            'anchor': {'server_time': _iso(datetime.now() - timedelta(minutes=10)),
+                       'mono_ms': 100000, 'boot_ms': 1000},
+        }
+        data = self._sync([event]).get_json()
+        self.assertEqual(data['applied'], 1)
+        self.assertTrue(data['results'][0]['approximate'])
+        self.assertEqual(self._laps(7)[0]['lap_time'], _iso(created))
+
+    def test_long_offline_uses_wall_clock(self):
+        cid, hid = self._setup((7,))
+        created = datetime.now() - timedelta(seconds=60)
+        event = {
+            'uuid': 'u9', 'raw_input': '7', 'created_at': _iso(created),
+            'mono_ms': 1000 + 13 * 3600 * 1000, 'boot_ms': 500,
+            'anchor': {'server_time': _iso(datetime.now() - timedelta(days=2)),
+                       'mono_ms': 1000, 'boot_ms': 500},
+        }
+        data = self._sync([event]).get_json()
+        self.assertEqual(data['applied'], 1)
+        self.assertTrue(data['results'][0]['approximate'])
+        self.assertEqual(self._laps(7)[0]['lap_time'], _iso(created))
+
     def test_anonymous_is_401_json(self):
         anon = self.public_client()
         resp = anon.post('/api/offline/sync', json={'events': []})

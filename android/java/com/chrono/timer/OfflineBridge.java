@@ -30,6 +30,17 @@ public class OfflineBridge {
     private volatile String baseUrl;
     private volatile String competitionId = "";
 
+    private static long bootMs() {
+        return System.currentTimeMillis() - SystemClock.elapsedRealtime();
+    }
+
+    private final Runnable anchorTick = new Runnable() {
+        public void run() {
+            if (baseUrl != null && !baseUrl.isEmpty()) refreshAnchor();
+            handler.postDelayed(this, 30000);
+        }
+    };
+
     private final Runnable tick = new Runnable() {
         public void run() {
             if (baseUrl != null && !competitionId.isEmpty()
@@ -46,6 +57,7 @@ public class OfflineBridge {
         this.queue = queue;
         this.deviceId = resolveDeviceId(activity);
         handler.postDelayed(tick, 15000);
+        handler.postDelayed(anchorTick, 30000);
     }
 
     private static String resolveDeviceId(Activity activity) {
@@ -76,6 +88,7 @@ public class OfflineBridge {
 
     public void destroy() {
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(anchorTick);
     }
 
     @JavascriptInterface
@@ -91,10 +104,23 @@ public class OfflineBridge {
             event.put("kind", src.optString("kind", "mark"));
             event.put("created_at", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
                     .format(new Date()));
-            event.put("mono_ms", SystemClock.elapsedRealtime());
-            String anchor = queue.getMeta("anchor");
-            if (anchor != null && !anchor.isEmpty()) {
-                event.put("anchor", new JSONObject(anchor));
+            long mono = SystemClock.elapsedRealtime();
+            long boot = bootMs();
+            event.put("mono_ms", mono);
+            event.put("boot_ms", boot);
+            String anchorRaw = queue.getMeta("anchor");
+            if (anchorRaw != null && !anchorRaw.isEmpty()) {
+                JSONObject anchor = new JSONObject(anchorRaw);
+                boolean usable = true;
+                if (anchor.has("boot_ms")) {
+                    long anchorBoot = anchor.optLong("boot_ms", 0);
+                    if (Math.abs(anchorBoot - boot) > 5000) usable = false;
+                }
+                if (anchor.has("mono_ms")) {
+                    long delta = mono - anchor.optLong("mono_ms", 0);
+                    if (delta < -60000 || delta > 12L * 3600L * 1000L) usable = false;
+                }
+                if (usable) event.put("anchor", anchor);
             }
             event.put("device_id", deviceId);
             String comp = src.optString("competition_id", competitionId);
@@ -157,11 +183,7 @@ public class OfflineBridge {
     public void refreshAnchor() {
         final String url = baseUrl;
         if (url == null) return;
-        new Thread(new Runnable() {
-            public void run() {
-                OfflineSync.refreshAnchor(activity, url, queue);
-            }
-        }).start();
+        OfflineSync.refreshAnchor(activity, url, queue);
     }
 
     private void triggerSync() {

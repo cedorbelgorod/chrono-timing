@@ -52,6 +52,8 @@ public class OfflineSync {
                     JSONObject anchor = new JSONObject();
                     anchor.put("server_time", serverTime);
                     anchor.put("mono_ms", SystemClock.elapsedRealtime());
+                    anchor.put("boot_ms", System.currentTimeMillis()
+                            - SystemClock.elapsedRealtime());
                     queue.setMeta("anchor", anchor.toString());
                 } catch (Exception ignored) {
                 }
@@ -135,6 +137,8 @@ public class OfflineSync {
                 JSONObject anchor = new JSONObject();
                 anchor.put("server_time", serverTime);
                 anchor.put("mono_ms", t0 + (t1 - t0) / 2);
+                anchor.put("boot_ms", System.currentTimeMillis()
+                        - SystemClock.elapsedRealtime());
                 queue.setMeta("anchor", anchor.toString());
             }
             queue.setMeta("last_error", "");

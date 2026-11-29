@@ -52,19 +52,36 @@ def _number(value):
 
 
 def _event_time(event, now):
-    """Время отметки: якорь сервера + монотонный отрезок, иначе настенные часы."""
+    """Время отметки: якорь + монотонный отрезок; при reboot — настенные часы."""
     anchor = event.get('anchor') or {}
-    base = _dt(anchor.get('server_time')) or _dt(event.get('created_at')) or now
+    created = _dt(event.get('created_at'))
+    base = _dt(anchor.get('server_time')) or created or now
+    approximate = created is None and 'server_time' not in anchor
+    event_boot = _number(event.get('boot_ms'))
+    anchor_boot = _number(anchor.get('boot_ms'))
+    rebooted = (event_boot is not None and anchor_boot is not None
+                and abs(event_boot - anchor_boot) > 5000)
     mono = _number(event.get('mono_ms'))
     anchor_mono = _number(anchor.get('mono_ms'))
-    if mono is not None and anchor_mono is not None:
+    if rebooted:
+        base = created or now
+        approximate = True
+    elif mono is not None and anchor_mono is not None:
         delta_ms = mono - anchor_mono
         if -60_000 <= delta_ms <= MAX_OFFLINE_MS:
             base = base + timedelta(milliseconds=delta_ms)
+            approximate = False
+        else:
+            base = created or now
+            approximate = True
+    elif created is not None:
+        base = created
+        approximate = True
     # защита от «часов из будущего»
     if base > now + timedelta(seconds=300):
         base = now
-    return base
+        approximate = True
+    return base, approximate
 
 
 def _reopen_heat(conn, cid, number, judge):
@@ -94,12 +111,12 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
     raw = str(event.get('raw_input') or '').strip()
     numbers, error = _parse_numbers(raw)
     if error:
-        return 'error', error, None, None
+        return 'error', error, None, None, False
     unique = []
     for num in numbers:
         if num not in unique:
             unique.append(num)
-    base = _event_time(event, now)
+    base, approximate = _event_time(event, now)
     results = []
     for index, number in enumerate(unique):
         _reopen_heat(conn, cid, number, judge)
@@ -110,7 +127,7 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
     failed = [r for r in results if not r['ok']]
     if not applied:
         messages = '; '.join(f'№{r["number"]}: {r.get("message") or "не найдено"}' for r in failed)
-        return 'conflict', messages, None, None
+        return 'conflict', messages, None, None, approximate
     race_id = applied[0].get('race_id')
     heat_id = None
     if race_id:
@@ -121,7 +138,9 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
          else f'№{r["number"]}: {r.get("message") or "не найдено"}')
         for r in results)
     status = 'applied' if not failed else 'conflict'
-    return status, detail, heat_id, race_id
+    if approximate:
+        detail = (detail + '; ' if detail else '') + 'время приблизительное'
+    return status, detail, heat_id, race_id, approximate
 
 
 def offline_sync():
@@ -182,7 +201,7 @@ def offline_sync():
                                 'message': 'Уже синхронизировано'})
                 continue
             try:
-                status, detail, heat_id, race_id = _apply_event(
+                status, detail, heat_id, race_id, approximate = _apply_event(
                     conn, cid, event, judge, judge_id, now)
             except Exception as exc:  # noqa: BLE001 — отдаём ошибку, событие не теряем
                 with conn:
@@ -200,7 +219,8 @@ def offline_sync():
                             user_login=judge,
                             detail=f'офлайн: {raw} → {status}' + (f' ({detail})' if detail else ''))
             results.append({'uuid': uuid, 'status': status, 'message': detail,
-                            'time': _event_time(event, now).isoformat(timespec='seconds')})
+                            'approximate': approximate,
+                            'time': _event_time(event, now)[0].isoformat(timespec='seconds')})
         applied = sum(1 for r in results if r['status'] == 'applied')
         conflict = sum(1 for r in results if r['status'] in ('conflict', 'error'))
         return jsonify({
