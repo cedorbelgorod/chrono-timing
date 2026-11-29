@@ -673,6 +673,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const accepted = [];
         const fast = [];
         const already = [];
+        const tooSoon = [];
         tokens.forEach(function (t) {
             const row = rowForNumber(t);
             const st = stateFor(row);
@@ -680,6 +681,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 already.push(t);
             } else if (row && st && !minLapOk(row, st)) {
                 fast.push(t);
+            } else if (row && st && st.lastMono
+                       && (performance.now() - st.lastMono) < 700) {
+                tooSoon.push(t);
             } else {
                 accepted.push(t);
             }
@@ -689,6 +693,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 showOfflineMessage('Слишком быстро: ' + fast.join(', ') + ' — отметка не принята');
             } else if (already.length) {
                 showOfflineMessage('Уже финишировал: ' + already.join(', '));
+            } else if (tooSoon.length) {
+                showOfflineMessage('Слишком частые нажатия: ' + tooSoon.join(', '));
             }
             return false;
         }
@@ -715,6 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const skipped = [];
             if (fast.length) skipped.push('слишком быстро: ' + fast.join(', '));
             if (already.length) skipped.push('уже финишировали: ' + already.join(', '));
+            if (tooSoon.length) skipped.push('слишком часто: ' + tooSoon.join(', '));
             if (skipped.length) showOfflineMessage('Пропущено (' + skipped.join('; ') + ')');
             return true;
         } catch (e) {
@@ -726,7 +733,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.ChronoOffline.onSyncResult = function (res) {
         updateOfflineBanner();
         const st = nativeStatus();
-        if (st && !st.queued && !st.conflicts && !st.expired) offlineState.clear();
+        if (st && !st.queued) offlineState.clear();
         // ошибки сети/синхронизации не показываем всплывающим окном:
         // они видны на иконке офлайна и в раскрытой панели
         if (res && res.ok && res.conflicts) {
@@ -864,6 +871,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (resp.ok) {
                 container.innerHTML = await resp.text();
+                if (nativeBridge) {
+                    const st = nativeStatus();
+                    // сервер — источник истины: сбрасываем локальные счётчики,
+                    // иначе после конфликта карточка «залипала» на старом числе кругов
+                    if (st && !st.queued) offlineState.clear();
+                }
                 if (countLabel) countLabel.textContent = container.querySelectorAll('.m-active-row').length;
                 if (indicator) {
                     indicator.textContent = '● обновлено';
