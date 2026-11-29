@@ -28,10 +28,12 @@ public class OfflineBridge {
     private final String deviceId;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile String baseUrl;
+    private volatile String competitionId = "";
 
     private final Runnable tick = new Runnable() {
         public void run() {
-            if (baseUrl != null && queue.countByStatus("queued") > 0) {
+            if (baseUrl != null && !competitionId.isEmpty()
+                    && queue.countByStatus("queued", competitionId) > 0) {
                 triggerSync();
             }
             handler.postDelayed(this, 15000);
@@ -67,6 +69,11 @@ public class OfflineBridge {
         this.baseUrl = baseUrl;
     }
 
+    @JavascriptInterface
+    public void setCompetition(String competitionId) {
+        this.competitionId = competitionId == null ? "" : competitionId.trim();
+    }
+
     public void destroy() {
         handler.removeCallbacks(tick);
     }
@@ -90,7 +97,9 @@ public class OfflineBridge {
                 event.put("anchor", new JSONObject(anchor));
             }
             event.put("device_id", deviceId);
-            long id = queue.add(uuid, event.toString(), System.currentTimeMillis());
+            String comp = src.optString("competition_id", competitionId);
+            event.put("competition_id", comp);
+            long id = queue.add(uuid, event.toString(), System.currentTimeMillis(), comp);
             triggerSync();
             return id;
         } catch (Exception e) {
@@ -102,9 +111,9 @@ public class OfflineBridge {
     public String status() {
         try {
             JSONObject o = new JSONObject();
-            o.put("queued", queue.countByStatus("queued"));
-            o.put("conflicts", queue.countByStatus("conflict"));
-            o.put("expired", queue.countByStatus("expired"));
+            o.put("queued", queue.countByStatus("queued", competitionId));
+            o.put("conflicts", queue.countByStatus("conflict", competitionId));
+            o.put("expired", queue.countByStatus("expired", competitionId));
             o.put("syncing", OfflineSync.isSyncing());
             String error = queue.getMeta("last_error");
             o.put("last_error", error == null ? JSONObject.NULL : error);
@@ -140,8 +149,8 @@ public class OfflineBridge {
 
     private void triggerSync() {
         final String url = baseUrl;
-        if (url == null) return;
-        OfflineSync.sync(activity, url, queue, deviceId, new OfflineSync.Callback() {
+        if (url == null || competitionId.isEmpty()) return;
+        OfflineSync.sync(activity, url, queue, deviceId, competitionId, new OfflineSync.Callback() {
             public void onDone(String summary) {
                 final String js = "window.ChronoOffline&&window.ChronoOffline.onSyncResult&&"
                         + "window.ChronoOffline.onSyncResult(" + summary + ");";

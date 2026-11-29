@@ -150,6 +150,25 @@ def offline_sync():
             raw = str(event.get('raw_input') or '').strip()
             created_at = str(event.get('created_at') or now.isoformat())
             payload = json.dumps(event, ensure_ascii=False)[:4000]
+            event_comp = str(event.get('competition_id') or '').strip()
+            if event_comp and event_comp != str(cid):
+                with conn:
+                    cur = conn.execute(
+                        'INSERT OR IGNORE INTO offline_events (uuid, competition_id, kind, payload, '
+                        'status, detail, user_login, device_id, created_at) '
+                        "VALUES (?, ?, 'mark', ?, 'conflict', ?, ?, ?, ?)",
+                        (uuid, cid, payload, 'отметка другого соревнования', judge, device_id, created_at))
+                    reserved = cur.rowcount
+                if not reserved:
+                    results.append({'uuid': uuid, 'status': 'duplicate',
+                                    'message': 'Уже синхронизировано'})
+                else:
+                    _log_timing(conn, 'manual', 'offline_sync', False, competition_id=cid,
+                                user_login=judge,
+                                detail=f'офлайн: {raw} → другое соревнование ({event_comp})')
+                    results.append({'uuid': uuid, 'status': 'conflict',
+                                    'message': 'Отметка другого соревнования'})
+                continue
             # резервируем uuid до применения: одновременный повтор не применит дважды
             with conn:
                 cur = conn.execute(

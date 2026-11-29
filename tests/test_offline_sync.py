@@ -116,6 +116,16 @@ class OfflineSyncTest(ChronoTestCase):
         resp = self.public_client().get('/api/offline/time')
         self.assertEqual(resp.status_code, 401)
 
+    def test_foreign_competition_is_conflict(self):
+        cid, hid = self._setup((7,))
+        base = datetime.now() - timedelta(seconds=120)
+        event = self._event('u7', '7', base)
+        event['competition_id'] = '999'
+        data = self._sync([event]).get_json()
+        self.assertEqual(data['applied'], 0)
+        self.assertEqual(data['results'][0]['status'], 'conflict')
+        self.assertEqual(len(self._laps(7)), 0)
+
     def test_anonymous_is_401_json(self):
         anon = self.public_client()
         resp = anon.post('/api/offline/sync', json={'events': []})

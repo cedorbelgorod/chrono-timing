@@ -56,6 +56,8 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('id="offline-banner"', html)
         self.assertIn('ChronoOfflineNative', html)
         self.assertIn('queueEvent', html)
+        self.assertIn('setCompetition', html)
+        self.assertIn('competition_id', html)
 
     def test_manual_page_has_offline_lap_attrs(self):
         self._setup(min_lap=5)

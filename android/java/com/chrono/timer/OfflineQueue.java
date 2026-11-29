@@ -13,7 +13,7 @@ import java.util.List;
 public class OfflineQueue extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "chrono_offline.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     public static class Event {
         public long id;
@@ -33,31 +33,39 @@ public class OfflineQueue extends SQLiteOpenHelper {
                 "payload TEXT NOT NULL," +
                 "status TEXT NOT NULL DEFAULT 'queued'," +
                 "detail TEXT," +
+                "competition_id TEXT," +
                 "created_ms INTEGER NOT NULL," +
                 "sent_ms INTEGER)");
         db.execSQL("CREATE INDEX idx_events_status ON events (status, id)");
+        db.execSQL("CREATE INDEX idx_events_comp ON events (competition_id, status, id)");
         db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // схема пока одна; при изменении — аккуратная миграция
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE events ADD COLUMN competition_id TEXT");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_events_comp ON events (competition_id, status, id)");
+        }
     }
 
-    public long add(String uuid, String payload, long createdMs) {
+    public long add(String uuid, String payload, long createdMs, String competitionId) {
         ContentValues v = new ContentValues();
         v.put("uuid", uuid);
         v.put("payload", payload);
         v.put("status", "queued");
+        v.put("competition_id", competitionId);
         v.put("created_ms", createdMs);
         return getWritableDatabase().insert("events", null, v);
     }
 
-    public List<Event> pending(int limit) {
+    public List<Event> pending(int limit, String competitionId) {
         List<Event> out = new ArrayList<Event>();
         Cursor c = getReadableDatabase().query(
                 "events", new String[]{"id", "uuid", "payload"},
-                "status = ?", new String[]{"queued"}, null, null, "id ASC", String.valueOf(limit));
+                "status = ? AND competition_id = ?",
+                new String[]{"queued", competitionId == null ? "" : competitionId},
+                null, null, "id ASC", String.valueOf(limit));
         try {
             while (c.moveToNext()) {
                 Event e = new Event();
@@ -72,9 +80,10 @@ public class OfflineQueue extends SQLiteOpenHelper {
         return out;
     }
 
-    public int countByStatus(String status) {
+    public int countByStatus(String status, String competitionId) {
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COUNT(*) FROM events WHERE status = ?", new String[]{status});
+                "SELECT COUNT(*) FROM events WHERE status = ? AND competition_id = ?",
+                new String[]{status, competitionId == null ? "" : competitionId});
         try {
             return c.moveToFirst() ? c.getInt(0) : 0;
         } finally {

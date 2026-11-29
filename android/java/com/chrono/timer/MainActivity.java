@@ -124,6 +124,13 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
                 if (offlineBridge != null) {
+                    if (url != null && !url.isEmpty()) {
+                        String finalBase = baseOf(url);
+                        if (finalBase != null && !finalBase.equals(baseUrl)) {
+                            baseUrl = finalBase;
+                            offlineBridge.setBaseUrl(finalBase);
+                        }
+                    }
                     offlineBridge.refreshAnchor();
                     offlineBridge.syncNow();
                 }

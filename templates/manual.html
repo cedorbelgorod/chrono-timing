@@ -614,7 +614,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             const id = nativeBridge.queueEvent(JSON.stringify({
-                raw_input: accepted.join(','), kind: 'mark'
+                raw_input: accepted.join(','), kind: 'mark', competition_id: String(cid)
             }));
             if (id === -1) return false;
             accepted.forEach(function (t) {
@@ -645,6 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
         refreshActive();
     };
     if (nativeBridge) {
+        nativeBridge.setCompetition(String(cid));
         updateOfflineBanner();
         nativeBridge.syncNow();
         setInterval(updateOfflineBanner, 2000);

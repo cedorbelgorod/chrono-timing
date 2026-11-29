@@ -60,13 +60,13 @@ public class OfflineSync {
     }
 
     public static void sync(final Context ctx, final String baseUrl, final OfflineQueue queue,
-                            final String deviceId, final Callback cb) {
+                            final String deviceId, final String competitionId, final Callback cb) {
         if (!SYNCING.compareAndSet(false, true)) return;
         new Thread(new Runnable() {
             public void run() {
                 String summary;
                 try {
-                    summary = doSync(ctx, baseUrl, queue, deviceId);
+                    summary = doSync(ctx, baseUrl, queue, deviceId, competitionId);
                 } catch (Exception e) {
                     summary = "{\"ok\":false,\"error\":\"sync: " + escape(e.getMessage()) + "\"}";
                 } finally {
@@ -78,9 +78,12 @@ public class OfflineSync {
     }
 
     private static String doSync(Context ctx, String baseUrl, OfflineQueue queue,
-                                 String deviceId) {
+                                 String deviceId, String competitionId) {
+        if (competitionId == null || competitionId.isEmpty()) {
+            return summary(false, 0, 0, 0, "no_competition");
+        }
         int expired = queue.purgeExpired(3 * 60 * 60 * 1000L);
-        List<OfflineQueue.Event> pending = queue.pending(100);
+        List<OfflineQueue.Event> pending = queue.pending(100, competitionId);
         if (pending.isEmpty()) {
             return summary(true, 0, 0, expired, null);
         }
@@ -93,6 +96,7 @@ public class OfflineSync {
             }
             JSONObject body = new JSONObject();
             body.put("device_id", deviceId);
+            body.put("competition_id", competitionId);
             body.put("events", events);
 
             String cookie = CookieManager.getInstance().getCookie(baseUrl);
@@ -167,41 +171,65 @@ public class OfflineSync {
 
     private static Resp request(String method, String url, String body, String cookie)
             throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            if (conn instanceof HttpsURLConnection) {
-                HttpsURLConnection h = (HttpsURLConnection) conn;
-                h.setSSLSocketFactory(trustAll().getSocketFactory());
-                h.setHostnameVerifier(new javax.net.ssl.HostnameVerifier() {
-                    public boolean verify(String host, javax.net.ssl.SSLSession session) {
-                        return true;
+        String currentMethod = method;
+        String currentBody = body;
+        String currentUrl = url;
+        for (int hop = 0; hop < 4; hop++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                if (conn instanceof HttpsURLConnection) {
+                    HttpsURLConnection h = (HttpsURLConnection) conn;
+                    h.setSSLSocketFactory(trustAll().getSocketFactory());
+                    h.setHostnameVerifier(new javax.net.ssl.HostnameVerifier() {
+                        public boolean verify(String host, javax.net.ssl.SSLSession session) {
+                            return true;
+                        }
+                    });
+                }
+                conn.setRequestMethod(currentMethod);
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("Accept", "application/json");
+                String cookieHeader = CookieManager.getInstance().getCookie(currentUrl);
+                if (cookieHeader == null || cookieHeader.isEmpty()) cookieHeader = cookie;
+                if (cookieHeader != null && !cookieHeader.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookieHeader);
+                }
+                if ("POST".equals(currentMethod)) {
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    byte[] data = currentBody == null ? new byte[0] : currentBody.getBytes("UTF-8");
+                    OutputStream out = conn.getOutputStream();
+                    out.write(data);
+                    out.close();
+                }
+                int code = conn.getResponseCode();
+                String location = conn.getHeaderField("Location");
+                if (location != null && hop < 3
+                        && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
+                    URL next = new URL(new URL(currentUrl), location);
+                    if (code == 303 || ((code == 301 || code == 302) && "POST".equals(currentMethod))) {
+                        currentMethod = "GET";
+                        currentBody = null;
                     }
-                });
+                    currentUrl = next.toString();
+                    continue;
+                }
+                Resp r = new Resp();
+                r.code = code;
+                InputStream in = r.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                r.body = readAll(in);
+                return r;
+            } finally {
+                if (conn != null) conn.disconnect();
             }
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(4000);
-            conn.setReadTimeout(8000);
-            conn.setRequestProperty("Accept", "application/json");
-            if (cookie != null && !cookie.isEmpty()) {
-                conn.setRequestProperty("Cookie", cookie);
-            }
-            if ("POST".equals(method)) {
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                byte[] data = body == null ? new byte[0] : body.getBytes("UTF-8");
-                OutputStream out = conn.getOutputStream();
-                out.write(data);
-                out.close();
-            }
-            Resp r = new Resp();
-            r.code = conn.getResponseCode();
-            InputStream in = r.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            r.body = readAll(in);
-            return r;
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+        Resp r = new Resp();
+        r.code = 508;
+        r.body = "";
+        return r;
     }
 
     private static String readAll(InputStream in) throws Exception {
