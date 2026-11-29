@@ -600,11 +600,13 @@
             title: form.getAttribute('data-confirm-title') || undefined
         }).then((ok) => {
             if (!ok) return;
-            form.dataset.confirmOk = '1';
-            // если валидация не пропустит форму, submit не случится — снимаем флаг
-            setTimeout(() => { if (form.dataset.confirmOk === '1') delete form.dataset.confirmOk; }, 0);
-            if (typeof form.requestSubmit === 'function') form.requestSubmit(submitter || undefined);
-            else form.submit();
+            // подтверждение получено — отправляем форму напрямую, без повторного
+            // события submit (иначе в WebView диалог мог запроситься второй раз)
+            if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+                delete form.dataset.confirmOk;
+                return;
+            }
+            form.submit();
         });
     }, true);
 })();
