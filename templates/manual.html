@@ -43,6 +43,7 @@
                 <span class="m-active-count">Активных: <span id="active-count-label">{{ active_races|length }}</span></span>
             </div>
         </div>
+        <div id="offline-msg" class="m-offline-msg" hidden></div>
         <div id="offline-banner" class="m-offline" hidden>
             📴 Офлайн: <b id="offline-queued">0</b> в очереди
             <span id="offline-conflicts"></span>
@@ -53,6 +54,7 @@
         <div class="m-input-bar">
             <form method="post" action="{{ url_for('manual_action') }}" id="m-form">
                 <input type="hidden" name="competition_id" value="{{ competition.id }}">
+                <input type="hidden" name="json" value="1">
                 <input type="text" name="number" id="m-number"
                        placeholder="Номер или 8,15" inputmode="decimal"
                        pattern="[0-9,. ]*" required autocomplete="off"
@@ -110,6 +112,11 @@
 .m-offline {
     margin: 0 0 6px; padding: 8px 12px; border-radius: 8px;
     background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+    font-size: 13px; font-weight: 600;
+}
+.m-offline-msg {
+    margin: 0 0 6px; padding: 8px 12px; border-radius: 8px;
+    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
     font-size: 13px; font-weight: 600;
 }
 .m-offline-btn {
@@ -455,11 +462,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const countLabel = document.getElementById('active-count-label');
     const cid = {{ competition.id if competition else 'null' }};
     const nativeBridge = window.ChronoOfflineNative || null;
+    const offlineState = new Map();
+    const pageMono = performance.now();
+    const pageWall = Date.now();
+    let offlineMsgTimer = null;
+
+    function showOfflineMessage(text) {
+        const el = document.getElementById('offline-msg');
+        if (!el) return;
+        if (!text) { el.hidden = true; return; }
+        el.textContent = text;
+        el.hidden = false;
+        clearTimeout(offlineMsgTimer);
+        offlineMsgTimer = setTimeout(function () { el.hidden = true; }, 4000);
+    }
+
+    function nativeStatus() {
+        if (!nativeBridge) return null;
+        try { return JSON.parse(nativeBridge.status()); } catch (e) { return null; }
+    }
 
     function updateOfflineBanner() {
         if (!nativeBridge) return;
-        let st = {};
-        try { st = JSON.parse(nativeBridge.status()); } catch (e) { return; }
+        const st = nativeStatus();
+        if (!st) return;
         const queued = st.queued || 0;
         const conflicts = st.conflicts || 0;
         const expired = st.expired || 0;
@@ -469,20 +495,139 @@ document.addEventListener('DOMContentLoaded', () => {
         const q = document.getElementById('offline-queued');
         if (q) q.textContent = queued;
         const c = document.getElementById('offline-conflicts');
-        if (c) {
-            c.textContent = (conflicts ? (' · конфликтов: ' + conflicts) : '')
-                + (expired ? (' · просрочено: ' + expired) : '');
+        let extra = '';
+        if (conflicts) extra += ' · конфликтов: ' + conflicts;
+        if (expired) extra += ' · просрочено: ' + expired;
+        if (st.syncing) extra += ' · синхронизация…';
+        if (st.last_error === 'read_only') extra += ' · сервер в режиме «только чтение»';
+        else if (st.last_error === 'auth') extra += ' · нужен повторный вход';
+        if (c) c.textContent = extra;
+    }
+
+    async function fetchWithTimeout(url, options, ms) {
+        if (typeof AbortController === 'undefined') {
+            return await fetch(url, options);
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, ms);
+        try {
+            return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function postAction(formData) {
+        let resp;
+        try {
+            resp = await fetchWithTimeout('/manual/action', {
+                method: 'POST', body: formData
+            }, 6000);
+        } catch (e) {
+            throw { kind: 'network' };
+        }
+        if (!resp.ok) throw { kind: 'http', status: resp.status };
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct.indexOf('application/json') === -1) {
+            throw { kind: 'redirect', url: resp.url || '' };
+        }
+        try { return await resp.json(); } catch (e) { throw { kind: 'http', status: resp.status }; }
+    }
+
+    function rowForNumber(number) {
+        if (!container) return null;
+        return container.querySelector('.m-active-row[data-number="' + String(number) + '"]');
+    }
+
+    function stateFor(row) {
+        if (!row) return null;
+        const num = row.dataset.number || '';
+        let st = offlineState.get(num);
+        if (!st) {
+            st = {
+                laps: parseInt(row.dataset.laps || '0', 10) || 0,
+                total: parseInt(row.dataset.total || '1', 10) || 1,
+                lastMono: null
+            };
+            offlineState.set(num, st);
+        }
+        return st;
+    }
+
+    function minLapOk(row, st) {
+        const min = parseFloat(row.dataset.minLap || '0') || 0;
+        if (min <= 0) return true;
+        if (st.lastMono) {
+            return (performance.now() - st.lastMono) / 1000 >= min;
+        }
+        const last = row.dataset.lastMark ? Date.parse(row.dataset.lastMark) : NaN;
+        if (!isNaN(last)) {
+            const elapsed = ((pageWall - last) + (performance.now() - pageMono)) / 1000;
+            if (elapsed >= 0 && elapsed < min) return false;
+        }
+        return true;
+    }
+
+    function applyOfflineLap(row, st) {
+        st.laps += 1;
+        st.lastMono = performance.now();
+        row.dataset.laps = String(st.laps);
+        const total = st.total;
+        const meta = row.querySelector('.m-active-meta');
+        if (meta) {
+            meta.innerHTML = meta.innerHTML.replace(/Круги:\s*\d+\s*\/\s*\d+/,
+                'Круги: ' + st.laps + ' / ' + total);
+        }
+        const btn = row.querySelector('.m-tap');
+        if (btn) {
+            if (st.laps >= total) {
+                btn.textContent = 'ФИНИШ ✓';
+                btn.classList.remove('m-tap-lap');
+                btn.classList.add('m-tap-finish');
+                btn.disabled = true;
+                row.classList.add('m-offline-done');
+            } else {
+                btn.textContent = 'КРУГ ' + (st.laps + 1);
+            }
         }
     }
 
     function queueOffline(raw) {
         if (!nativeBridge || !raw) return false;
+        const tokens = String(raw).split(/[,.]/).map(function (t) { return t.trim(); }).filter(Boolean);
+        const accepted = [];
+        const rejected = [];
+        tokens.forEach(function (t) {
+            const row = rowForNumber(t);
+            const st = stateFor(row);
+            if (row && st && st.laps >= st.total) {
+                rejected.push(t);
+            } else if (row && st && !minLapOk(row, st)) {
+                rejected.push(t);
+            } else {
+                accepted.push(t);
+            }
+        });
+        if (!accepted.length) {
+            showOfflineMessage('Слишком быстро: ' + rejected.join(', ') + ' — отметка не принята');
+            return false;
+        }
         try {
-            const id = nativeBridge.queueEvent(JSON.stringify({ raw_input: raw, kind: 'mark' }));
+            const id = nativeBridge.queueEvent(JSON.stringify({
+                raw_input: accepted.join(','), kind: 'mark'
+            }));
             if (id === -1) return false;
+            accepted.forEach(function (t) {
+                const row = rowForNumber(t);
+                const st = stateFor(row);
+                if (row && st && st.laps < st.total) applyOfflineLap(row, st);
+            });
             playFinishBeep();
             if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
             updateOfflineBanner();
+            if (rejected.length) {
+                showOfflineMessage('Пропущено (слишком быстро): ' + rejected.join(', '));
+            }
             return true;
         } catch (e) {
             return false;
@@ -490,18 +635,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     window.ChronoOffline = window.ChronoOffline || {};
-    window.ChronoOffline.onSyncResult = function () {
+    window.ChronoOffline.onSyncResult = function (res) {
         updateOfflineBanner();
+        const st = nativeStatus();
+        if (st && !st.queued && !st.conflicts && !st.expired) offlineState.clear();
+        if (res && res.ok === false && res.error) {
+            showOfflineMessage('Синхронизация: ' + res.error);
+        }
         refreshActive();
     };
     if (nativeBridge) {
         updateOfflineBanner();
         nativeBridge.syncNow();
         setInterval(updateOfflineBanner, 2000);
+        window.addEventListener('online', function () {
+            nativeBridge.syncNow();
+            updateOfflineBanner();
+        });
+        window.addEventListener('offline', updateOfflineBanner);
         const syncBtn = document.getElementById('offline-sync');
         if (syncBtn) {
             syncBtn.addEventListener('click', function () {
                 nativeBridge.syncNow();
+                showOfflineMessage('Синхронизация запущена…');
                 updateOfflineBanner();
             });
         }
@@ -516,9 +672,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // короткая подсветка только что финишировавших (массовый ввод)
         if (Date.now() < highlightUntil) return;
         if (!container || !cid || isFetching) return;
+        if (nativeBridge) {
+            const st = nativeStatus();
+            if (st && (st.queued > 0 || st.syncing)) return;
+        }
+        if (navigator.onLine === false) {
+            if (indicator) { indicator.textContent = '⚠ офлайн'; indicator.style.color = '#dc2626'; }
+            return;
+        }
         isFetching = true;
         try {
-            const resp = await fetch(`/manual/active?cid=${cid}`, { cache: 'no-store' });
+            const resp = await fetchWithTimeout(`/manual/active?cid=${cid}`, {
+                cache: 'no-store'
+            }, 3000);
             if (resp.ok) {
                 container.innerHTML = await resp.text();
                 if (countLabel) countLabel.textContent = container.querySelectorAll('.m-active-row').length;
@@ -532,7 +698,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (e) {
             if (indicator) { indicator.textContent = '⚠ нет связи'; indicator.style.color = '#dc2626'; }
-        } finally { isFetching = false; }
+        } finally {
+            isFetching = false;
+        }
     }
 
     // ===== Фильтр активных по введённому номеру (без подсказок) =====
@@ -615,17 +783,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const btn = mainForm.querySelector('button[type="submit"]');
             if (btn) btn.disabled = true;
             
+            const fd = new FormData(mainForm);
             try {
-                if (!nativeBridge || navigator.onLine !== false) {
-                    const resp = await fetch('/manual/action', {
-                        method: 'POST',
-                        body: new FormData(mainForm)
-                    });
-                    if (!resp.ok || (resp.url && resp.url.indexOf('/login') !== -1)) {
-                        throw new Error('offline');
-                    }
-                } else {
-                    throw new Error('offline');
+                if (navigator.onLine === false) throw { kind: 'network' };
+                const data = await postAction(fd);
+                if (!data.ok) {
+                    showOfflineMessage(data.message || 'Отметка не принята');
+                    return;
                 }
                 inp.value = ''; // Очищаем поле
                 inp.focus();    // Оставляем фокус, чтобы клавиатура не закрылась
@@ -637,11 +801,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 await refreshActive(); // Подтягиваем обновленный список
             } catch (err) {
-                if (nativeBridge && queueOffline(rawValue)) {
-                    inp.value = '';
-                    inp.focus();
+                const loginRedirect = err && err.kind === 'redirect'
+                    && (err.url || '').indexOf('/login') !== -1;
+                if (nativeBridge && err && (err.kind === 'network' || loginRedirect)) {
+                    if (queueOffline(rawValue)) {
+                        inp.value = '';
+                        inp.focus();
+                    } else {
+                        showOfflineMessage('Не удалось сохранить отметку');
+                    }
+                } else if (err && err.kind === 'redirect') {
+                    showOfflineMessage('Сервер в режиме «только чтение» — изменения запрещены');
+                } else if (err && err.kind === 'http') {
+                    showOfflineMessage('Ошибка сервера (' + err.status + ')');
                 } else {
-                    console.error('Action error', err);
+                    showOfflineMessage('Нет связи с сервером');
                 }
             } finally {
                 if (btn) btn.disabled = false;
@@ -773,28 +947,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 const btn = form.querySelector('button[type="submit"]');
                 if (btn) btn.disabled = true;
                 
+                const fd = new FormData(form);
                 try {
-                    if (!nativeBridge || navigator.onLine !== false) {
-                        const resp = await fetch('/manual/action', {
-                            method: 'POST',
-                            body: new FormData(form)
-                        });
-                        if (!resp.ok || (resp.url && resp.url.indexOf('/login') !== -1)) {
-                            throw new Error('offline');
-                        }
-                    } else {
-                        throw new Error('offline');
+                    if (navigator.onLine === false) throw { kind: 'network' };
+                    const data = await postAction(fd);
+                    if (!data.ok) {
+                        showOfflineMessage(data.message || 'Отметка не принята');
+                        return;
                     }
                     if (inp) { inp.value = ''; inp.focus(); }
                     await refreshActive();
                 } catch (err) {
-                    const fd = new FormData(form);
                     const raw = String(fd.get('number') || '').trim();
-                    if (!(nativeBridge && queueOffline(raw))) {
-                        console.error('List action error', err);
-                    } else if (inp) {
-                        inp.value = '';
-                        inp.focus();
+                    const loginRedirect = err && err.kind === 'redirect'
+                        && (err.url || '').indexOf('/login') !== -1;
+                    if (nativeBridge && err && (err.kind === 'network' || loginRedirect)) {
+                        if (queueOffline(raw) && inp) {
+                            inp.value = '';
+                            inp.focus();
+                        }
+                    } else if (err && err.kind === 'redirect') {
+                        showOfflineMessage('Сервер в режиме «только чтение» — изменения запрещены');
+                    } else if (err && err.kind === 'http') {
+                        showOfflineMessage('Ошибка сервера (' + err.status + ')');
+                    } else {
+                        showOfflineMessage('Нет связи с сервером');
                     }
                 } finally {
                     if (btn) btn.disabled = false;

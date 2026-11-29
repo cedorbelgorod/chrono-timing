@@ -10,7 +10,8 @@ def _iso(dt):
 
 
 class ManualMenuTest(ChronoTestCase):
-    def _setup(self, laps_total=2, laps_done=0, status='running', finish=None, heat_status='running'):
+    def _setup(self, laps_total=2, laps_done=0, status='running', finish=None, heat_status='running',
+               min_lap=0):
         self.login_admin()
         cid = self.comp['id']
         cat = self.add_category('Категория', laps_total, 1)
@@ -19,8 +20,8 @@ class ManualMenuTest(ChronoTestCase):
         self.add_to_heat(hid, [pid])
         start = datetime.now() - timedelta(minutes=10)
         with self.conn:
-            self.conn.execute("UPDATE heats SET status = ?, format = 'itt', min_lap_time = 0 WHERE id = ?",
-                              (heat_status, hid))
+            self.conn.execute("UPDATE heats SET status = ?, format = 'itt', min_lap_time = ? WHERE id = ?",
+                              (heat_status, min_lap, hid))
             self.conn.execute(
                 'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, '
                 "start_time, status, finish_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -55,6 +56,24 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('id="offline-banner"', html)
         self.assertIn('ChronoOfflineNative', html)
         self.assertIn('queueEvent', html)
+
+    def test_manual_page_has_offline_lap_attrs(self):
+        self._setup(min_lap=5)
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('data-min-lap="5', html)
+        self.assertIn('data-last-mark=', html)
+        self.assertIn('name="json" value="1"', html)
+
+    def test_manual_action_json_rejects_fast_lap(self):
+        rid, hid = self._setup(min_lap=100000)
+        resp = self.client.post('/manual/action', data={
+            'competition_id': self.comp['id'],
+            'number': '7',
+            'json': '1',
+        })
+        data = resp.get_json()
+        self.assertFalse(data['ok'])
+        self.assertIn('слишком быстро', data['message'])
 
     def test_manual_page_has_hidden_row_actions(self):
         self._setup()

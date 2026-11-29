@@ -122,6 +122,7 @@ def _load_laps_by_race(conn, race_ids):
 
 def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, include_auto=False):
     d = dict(row)
+    d['min_lap_time'] = d.get('min_lap_time') or 0
     # planned_laps — дистанция по регламенту (из категории). laps_total может быть
     # уменьшен механикой «финиш после лидера», поэтому для показа берём план.
     if not d.get('planned_laps'):
@@ -140,6 +141,7 @@ def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, i
         if min_lap is None:
             h = conn.execute('SELECT min_lap_time FROM heats WHERE id = ?', (d.get('heat_id'),)).fetchone()
             min_lap = h['min_lap_time'] if h and h['min_lap_time'] is not None else 0
+            d['min_lap_time'] = min_lap or 0
         if auto_laps_rows is None:
             auto_laps_rows = conn.execute('SELECT id, scan_time FROM auto_laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
         if laps_rows is None:

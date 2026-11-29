@@ -30,7 +30,9 @@
                  data-number="{{ r.number or "" }}"
                  data-name="{{ r.full_name }}"
                  data-laps="{{ laps_done }}"
-                 data-total="{{ r.laps_total }}">
+                 data-total="{{ r.laps_total }}"
+                 data-min-lap="{{ r.min_lap_time or 0 }}"
+                 data-last-mark="{{ (r.laps[-1].lap_time if r.laps else r.start_time) or '' }}">
                 <div class="m-active-info">
                     <div class="m-active-num">{{ r.number or "—" }}</div>
                     <div class="m-active-name">{{ r.full_name }}</div>
@@ -63,6 +65,7 @@
                 <form method="post" action="{{ url_for('manual_action') }}" class="m-tap-form">
                     <input type="hidden" name="competition_id" value="{{ competition.id }}">
                     <input type="hidden" name="number" value="{{ r.number or "" }}">
+                    <input type="hidden" name="json" value="1">
                     <button type="submit" class="m-tap {{ 'm-tap-finish' if is_last else 'm-tap-lap' }}">
                         {% if is_last %}
                             ФИНИШ {% if r.finish_on_leader %}🏁{% endif %}
