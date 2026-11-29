@@ -68,6 +68,8 @@ class ManualMenuTest(ChronoTestCase):
         html = self.client.get('/manual').get_data(as_text=True)
         self.assertIn('data-min-lap="5', html)
         self.assertIn('data-last-mark=', html)
+        self.assertIn('data-rendered-ms=', html)
+        self.assertIn('data-eta-next-secs=', html)
         self.assertIn('name="json" value="1"', html)
 
     def test_manual_page_has_competition_switch_in_app(self):
@@ -103,7 +105,7 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('data-action="dnf"', html)
         # действия скрыты, пока не открыты; автообновление не перерисовывает открытую строку
         self.assertIn('m-actions-open', html)
-        self.assertIn('if (expandedRaceId) return;', html)
+        self.assertIn('if (expandedRaceId) return true;', html)
 
     def test_dnf_from_manual_removes_participant(self):
         rid, hid = self._setup(laps_done=1)

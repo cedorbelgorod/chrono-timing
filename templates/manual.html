@@ -732,6 +732,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res && res.ok && res.conflicts) {
             showOfflineMessage('Синхронизировано, но есть конфликты: ' + res.conflicts);
         }
+        refreshDelayIndex = 0;
         refreshActive();
     };
     if (nativeBridge) {
@@ -740,6 +741,9 @@ document.addEventListener('DOMContentLoaded', () => {
         nativeBridge.syncNow();
         setInterval(updateOfflineBanner, 2000);
         window.addEventListener('online', function () {
+            refreshDelayIndex = 0;
+            if (refreshTimer) clearTimeout(refreshTimer);
+            scheduledRefresh();
             nativeBridge.syncNow();
             updateOfflineBanner();
         });
@@ -780,22 +784,71 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function fmtElapsed(secs) {
+        secs = Math.max(0, Math.floor(secs));
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        return h
+            ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
+            : String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function fmtEtaShort(secs) {
+        const s = Math.round(secs);
+        if (s <= 10) return 'сейчас';
+        if (s < 60) return s + ' с';
+        return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function updateLiveTimers() {
+        if (!container) return;
+        const now = Date.now();
+        container.querySelectorAll('.m-active-row').forEach(function (row) {
+            const start = parseInt(row.dataset.startMs || '', 10);
+            const elapsedEl = row.querySelector('.m-elapsed');
+            if (elapsedEl && !isNaN(start)) {
+                elapsedEl.textContent = '⏱ в пути: ' + fmtElapsed((now - start) / 1000);
+            }
+            const rendered = parseInt(row.dataset.renderedMs || '', 10);
+            if (isNaN(rendered)) return;
+            const delta = (now - rendered) / 1000;
+            const nextBase = parseFloat(row.dataset.etaNextSecs || '');
+            const finishBase = parseFloat(row.dataset.etaFinishSecs || '');
+            const nextEl = row.querySelector('.m-eta-next');
+            if (nextEl && !isNaN(nextBase)) {
+                const label = row.dataset.nextLabel || '';
+                const finishing = row.dataset.isFinishing === '1';
+                nextEl.textContent = (finishing ? '🏁 финиш: ' : (label ? label + ': ' : ''))
+                    + fmtEtaShort(nextBase - delta);
+            }
+            const finishEl = row.querySelector('.m-eta-finish-live');
+            if (finishEl && !isNaN(finishBase)) {
+                finishEl.textContent = '🏁 ~' + fmtEtaShort(finishBase - delta);
+            }
+        });
+    }
+
     let isFetching = false;
     let expandedRaceId = null;
     let highlightUntil = 0;
+    let refreshDelayIndex = 0;
+    let refreshTimer = null;
+    const REFRESH_DELAYS = [2000, 5000, 15000, 30000];
+
     async function refreshActive() {
         // пока показаны «Отмена/DNF», не перерисовываем список — иначе кнопки исчезают
-        if (expandedRaceId) return;
+        if (expandedRaceId) return true;
         // короткая подсветка только что финишировавших (массовый ввод)
-        if (Date.now() < highlightUntil) return;
-        if (!container || !cid || isFetching) return;
+        if (Date.now() < highlightUntil) return true;
+        if (!container || !cid || isFetching) return true;
         if (nativeBridge) {
             const st = nativeStatus();
-            if (st && (st.queued > 0 || st.syncing)) return;
+            if (st && (st.queued > 0 || st.syncing)) return true;
         }
         if (navigator.onLine === false) {
-            if (indicator) { indicator.textContent = '⚠ офлайн'; indicator.style.color = '#dc2626'; }
-            return;
+            if (indicator) { indicator.textContent = '● офлайн'; indicator.style.color = '#b45309'; }
+            return false;
         }
         isFetching = true;
         try {
@@ -804,10 +857,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }, 3000);
             if (resp.url && resp.url.indexOf('/login') !== -1) {
                 if (indicator) {
-                    indicator.textContent = '⚠ нужен вход';
-                    indicator.style.color = '#dc2626';
+                    indicator.textContent = '● нужен вход';
+                    indicator.style.color = '#b45309';
                 }
-                return;
+                return false;
             }
             if (resp.ok) {
                 container.innerHTML = await resp.text();
@@ -820,13 +873,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 notifyFinish();
                 applyNumberFilter();
                 scheduleSnapshot();
+                return true;
             }
+            return false;
         } catch (e) {
-            if (indicator) { indicator.textContent = '⚠ нет связи'; indicator.style.color = '#dc2626'; }
+            if (indicator) { indicator.textContent = '● нет связи'; indicator.style.color = '#b45309'; }
+            return false;
         } finally {
             isFetching = false;
         }
     }
+
+    async function scheduledRefresh() {
+        const ok = await refreshActive();
+        if (ok) refreshDelayIndex = 0;
+        else refreshDelayIndex = Math.min(refreshDelayIndex + 1, REFRESH_DELAYS.length - 1);
+        refreshTimer = setTimeout(scheduledRefresh, REFRESH_DELAYS[refreshDelayIndex]);
+    }
+
+    setInterval(updateLiveTimers, 1000);
 
     // ===== Фильтр активных по введённому номеру (без подсказок) =====
     function highlightFinished(numbers) {
@@ -875,9 +940,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     applyNumberFilter();
 
-    // Фоновое обновление раз в 2 секунды
+    // Фоновое обновление с бэкоффом при сбоях (2 → 5 → 15 → 30 с)
     if (container && cid) {
-        setInterval(refreshActive, 2000);
+        scheduledRefresh();
     }
 
     // ===== 1. AJAX-отправка основной формы (ВВОД) =====

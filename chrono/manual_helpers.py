@@ -87,7 +87,11 @@ def _get_manual_data(conn, cid):
         active_races.sort(key=lambda r: (1, float('inf'), r['number']) if r.get('eta_next_event_secs') is None else (0, r['eta_next_event_secs'], r['number']))
         for r in active_races:
             try:
-                r['elapsed_display'] = _fmt_hms((now - datetime.fromisoformat(r['start_time'])).total_seconds())
+                elapsed = (now - datetime.fromisoformat(r['start_time'])).total_seconds()
+                r['elapsed_display'] = _fmt_hms(elapsed)
+                r['elapsed_seconds'] = elapsed
             except (TypeError, ValueError):
                 r['elapsed_display'] = '—'
+                r['elapsed_seconds'] = 0
+            r['rendered_epoch_ms'] = int(now.timestamp() * 1000)
     return competition, active_races
