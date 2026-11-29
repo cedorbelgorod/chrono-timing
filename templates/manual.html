@@ -41,22 +41,22 @@
             <div class="m-status-line">
                 <span id="live-indicator" class="m-live-dot">● онлайн</span>
                 <span class="m-active-count">Активных: <span id="active-count-label">{{ active_races|length }}</span></span>
-                {% if request.args.get('embed') == '1' %}
-                <a class="m-switch" href="{{ url_for('index', embed='1', switch='1') }}" title="Сменить соревнование">⇄ Сменить</a>
-                {% endif %}
+                <div class="m-status-right">
+                    {% if request.args.get('embed') == '1' %}
+                    <a class="m-switch" href="{{ url_for('index', embed='1', switch='1') }}" title="Сменить соревнование">⇄ Сменить</a>
+                    {% endif %}
+                    <button type="button" id="offline-toggle" class="m-offline-toggle" hidden
+                            title="Офлайн-очередь и ошибки">
+                        <span id="offline-icon">📴</span><span id="offline-badge" class="m-offline-badge"></span>
+                    </button>
+                </div>
             </div>
         </div>
-        <div class="m-offline-box">
-            <button type="button" id="offline-toggle" class="m-offline-toggle" hidden
-                    title="Офлайн-очередь и ошибки">
-                <span id="offline-icon">📴</span><span id="offline-badge" class="m-offline-badge"></span>
-            </button>
-            <div id="offline-panel" class="m-offline-panel" hidden>
-                <div id="offline-details" class="m-offline-details"></div>
-                <div class="m-offline-actions">
-                    <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
-                    <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
-                </div>
+        <div id="offline-panel" class="m-offline-panel" hidden>
+            <div id="offline-details" class="m-offline-details"></div>
+            <div class="m-offline-actions">
+                <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
+                <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
             </div>
         </div>
         <div id="offline-msg" class="m-offline-msg" hidden></div>
@@ -109,9 +109,20 @@
 }
 .m-status-line {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     align-items: center;
+    flex-wrap: nowrap;
+    min-width: 0;
+    flex: 1 1 auto;
 }
+.m-status-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+.m-live-dot, .m-active-count { white-space: nowrap; }
 .m-live-dot {
     color: #16a34a;
     font-weight: 600;
@@ -121,19 +132,16 @@
     color: #4b5563;
 }
 .m-switch {
-    margin-left: auto; font-size: 12px; font-weight: 700; color: #2563eb;
+    font-size: 12px; font-weight: 700; color: #2563eb;
     text-decoration: none; padding: 2px 6px; border: 1px solid #bfdbfe;
-    border-radius: 6px; background: #eff6ff;
-}
-.m-offline-box {
-    display: flex; flex-direction: column; align-items: flex-end;
-    margin: 0 0 6px;
+    border-radius: 6px; background: #eff6ff; white-space: nowrap;
 }
 .m-offline-toggle {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    padding: 2px 8px; border-radius: 999px; cursor: pointer;
     border: 1px solid #fdba74; background: #fff7ed; color: #9a3412;
-    font-size: 14px; font-weight: 700; font-family: inherit;
+    font-size: 13px; font-weight: 700; font-family: inherit;
+    flex: 0 0 auto;
 }
 .m-offline-toggle.has-error { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
 .m-offline-badge { font-size: 12px; min-width: 14px; text-align: center; }
