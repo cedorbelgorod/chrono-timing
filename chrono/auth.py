@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Сессии, роли и доступ: вход, проверка прав, режим «только чтение», учётка управления."""
 import hmac, json, os
-from flask import flash, session, redirect, render_template, request, url_for
+from flask import flash, jsonify, session, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 from chrono.db import DATA_DIR, _connect, _registry_find, get_db, _ensure_registry
 
@@ -132,12 +132,18 @@ def _require_admin():
 
 
 
+def _offline_error(status, error):
+    return jsonify({'ok': False, 'error': error}), status
+
+
 def require_auth_hook():
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
 
     slug = session.get('comp')
     if not slug:
+        if request.endpoint == 'offline_sync':
+            return _offline_error(401, 'auth')
         # Совместимость с мобильным приложением: выбор соревнования прямо на /manual
         if request.endpoint == 'manual_page' and request.args.get('embed') == '1':
             reg = _ensure_registry()
@@ -154,11 +160,15 @@ def require_auth_hook():
     # Соревнование могло быть удалено, пока сессия была открыта
     if not _registry_find(slug):
         session.pop('comp', None)
+        if request.endpoint == 'offline_sync':
+            return _offline_error(401, 'competition')
         flash('Соревнование больше не существует', 'error')
         return redirect(url_for('index'))
 
     auth = (session.get('auth') or {}).get(slug)
     if not auth:
+        if request.endpoint == 'offline_sync':
+            return _offline_error(401, 'auth')
         next_target = request.path
         if request.query_string:
             next_target += '?' + request.query_string.decode('utf-8', 'ignore')
@@ -168,6 +178,8 @@ def require_auth_hook():
 
     # Режим «только чтение»: разрешаем просмотр, запрещаем любые изменения
     if request.method == 'POST' and _is_read_only(slug) and request.endpoint not in READONLY_ALLOWED:
+        if request.endpoint == 'offline_sync':
+            return _offline_error(403, 'read_only')
         flash('Соревнование в режиме «только чтение» — изменения запрещены', 'error')
         back = request.referrer or url_for('competitions_list')
         return redirect(back)
@@ -175,7 +187,8 @@ def require_auth_hook():
     # Ролевая модель доступа
     role = auth.get('role', 'judge')
     if role == 'timekeeper':
-        allowed = {'manual_page', 'manual_active', 'manual_action', 'manual_undo', 'index', 'logout', 'static'}
+        allowed = {'manual_page', 'manual_active', 'manual_action', 'manual_undo', 'index', 'logout',
+                   'static', 'offline_sync'}
         if request.endpoint not in allowed:
             flash('Доступ разрешён только к странице хронометража', 'error')
             return redirect(url_for('manual_page'))

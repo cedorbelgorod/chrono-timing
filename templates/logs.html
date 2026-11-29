@@ -78,6 +78,7 @@
                 {% elif r.action == 'penalty_add' %}штраф
                 {% elif r.action == 'penalty_edit' %}правка штрафа
                 {% elif r.action == 'penalty_delete' %}удаление штрафа
+                {% elif r.action == 'offline_sync' %}офлайн-синхронизация
                 {% else %}{{ r.action }}{% endif %}
             </td>
             <td class="mono">{{ r.number or '—' }}</td>
