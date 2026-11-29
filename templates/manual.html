@@ -72,7 +72,6 @@
                        autofocus>
                 <button type="submit">ВВОД</button>
             </form>
-            <button type="button" class="m-sep-btn" id="m-comma" title="Разделитель номеров">,</button>
         </div>
         <div class="m-mass-hint">Несколько номеров через запятую или точку — массовый финиш (шаг 0,1 с)</div>
 
@@ -208,13 +207,6 @@
     min-height: 56px;
 }
 #m-form button:active { background: #1d4ed8; }
-.m-sep-btn {
-    flex: 0 0 auto; min-width: 48px; min-height: 56px;
-    font-size: 22px; font-weight: 800; font-family: inherit;
-    border-radius: 10px; border: 2px solid #cbd5e1; background: #fff;
-    color: #374151;
-}
-.m-sep-btn:active { background: #f1f5f9; }
 .m-mass-hint { font-size: 11px; color: #6b7280; padding: 2px 4px 0; }
 
 /* фильтрация списка по введённому номеру */
@@ -1107,16 +1099,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key === 'Escape' && inp) { inp.value = ''; inp.focus(); }
     });
 
-    // Быстрый ввод с клавиатуры: цифры и разделители сразу попадают в поле номера
-    const commaBtn = document.getElementById('m-comma');
-    if (commaBtn && inp) {
-        commaBtn.addEventListener('click', () => {
-            if (!inp.value) return inp.focus();
-            inp.value += ',';
-            inp.focus();
-            applyNumberFilter();
-        });
-    }
     document.addEventListener('keydown', (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const inp = document.getElementById('m-number');
