@@ -62,10 +62,11 @@ def logout():
 def index():
     """Стартовая страница: выбор соревнования."""
     embed = request.args.get('embed') == '1'
-    if session.get('role') == 'timekeeper' and session.get('comp'):
+    switch = request.args.get('switch') == '1'
+    if session.get('role') == 'timekeeper' and session.get('comp') and not switch:
         return redirect(url_for('manual_page'))
     # В режиме приложения (embed=1) уже выбранное соревнование открываем сразу
-    if embed and session.get('comp'):
+    if embed and session.get('comp') and not switch:
         auth = (session.get('auth') or {}).get(session['comp'])
         if auth:
             _apply_auth(auth)
@@ -83,7 +84,8 @@ def index():
         item['authorized'] = c.get('slug') in auth
         item['current'] = (c.get('slug') == current)
         items.append(item)
-    return render_template('chooser.html', competitions=items, current=current, embed=embed)
+    return render_template('chooser.html', competitions=items, current=current,
+                           embed=('manual' if (embed and switch) else embed))
 
 
 def select_competition(slug):

@@ -68,6 +68,19 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('data-last-mark=', html)
         self.assertIn('name="json" value="1"', html)
 
+    def test_manual_page_has_competition_switch_in_app(self):
+        self._setup()
+        html = self.client.get('/manual?embed=1').get_data(as_text=True)
+        self.assertIn('switch=1', html)
+        self.assertIn('Сменить', html)
+
+    def test_switch_page_shows_chooser(self):
+        self._setup()
+        resp = self.client.get('/?embed=1&switch=1')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('/manual/select/', html)
+
     def test_manual_action_json_rejects_fast_lap(self):
         rid, hid = self._setup(min_lap=100000)
         resp = self.client.post('/manual/action', data={
