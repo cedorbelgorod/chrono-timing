@@ -53,7 +53,8 @@ class ManualMenuTest(ChronoTestCase):
     def test_manual_page_has_offline_banner(self):
         self._setup()
         html = self.client.get('/manual').get_data(as_text=True)
-        self.assertIn('id="offline-banner"', html)
+        self.assertIn('id="offline-toggle"', html)
+        self.assertIn('id="offline-panel"', html)
         self.assertIn('ChronoOfflineNative', html)
         self.assertIn('queueEvent', html)
         self.assertIn('setCompetition', html)

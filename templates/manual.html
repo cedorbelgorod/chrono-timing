@@ -46,13 +46,20 @@
                 {% endif %}
             </div>
         </div>
-        <div id="offline-msg" class="m-offline-msg" hidden></div>
-        <div id="offline-banner" class="m-offline" hidden>
-            📴 Офлайн: <b id="offline-queued">0</b> в очереди
-            <span id="offline-conflicts"></span>
-            <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
-            <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
+        <div class="m-offline-box">
+            <button type="button" id="offline-toggle" class="m-offline-toggle" hidden
+                    title="Офлайн-очередь и ошибки">
+                <span id="offline-icon">📴</span><span id="offline-badge" class="m-offline-badge"></span>
+            </button>
+            <div id="offline-panel" class="m-offline-panel" hidden>
+                <div id="offline-details" class="m-offline-details"></div>
+                <div class="m-offline-actions">
+                    <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
+                    <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
+                </div>
+            </div>
         </div>
+        <div id="offline-msg" class="m-offline-msg" hidden></div>
 
         {# ===== STICKY ФОРМА ВВОДА И ОТМЕНЫ ===== #}
         <div class="m-input-bar">
@@ -118,18 +125,34 @@
     text-decoration: none; padding: 2px 6px; border: 1px solid #bfdbfe;
     border-radius: 6px; background: #eff6ff;
 }
-.m-offline {
-    margin: 0 0 6px; padding: 8px 12px; border-radius: 8px;
+.m-offline-box {
+    display: flex; flex-direction: column; align-items: flex-end;
+    margin: 0 0 6px;
+}
+.m-offline-toggle {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid #fdba74; background: #fff7ed; color: #9a3412;
+    font-size: 14px; font-weight: 700; font-family: inherit;
+}
+.m-offline-toggle.has-error { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.m-offline-badge { font-size: 12px; min-width: 14px; text-align: center; }
+.m-offline-panel {
+    width: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 8px;
     background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
     font-size: 13px; font-weight: 600;
 }
+.m-offline-details { white-space: pre-line; line-height: 1.45; }
+.m-offline-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .m-offline-msg {
-    margin: 0 0 6px; padding: 8px 12px; border-radius: 8px;
-    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
-    font-size: 13px; font-weight: 600;
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    z-index: 80; max-width: 92%; margin: 0; padding: 8px 12px;
+    border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca;
+    color: #b91c1c; font-size: 13px; font-weight: 600;
+    box-shadow: 0 4px 16px rgba(0,0,0,.15);
 }
 .m-offline-btn {
-    margin-left: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+    padding: 4px 10px; font-size: 12px; font-weight: 700;
     font-family: inherit; border-radius: 6px; border: 1px solid #fdba74;
     background: #fff; color: #9a3412; cursor: pointer;
 }
@@ -491,6 +514,20 @@ document.addEventListener('DOMContentLoaded', () => {
         try { return JSON.parse(nativeBridge.status()); } catch (e) { return null; }
     }
 
+    let offlineExpanded = false;
+
+    function russianError(code) {
+        if (!code) return '';
+        if (code === 'read_only') return 'Соревнование в режиме «только чтение»: изменения запрещены.';
+        if (code === 'auth') return 'Сессия истекла — войдите в приложение заново.';
+        if (code === 'no_competition') return 'Не выбрано соревнование.';
+        if (code.indexOf('http_') === 0) return 'Ошибка сервера (' + code.substring(5) + ').';
+        if (code === 'network' || code.indexOf('sync:') === 0) {
+            return 'Нет связи с сервером. Отметки сохранены и будут отправлены позже.';
+        }
+        return 'Ошибка синхронизации. Попробуйте ещё раз.';
+    }
+
     function updateOfflineBanner() {
         if (!nativeBridge) return;
         const st = nativeStatus();
@@ -498,19 +535,29 @@ document.addEventListener('DOMContentLoaded', () => {
         const queued = st.queued || 0;
         const conflicts = st.conflicts || 0;
         const expired = st.expired || 0;
-        const banner = document.getElementById('offline-banner');
-        if (!banner) return;
-        banner.hidden = !(queued || conflicts || expired);
-        const q = document.getElementById('offline-queued');
-        if (q) q.textContent = queued;
-        const c = document.getElementById('offline-conflicts');
-        let extra = '';
-        if (conflicts) extra += ' · конфликтов: ' + conflicts;
-        if (expired) extra += ' · просрочено: ' + expired;
-        if (st.syncing) extra += ' · синхронизация…';
-        if (st.last_error === 'read_only') extra += ' · сервер в режиме «только чтение»';
-        else if (st.last_error === 'auth') extra += ' · нужен повторный вход';
-        if (c) c.textContent = extra;
+        const error = st.last_error || '';
+        const has = queued || conflicts || expired || error;
+        const toggle = document.getElementById('offline-toggle');
+        if (!toggle) return;
+        toggle.hidden = !has;
+        const icon = document.getElementById('offline-icon');
+        if (icon) icon.textContent = error ? '⚠️' : '📴';
+        const badge = document.getElementById('offline-badge');
+        if (badge) badge.textContent = queued ? String(queued) : (conflicts ? '!' : '');
+        toggle.classList.toggle('has-error', !!(error || conflicts));
+        const panel = document.getElementById('offline-panel');
+        if (!has) offlineExpanded = false;
+        if (panel) panel.hidden = !(has && offlineExpanded);
+        const details = document.getElementById('offline-details');
+        if (details) {
+            const lines = [];
+            if (queued) lines.push('В очереди: ' + queued);
+            if (conflicts) lines.push('Конфликтов: ' + conflicts);
+            if (expired) lines.push('Просрочено: ' + expired);
+            if (error) lines.push(russianError(error));
+            if (st.syncing) lines.push('Синхронизация…');
+            details.textContent = lines.join('\n');
+        }
         const clearBtn = document.getElementById('offline-clear');
         if (clearBtn) clearBtn.hidden = !(conflicts || expired);
     }
@@ -651,7 +698,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const st = nativeStatus();
         if (st && !st.queued && !st.conflicts && !st.expired) offlineState.clear();
         if (res && res.ok === false && res.error) {
-            showOfflineMessage('Синхронизация: ' + res.error);
+            showOfflineMessage(russianError(res.error));
         }
         refreshActive();
     };
@@ -665,6 +712,13 @@ document.addEventListener('DOMContentLoaded', () => {
             updateOfflineBanner();
         });
         window.addEventListener('offline', updateOfflineBanner);
+        const toggleBtn = document.getElementById('offline-toggle');
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', function () {
+                offlineExpanded = !offlineExpanded;
+                updateOfflineBanner();
+            });
+        }
         const syncBtn = document.getElementById('offline-sync');
         if (syncBtn) {
             syncBtn.addEventListener('click', function () {
