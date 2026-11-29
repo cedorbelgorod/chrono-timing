@@ -23,6 +23,10 @@ _app_logger = _make_file_logger('chrono', os.path.join(LOG_DIR, 'app.log'), fmt=
 
 _swrfid_logger = _make_file_logger('swrfid', os.path.join(LOG_DIR, 'swrfid.log'), fmt='%(asctime)s %(message)s')
 
+# отдельный ротируемый лог необработанных ошибок: не растёт бесконечно
+_error_logger = _make_file_logger('chrono.errors', os.path.join(LOG_DIR, 'error_trace.log'),
+                                  fmt='%(message)s', max_bytes=2 * 1024 * 1024, backup_count=3)
+
 _NOISY_PATHS = {'/manual/active', '/auto/detail_rows', '/auto/log', '/results/details', '/finish-screen/data'}
 
 
@@ -47,10 +51,8 @@ def handle_exception_hook(e):
         return e
     tb = traceback.format_exc()
     try:
-        with open(os.path.join(LOG_DIR, 'error_trace.log'), 'a', encoding='utf-8') as f:
-            f.write(f'\n===== {datetime.now().isoformat()} {request.method} {request.path} =====\n')
-            f.write(tb)
-            f.write('\n')
+        _error_logger.error('\n===== %s %s %s =====\n%s',
+                            datetime.now().isoformat(), request.method, request.path, tb)
     except Exception:
         pass
     _app_logger.error('Unhandled exception on %s %s', request.method, request.path, exc_info=e)
