@@ -52,8 +52,8 @@
 - Бэкап баз: `tools/backup-data.sh` (по умолчанию `/opt/chrono-data/backups/`, 30 дней).
   Пример cron: `30 3 * * * root /opt/chrono/tools/backup-data.sh`.
 - `error_trace.log` ротируется приложением (2 МБ × 3 архива).
-- Следить за свободным местом: `df -h /` и `docker system df`; чистить старые образы
-  после крупных обновлений.
+- Свободное место: `tools/check-disk.sh` (порог 1024 МБ, cron 04:00, лог в
+  `/opt/chrono-data/log/disk.log`); дополнительно `df -h /` и `docker system df`.
 
 ## Откат
 

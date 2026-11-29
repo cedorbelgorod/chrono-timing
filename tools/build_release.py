@@ -75,6 +75,7 @@ def build():
         'install.sh': (ROOT / 'tools' / 'install-linux.sh').read_bytes(),
         'update.sh': (ROOT / 'tools' / 'update-linux.sh').read_bytes(),
         'backup-data.sh': (ROOT / 'tools' / 'backup-data.sh').read_bytes(),
+        'check-disk.sh': (ROOT / 'tools' / 'check-disk.sh').read_bytes(),
     }
 
     win_name = f'chrono-windows-{VERSION}.zip'
