@@ -671,20 +671,25 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!nativeBridge || !raw) return false;
         const tokens = String(raw).split(/[,.]/).map(function (t) { return t.trim(); }).filter(Boolean);
         const accepted = [];
-        const rejected = [];
+        const fast = [];
+        const already = [];
         tokens.forEach(function (t) {
             const row = rowForNumber(t);
             const st = stateFor(row);
             if (row && st && st.laps >= st.total) {
-                rejected.push(t);
+                already.push(t);
             } else if (row && st && !minLapOk(row, st)) {
-                rejected.push(t);
+                fast.push(t);
             } else {
                 accepted.push(t);
             }
         });
         if (!accepted.length) {
-            showOfflineMessage('Слишком быстро: ' + rejected.join(', ') + ' — отметка не принята');
+            if (fast.length) {
+                showOfflineMessage('Слишком быстро: ' + fast.join(', ') + ' — отметка не принята');
+            } else if (already.length) {
+                showOfflineMessage('Уже финишировал: ' + already.join(', '));
+            }
             return false;
         }
         try {
@@ -692,18 +697,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 raw_input: accepted.join(','), kind: 'mark', competition_id: String(cid)
             }));
             if (id === -1) return false;
+            let anyFinish = false;
             accepted.forEach(function (t) {
                 const row = rowForNumber(t);
                 const st = stateFor(row);
-                if (row && st && st.laps < st.total) applyOfflineLap(row, st);
+                if (row && st && st.laps < st.total) {
+                    if (st.laps + 1 >= st.total) anyFinish = true;
+                    applyOfflineLap(row, st);
+                }
             });
-            playFinishBeep();
-            if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+            if (anyFinish) {
+                playFinishBeep();
+                if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+            }
             updateOfflineBanner();
             saveOfflineSnapshot(true);
-            if (rejected.length) {
-                showOfflineMessage('Пропущено (слишком быстро): ' + rejected.join(', '));
-            }
+            const skipped = [];
+            if (fast.length) skipped.push('слишком быстро: ' + fast.join(', '));
+            if (already.length) skipped.push('уже финишировали: ' + already.join(', '));
+            if (skipped.length) showOfflineMessage('Пропущено (' + skipped.join('; ') + ')');
             return true;
         } catch (e) {
             return false;
@@ -893,6 +905,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            // Приложение: очередь-сначала — отметка принимается мгновенно,
+            // синхронизация и проверки идут в фоне.
+            if (nativeBridge) {
+                if (queueOffline(rawValue)) {
+                    inp.value = '';
+                    inp.focus();
+                    if (isMass) {
+                        highlightUntil = Date.now() + 900;
+                        highlightFinished(tokens);
+                    }
+                } else {
+                    showOfflineMessage('Не удалось сохранить отметку');
+                }
+                return;
+            }
+
             const btn = mainForm.querySelector('button[type="submit"]');
             if (btn) btn.disabled = true;
             
@@ -1057,10 +1085,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const form = e.target;
             if (form.matches('form[action*="/manual/action"]')) {
                 e.preventDefault();
+                const fd = new FormData(form);
+                if (nativeBridge) {
+                    const raw = String(fd.get('number') || '').trim();
+                    if (queueOffline(raw)) {
+                        if (inp) { inp.value = ''; inp.focus(); }
+                    } else {
+                        showOfflineMessage('Не удалось сохранить отметку');
+                    }
+                    return;
+                }
                 const btn = form.querySelector('button[type="submit"]');
                 if (btn) btn.disabled = true;
-                
-                const fd = new FormData(form);
                 try {
                     if (navigator.onLine === false) throw { kind: 'network' };
                     const data = await postAction(fd);

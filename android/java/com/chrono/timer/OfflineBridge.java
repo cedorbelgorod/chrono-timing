@@ -179,6 +179,15 @@ public class OfflineBridge {
                         }
                     }
                 });
+                // если во время синхронизации успели нажать ещё — сразу отправляем остаток
+                if (summary != null && summary.indexOf("\"ok\":true") >= 0
+                        && queue.countByStatus("queued", competitionId) > 0) {
+                    handler.postDelayed(new Runnable() {
+                        public void run() {
+                            triggerSync();
+                        }
+                    }, 300);
+                }
             }
         });
     }
