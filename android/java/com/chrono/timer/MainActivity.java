@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     private static final String[] ALLOWED_PATHS = {"/", "/c/", "/manual", "/login", "/logout", "/static/"};
 
     private WebView web;
+    private OfflineQueue offlineQueue;
+    private OfflineBridge offlineBridge;
     private SharedPreferences prefs;
     private String baseUrl;          // рабочий адрес без слэша на конце
     private boolean dialogShowing;   // чтобы не плодить диалоги
@@ -121,15 +123,25 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
+                if (offlineBridge != null) {
+                    offlineBridge.refreshAnchor();
+                    offlineBridge.syncNow();
+                }
             }
         });
         web.setWebChromeClient(new WebChromeClient());
+
+        offlineQueue = new OfflineQueue(this);
+        offlineBridge = new OfflineBridge(this, web, offlineQueue);
+        web.addJavascriptInterface(offlineBridge, "ChronoOfflineNative");
 
         setContentView(web);
 
         if (state != null && state.getString("url") != null) {
             String saved = state.getString("url");
             baseUrl = baseOf(saved);
+            offlineBridge.setBaseUrl(baseUrl);
+            offlineBridge.refreshAnchor();
             web.loadUrl(saved);
         } else {
             connect();
@@ -147,6 +159,8 @@ public class MainActivity extends Activity {
                         if (found != null) {
                             baseUrl = found;
                             saveServer(found);
+                            offlineBridge.setBaseUrl(baseUrl);
+                            offlineBridge.refreshAnchor();
                             openStart();
                         } else {
                             askServer(null);
@@ -264,6 +278,8 @@ public class MainActivity extends Activity {
                         if (ok) {
                             baseUrl = candidate;
                             saveServer(candidate);
+                            offlineBridge.setBaseUrl(baseUrl);
+                            offlineBridge.refreshAnchor();
                             openStart();
                         } else {
                             Toast.makeText(MainActivity.this,
@@ -322,6 +338,22 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (baseUrl != null && offlineBridge != null) {
+            offlineBridge.setBaseUrl(baseUrl);
+            offlineBridge.refreshAnchor();
+            offlineBridge.syncNow();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (offlineBridge != null) offlineBridge.destroy();
+        super.onDestroy();
     }
 
     @Override

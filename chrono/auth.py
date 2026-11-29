@@ -142,7 +142,7 @@ def require_auth_hook():
 
     slug = session.get('comp')
     if not slug:
-        if request.endpoint == 'offline_sync':
+        if request.endpoint in ('offline_sync', 'offline_time'):
             return _offline_error(401, 'auth')
         # Совместимость с мобильным приложением: выбор соревнования прямо на /manual
         if request.endpoint == 'manual_page' and request.args.get('embed') == '1':
@@ -160,14 +160,14 @@ def require_auth_hook():
     # Соревнование могло быть удалено, пока сессия была открыта
     if not _registry_find(slug):
         session.pop('comp', None)
-        if request.endpoint == 'offline_sync':
+        if request.endpoint in ('offline_sync', 'offline_time'):
             return _offline_error(401, 'competition')
         flash('Соревнование больше не существует', 'error')
         return redirect(url_for('index'))
 
     auth = (session.get('auth') or {}).get(slug)
     if not auth:
-        if request.endpoint == 'offline_sync':
+        if request.endpoint in ('offline_sync', 'offline_time'):
             return _offline_error(401, 'auth')
         next_target = request.path
         if request.query_string:
@@ -178,7 +178,7 @@ def require_auth_hook():
 
     # Режим «только чтение»: разрешаем просмотр, запрещаем любые изменения
     if request.method == 'POST' and _is_read_only(slug) and request.endpoint not in READONLY_ALLOWED:
-        if request.endpoint == 'offline_sync':
+        if request.endpoint in ('offline_sync', 'offline_time'):
             return _offline_error(403, 'read_only')
         flash('Соревнование в режиме «только чтение» — изменения запрещены', 'error')
         back = request.referrer or url_for('competitions_list')
@@ -188,7 +188,7 @@ def require_auth_hook():
     role = auth.get('role', 'judge')
     if role == 'timekeeper':
         allowed = {'manual_page', 'manual_active', 'manual_action', 'manual_undo', 'index', 'logout',
-                   'static', 'offline_sync'}
+                   'static', 'offline_sync', 'offline_time'}
         if request.endpoint not in allowed:
             flash('Доступ разрешён только к странице хронометража', 'error')
             return redirect(url_for('manual_page'))

@@ -104,6 +104,18 @@ class OfflineSyncTest(ChronoTestCase):
         self.assertEqual(heat['status'], 'running')
         self.assertEqual(len(self._laps(7)), 1)
 
+    def test_time_endpoint(self):
+        self.login_admin()
+        resp = self.client.get('/api/offline/time')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data['ok'])
+        self.assertTrue(data['server_time'])
+
+    def test_anonymous_time_is_401(self):
+        resp = self.public_client().get('/api/offline/time')
+        self.assertEqual(resp.status_code, 401)
+
     def test_anonymous_is_401_json(self):
         anon = self.public_client()
         resp = anon.post('/api/offline/sync', json={'events': []})

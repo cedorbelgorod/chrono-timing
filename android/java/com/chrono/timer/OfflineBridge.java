@@ -1,0 +1,159 @@
+package com.chrono.timer;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Мост для страницы хронометража в WebView.
+ * JS кладёт отметки в локальную очередь, когда сеть недоступна.
+ */
+public class OfflineBridge {
+
+    private final Activity activity;
+    private final WebView web;
+    private final OfflineQueue queue;
+    private final String deviceId;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private volatile String baseUrl;
+
+    private final Runnable tick = new Runnable() {
+        public void run() {
+            if (baseUrl != null && queue.countByStatus("queued") > 0) {
+                triggerSync();
+            }
+            handler.postDelayed(this, 15000);
+        }
+    };
+
+    public OfflineBridge(Activity activity, WebView web, OfflineQueue queue) {
+        this.activity = activity;
+        this.web = web;
+        this.queue = queue;
+        this.deviceId = resolveDeviceId(activity);
+        handler.postDelayed(tick, 15000);
+    }
+
+    private static String resolveDeviceId(Activity activity) {
+        try {
+            String id = Settings.Secure.getString(activity.getContentResolver(),
+                    Settings.Secure.ANDROID_ID);
+            if (id != null && !id.isEmpty()) return id;
+        } catch (Exception ignored) {
+        }
+        String id = activity.getSharedPreferences("chrono", Context.MODE_PRIVATE)
+                .getString("offline_device_id", null);
+        if (id == null || id.isEmpty()) {
+            id = UUID.randomUUID().toString();
+            activity.getSharedPreferences("chrono", Context.MODE_PRIVATE)
+                    .edit().putString("offline_device_id", id).apply();
+        }
+        return id;
+    }
+
+    public void setBaseUrl(String baseUrl) {
+        this.baseUrl = baseUrl;
+    }
+
+    public void destroy() {
+        handler.removeCallbacks(tick);
+    }
+
+    @JavascriptInterface
+    public long queueEvent(String json) {
+        try {
+            JSONObject src = new JSONObject(json == null ? "{}" : json);
+            String raw = src.optString("raw_input", "").trim();
+            if (raw.isEmpty()) return -1;
+            String uuid = UUID.randomUUID().toString();
+            JSONObject event = new JSONObject();
+            event.put("uuid", uuid);
+            event.put("raw_input", raw);
+            event.put("kind", src.optString("kind", "mark"));
+            event.put("created_at", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+                    .format(new Date()));
+            event.put("mono_ms", SystemClock.elapsedRealtime());
+            String anchor = queue.getMeta("anchor");
+            if (anchor != null && !anchor.isEmpty()) {
+                event.put("anchor", new JSONObject(anchor));
+            }
+            event.put("device_id", deviceId);
+            long id = queue.add(uuid, event.toString(), System.currentTimeMillis());
+            triggerSync();
+            return id;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    @JavascriptInterface
+    public String status() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("queued", queue.countByStatus("queued"));
+            o.put("conflicts", queue.countByStatus("conflict"));
+            o.put("expired", queue.countByStatus("expired"));
+            o.put("syncing", OfflineSync.isSyncing());
+            String error = queue.getMeta("last_error");
+            o.put("last_error", error == null ? JSONObject.NULL : error);
+            String anchor = queue.getMeta("anchor");
+            o.put("anchor", anchor == null ? JSONObject.NULL : new JSONObject(anchor));
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"queued\":0,\"conflicts\":0,\"syncing\":false}";
+        }
+    }
+
+    @JavascriptInterface
+    public String getAnchor() {
+        String anchor = queue.getMeta("anchor");
+        return anchor == null ? "{}" : anchor;
+    }
+
+    @JavascriptInterface
+    public void syncNow() {
+        triggerSync();
+    }
+
+    @JavascriptInterface
+    public void refreshAnchor() {
+        final String url = baseUrl;
+        if (url == null) return;
+        new Thread(new Runnable() {
+            public void run() {
+                OfflineSync.refreshAnchor(activity, url, queue);
+            }
+        }).start();
+    }
+
+    private void triggerSync() {
+        final String url = baseUrl;
+        if (url == null) return;
+        OfflineSync.sync(activity, url, queue, deviceId, new OfflineSync.Callback() {
+            public void onDone(String summary) {
+                final String js = "window.ChronoOffline&&window.ChronoOffline.onSyncResult&&"
+                        + "window.ChronoOffline.onSyncResult(" + summary + ");";
+                web.post(new Runnable() {
+                    public void run() {
+                        try {
+                            web.evaluateJavascript(js, null);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+            }
+        });
+    }
+}

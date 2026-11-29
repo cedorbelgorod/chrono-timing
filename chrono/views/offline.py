@@ -195,6 +195,11 @@ def offline_sync():
         conn.close()
 
 
+def offline_time():
+    return jsonify({'ok': True, 'server_time': datetime.now().isoformat(timespec='seconds')})
+
+
 RULES = [
     ('/api/offline/sync', 'offline_sync', offline_sync, ['POST']),
+    ('/api/offline/time', 'offline_time', offline_time, ['GET']),
 ]

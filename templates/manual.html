@@ -43,6 +43,11 @@
                 <span class="m-active-count">Активных: <span id="active-count-label">{{ active_races|length }}</span></span>
             </div>
         </div>
+        <div id="offline-banner" class="m-offline" hidden>
+            📴 Офлайн: <b id="offline-queued">0</b> в очереди
+            <span id="offline-conflicts"></span>
+            <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
+        </div>
 
         {# ===== STICKY ФОРМА ВВОДА И ОТМЕНЫ ===== #}
         <div class="m-input-bar">
@@ -101,6 +106,16 @@
 .m-active-count {
     font-weight: 600;
     color: #4b5563;
+}
+.m-offline {
+    margin: 0 0 6px; padding: 8px 12px; border-radius: 8px;
+    background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+    font-size: 13px; font-weight: 600;
+}
+.m-offline-btn {
+    margin-left: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+    font-family: inherit; border-radius: 6px; border: 1px solid #fdba74;
+    background: #fff; color: #9a3412; cursor: pointer;
 }
 
 /* ======================= ФОРМА ВВОДА ======================= */
@@ -439,6 +454,58 @@ document.addEventListener('DOMContentLoaded', () => {
     const indicator = document.getElementById('live-indicator');
     const countLabel = document.getElementById('active-count-label');
     const cid = {{ competition.id if competition else 'null' }};
+    const nativeBridge = window.ChronoOfflineNative || null;
+
+    function updateOfflineBanner() {
+        if (!nativeBridge) return;
+        let st = {};
+        try { st = JSON.parse(nativeBridge.status()); } catch (e) { return; }
+        const queued = st.queued || 0;
+        const conflicts = st.conflicts || 0;
+        const expired = st.expired || 0;
+        const banner = document.getElementById('offline-banner');
+        if (!banner) return;
+        banner.hidden = !(queued || conflicts || expired);
+        const q = document.getElementById('offline-queued');
+        if (q) q.textContent = queued;
+        const c = document.getElementById('offline-conflicts');
+        if (c) {
+            c.textContent = (conflicts ? (' · конфликтов: ' + conflicts) : '')
+                + (expired ? (' · просрочено: ' + expired) : '');
+        }
+    }
+
+    function queueOffline(raw) {
+        if (!nativeBridge || !raw) return false;
+        try {
+            const id = nativeBridge.queueEvent(JSON.stringify({ raw_input: raw, kind: 'mark' }));
+            if (id === -1) return false;
+            playFinishBeep();
+            if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+            updateOfflineBanner();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    window.ChronoOffline = window.ChronoOffline || {};
+    window.ChronoOffline.onSyncResult = function () {
+        updateOfflineBanner();
+        refreshActive();
+    };
+    if (nativeBridge) {
+        updateOfflineBanner();
+        nativeBridge.syncNow();
+        setInterval(updateOfflineBanner, 2000);
+        const syncBtn = document.getElementById('offline-sync');
+        if (syncBtn) {
+            syncBtn.addEventListener('click', function () {
+                nativeBridge.syncNow();
+                updateOfflineBanner();
+            });
+        }
+    }
 
     let isFetching = false;
     let expandedRaceId = null;
@@ -549,10 +616,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (btn) btn.disabled = true;
             
             try {
-                await fetch('/manual/action', {
-                    method: 'POST',
-                    body: new FormData(mainForm)
-                });
+                if (!nativeBridge || navigator.onLine !== false) {
+                    const resp = await fetch('/manual/action', {
+                        method: 'POST',
+                        body: new FormData(mainForm)
+                    });
+                    if (!resp.ok || (resp.url && resp.url.indexOf('/login') !== -1)) {
+                        throw new Error('offline');
+                    }
+                } else {
+                    throw new Error('offline');
+                }
                 inp.value = ''; // Очищаем поле
                 inp.focus();    // Оставляем фокус, чтобы клавиатура не закрылась
                 if (isMass) {
@@ -563,7 +637,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 await refreshActive(); // Подтягиваем обновленный список
             } catch (err) {
-                console.error('Action error', err);
+                if (nativeBridge && queueOffline(rawValue)) {
+                    inp.value = '';
+                    inp.focus();
+                } else {
+                    console.error('Action error', err);
+                }
             } finally {
                 if (btn) btn.disabled = false;
                 inp.focus(); 
@@ -695,14 +774,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (btn) btn.disabled = true;
                 
                 try {
-                    await fetch('/manual/action', {
-                        method: 'POST',
-                        body: new FormData(form)
-                    });
+                    if (!nativeBridge || navigator.onLine !== false) {
+                        const resp = await fetch('/manual/action', {
+                            method: 'POST',
+                            body: new FormData(form)
+                        });
+                        if (!resp.ok || (resp.url && resp.url.indexOf('/login') !== -1)) {
+                            throw new Error('offline');
+                        }
+                    } else {
+                        throw new Error('offline');
+                    }
                     if (inp) { inp.value = ''; inp.focus(); }
                     await refreshActive();
                 } catch (err) {
-                    console.error('List action error', err);
+                    const fd = new FormData(form);
+                    const raw = String(fd.get('number') || '').trim();
+                    if (!(nativeBridge && queueOffline(raw))) {
+                        console.error('List action error', err);
+                    } else if (inp) {
+                        inp.value = '';
+                        inp.focus();
+                    }
                 } finally {
                     if (btn) btn.disabled = false;
                     if (inp) inp.focus();

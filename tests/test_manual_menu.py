@@ -49,6 +49,13 @@ class ManualMenuTest(ChronoTestCase):
         self.assertNotIn('class="finish-overlay"', html)
         self.assertNotIn('Ctrl+Z', html)
 
+    def test_manual_page_has_offline_banner(self):
+        self._setup()
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('id="offline-banner"', html)
+        self.assertIn('ChronoOfflineNative', html)
+        self.assertIn('queueEvent', html)
+
     def test_manual_page_has_hidden_row_actions(self):
         self._setup()
         html = self.client.get('/manual').get_data(as_text=True)
