@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Обновление — Хронометраж{% endblock %}
+{% block content %}
+<h2>Обновление серверной части</h2>
+
+<div class="card">
+    <p>Установленная версия: <b>{{ current_version }}</b> ({{ build_date }}).</p>
+    <p>Источник обновлений: <code>https://hrono.cedor.ru/releases/latest.json</code>.</p>
+    <button type="button" class="btn btn-primary" id="check-update">Проверить обновление</button>
+    <div id="update-result" style="margin-top:12px"></div>
+</div>
+
+<section class="card">
+    <h3>Как обновляться</h3>
+    <p><b>Windows:</b> закройте приложение и запустите <code>update.ps1</code> из папки установки.
+        Скрипт проверит версию, скачает ZIP с hrono.cedor.ru, проверит SHA-256 и заменит код.
+        Базы и логи остаются на месте.</p>
+    <p><b>Linux / Docker:</b> запустите <code>bash update.sh</code>. Скрипт скачает архив,
+        проверит SHA-256, пересоберёт контейнер; данные в <code>/opt/chrono-data</code> сохраняются.</p>
+    <p><a href="{{ url_for('downloads_page') }}">Скачать пакеты вручную →</a></p>
+</section>
+
+<script>
+(function () {
+    const btn = document.getElementById('check-update');
+    const box = document.getElementById('update-result');
+    if (!btn || !box) return;
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+
+    btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        box.textContent = 'Проверяю…';
+        try {
+            const resp = await fetch('/api/update/check', { cache: 'no-store' });
+            const data = await resp.json();
+            if (!data.ok) {
+                box.innerHTML = '<span style="color:#b91c1c">' + esc(data.error || 'Не удалось проверить обновления') + '</span>';
+                return;
+            }
+            const latest = data.latest;
+            if (!data.update_available) {
+                box.innerHTML = 'Установлена актуальная версия <b>' + esc(data.current) + '</b>.';
+                return;
+            }
+            const m = data.manifest || {};
+            let html = '<p>Доступна версия <b>' + esc(latest) + '</b> (сейчас ' + esc(data.current) + ').</p>';
+            if (m.notes) html += '<p>' + esc(m.notes) + '</p>';
+            if (m.windows) html += '<p><a class="btn btn-primary" href="' + esc(m.windows.url) + '">⬇ Windows ZIP</a></p>';
+            if (m.docker) html += '<p><a class="btn btn-primary" href="' + esc(m.docker.url) + '">⬇ Linux/Docker TAR.GZ</a></p>';
+            box.innerHTML = html;
+        } catch (e) {
+            box.innerHTML = '<span style="color:#b91c1c">Нет связи с сервером обновлений</span>';
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+{% endblock %}

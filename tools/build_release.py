@@ -1,0 +1,118 @@
+# -*- coding: utf-8 -*-
+"""Сборка пакетов установки/обновления для hrono.cedor.ru.
+
+Запуск: python tools/build_release.py
+Результат: static/releases/chrono-windows-<ver>.zip,
+           static/releases/chrono-docker-<ver>.tar.gz,
+           static/releases/latest.json
+"""
+import hashlib
+import json
+import os
+import shutil
+import tarfile
+import zipfile
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from chrono.version import VERSION
+OUT = ROOT / 'static' / 'releases'
+BASE_URL = 'https://hrono.cedor.ru/releases'
+
+DIRS = ['chrono', 'templates', 'static']
+FILES = [
+    'app.py', 'requirements.txt', 'requirements-docker.txt', 'Dockerfile',
+    'docker-compose.yml', 'docker-compose.hrono.example.yml', '.env.example',
+    'start.bat', 'README.md', 'DOCKER.md', 'pytest.ini', 'pyproject.toml',
+]
+
+NOTES = ('Пакеты установки серверной части «Хронометраж». '
+         'Windows: start.bat / update.ps1. Linux: install.sh / update.sh.')
+
+
+def iter_files():
+    for d in DIRS:
+        base = ROOT / d
+        for path in sorted(base.rglob('*')):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(ROOT)
+            if rel.parts[:2] == ('static', 'releases'):
+                continue
+            if rel.as_posix().endswith('.pyc') or '__pycache__' in rel.parts:
+                continue
+            if rel.name == 'chrono.apk':
+                continue
+            yield path, rel
+    for name in FILES:
+        path = ROOT / name
+        if path.is_file():
+            yield path, Path(name)
+
+
+def add_bytes(archive, name, data):
+    if isinstance(archive, zipfile.ZipFile):
+        archive.writestr(name, data)
+    else:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        info.mode = 0o644
+        import io
+        archive.addfile(info, io.BytesIO(data))
+
+
+def build():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in list(OUT.glob('chrono-windows-*.zip')) + list(OUT.glob('chrono-docker-*.tar.gz')):
+        old.unlink()
+
+    extras = {
+        'update.ps1': (ROOT / 'tools' / 'update-windows.ps1').read_bytes(),
+        'install.sh': (ROOT / 'tools' / 'install-linux.sh').read_bytes(),
+        'update.sh': (ROOT / 'tools' / 'update-linux.sh').read_bytes(),
+    }
+
+    win_name = f'chrono-windows-{VERSION}.zip'
+    win_path = OUT / win_name
+    with zipfile.ZipFile(win_path, 'w', zipfile.ZIP_DEFLATED) as z:
+        for path, rel in iter_files():
+            z.write(path, rel.as_posix())
+        for name, data in extras.items():
+            add_bytes(z, name, data)
+
+    docker_name = f'chrono-docker-{VERSION}.tar.gz'
+    docker_path = OUT / docker_name
+    with tarfile.open(docker_path, 'w:gz') as t:
+        for path, rel in iter_files():
+            t.add(path, arcname=rel.as_posix())
+        for name, data in extras.items():
+            add_bytes(t, name, data)
+
+    def info(path):
+        data = path.read_bytes()
+        return {
+            'url': f'{BASE_URL}/{path.name}',
+            'sha256': hashlib.sha256(data).hexdigest(),
+            'size': len(data),
+        }
+
+    manifest = {
+        'version': VERSION,
+        'date': date.today().isoformat(),
+        'notes': NOTES,
+        'windows': info(win_path),
+        'docker': info(docker_path),
+    }
+    (OUT / 'latest.json').write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('Windows:', win_path, win_path.stat().st_size)
+    print('Docker :', docker_path, docker_path.stat().st_size)
+    print('Manifest:', OUT / 'latest.json')
+
+
+if __name__ == '__main__':
+    build()

@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "date": "2026-11-29",
+  "notes": "Пакеты установки серверной части «Хронометраж». Windows: start.bat / update.ps1. Linux: install.sh / update.sh.",
+  "windows": {
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.0.0.zip",
+    "sha256": "6fb41ddcd18edecac09741c57fc53f7ab528ebd956951e81614bd32358de8278",
+    "size": 335064
+  },
+  "docker": {
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.0.0.tar.gz",
+    "sha256": "4fb4b46f2ec8303f6a75d3238f89e56c92bdcf154f46fff10f6354d5bf50b0de",
+    "size": 274973
+  }
+}

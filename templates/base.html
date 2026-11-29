@@ -456,6 +456,9 @@
                 {% endif %}
                 <a class="{{ 'on' if ep.startswith('competition') }}" href="{{ url_for('competitions_list') }}">⚙️ Настройки</a>
                 <a href="{{ url_for('app_page') }}">📱 Приложение Android</a>
+                {% if session.get('is_admin') %}
+                <a href="{{ url_for('update_page') }}">⬆ Обновление сервера</a>
+                {% endif %}
             </div>
         </div>
 

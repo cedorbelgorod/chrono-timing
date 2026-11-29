@@ -36,3 +36,6 @@ docs/*.docx
 # служебные каталоги pytest (могут оставаться при сбое записи)
 pytest-cache-files-*/
 
+
+static/releases/*.zip
+static/releases/*.tar.gz

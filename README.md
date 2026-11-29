@@ -41,6 +41,20 @@ python app.py
 
 > Локально удобнее `start.bat` — он создаёт окружение, ставит зависимости и запускает сервер.
 
+## Пакеты установки и обновление
+
+Готовые пакеты серверной части (версия в `chrono/version.py`) лежат на
+<https://hrono.cedor.ru/downloads>:
+
+- **Windows** — `chrono-windows-<версия>.zip`: распаковать, запустить `start.bat`;
+  обновление — `powershell -ExecutionPolicy Bypass -File update.ps1`;
+- **Linux / Docker** — `chrono-docker-<версия>.tar.gz`: `bash install.sh`,
+  обновление — `bash update.sh` (данные сохраняются).
+
+Манифест обновлений: <https://hrono.cedor.ru/releases/latest.json>.
+Скрипты обновления сверяют SHA-256 и берут пакет с hrono.cedor.ru.
+Администратору доступна страница «Обновление сервера» (`/update`) с проверкой версии.
+
 ## Docker
 
 ```bash

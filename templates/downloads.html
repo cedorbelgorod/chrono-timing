@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Пакеты установки — Хронометраж{% endblock %}
+{% block head %}
+<style>
+.dl-grid { display: flex; gap: 14px; flex-wrap: wrap; }
+.dl-card { flex: 1 1 280px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; background: #fafbfc; }
+.dl-card h3 { margin-top: 0; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Пакеты установки</h2>
+
+<div class="card">
+    <p>Текущая версия серверной части: <b>{{ current_version }}</b> ({{ build_date }}).</p>
+    {% if error %}
+        <p class="hint" style="color:#b91c1c">{{ error }}</p>
+    {% elif manifest %}
+        <div class="dl-grid">
+            <div class="dl-card">
+                <h3>Windows</h3>
+                <p>Портативный архив: Python 3.11+, <code>start.bat</code>, обновление через <code>update.ps1</code>.</p>
+                <p class="hint">Версия {{ manifest.version }}, {{ manifest.windows.size }} байт</p>
+                <a class="btn btn-primary" href="{{ manifest.windows.url }}">⬇ Скачать ZIP</a>
+            </div>
+            <div class="dl-card">
+                <h3>Linux / Docker</h3>
+                <p>Архив с <code>Dockerfile</code>, <code>docker-compose</code> и скриптами установки/обновления.</p>
+                <p class="hint">Версия {{ manifest.version }}, {{ manifest.docker.size }} байт</p>
+                <a class="btn btn-primary" href="{{ manifest.docker.url }}">⬇ Скачать TAR.GZ</a>
+            </div>
+        </div>
+        <p class="hint" style="margin-top:12px">
+            Манифест обновлений: <a href="{{ url_for('release_file', filename='latest.json') }}">latest.json</a>
+        </p>
+    {% else %}
+        <p class="hint">Пакеты ещё не собраны.</p>
+    {% endif %}
+</div>
+
+<section class="card">
+    <h3>Windows</h3>
+    <ol class="steps">
+        <li>Распакуйте архив в отдельную папку (например, <code>C:\chrono</code>).</li>
+        <li>Запустите <code>start.bat</code> — он создаст окружение и поставит зависимости.</li>
+        <li>Откройте <code>http://127.0.0.1:5000</code>, войдите и смените пароль администратора.</li>
+        <li>Обновление: закройте приложение и запустите <code>update.ps1</code>
+            (<code>powershell -ExecutionPolicy Bypass -File update.ps1</code>).
+            Данные (<code>chrono.db</code>, <code>comps</code>, логи) не затрагиваются.</li>
+    </ol>
+</section>
+
+<section class="card">
+    <h3>Linux / Docker</h3>
+    <ol class="steps">
+        <li>Распакуйте архив, например в <code>/opt/chrono</code>, данные — в <code>/opt/chrono-data</code>.</li>
+        <li>Запустите <code>bash install.sh</code> (или <code>docker compose up -d --build</code>).</li>
+        <li>Обновление: <code>bash update.sh</code> — скачает свежий архив с hrono.cedor.ru,
+            пересоберёт контейнер; данные в <code>/opt/chrono-data</code> сохраняются.</li>
+    </ol>
+</section>
+{% endblock %}
