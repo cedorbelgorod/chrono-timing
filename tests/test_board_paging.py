@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Табло финиша: автоперелистывание групп и настройка интервала."""
+from datetime import datetime, timedelta
+
 from tests.support import ChronoTestCase
 
 from chrono.settings import get_cached_setting
@@ -26,6 +28,30 @@ class BoardPagingTest(ChronoTestCase):
         self.assertIn('id="fs-page"', html)
         self.assertIn('экран ', html)
         self.assertIn(' из ', html)
+
+    def test_eta_shown_only_after_first_lap(self):
+        cid = self.comp['id']
+        cat = self.add_category('Категория', 2, 1)
+        pid = self.add_participant(7, 'Тестовый Спортсмен', cat)
+        hid = self.add_heat(number=1, fmt='itt')
+        self.add_to_heat(hid, [pid])
+        start = datetime.now() - timedelta(seconds=60)
+        lap = datetime.now() - timedelta(seconds=5)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE heats SET status = 'running', format = 'itt', min_lap_time = 0 WHERE id = ?",
+                (hid,))
+            self.conn.execute(
+                'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, '
+                "start_time, status) VALUES (?, ?, ?, ?, ?, ?, 'running')",
+                (pid, cid, hid, 2, 2, start.isoformat(timespec='seconds')))
+            rid = self.conn.execute('SELECT MAX(id) FROM races').fetchone()[0]
+            self.conn.execute(
+                'INSERT INTO laps (race_id, lap_number, lap_time) VALUES (?, 1, ?)',
+                (rid, lap.isoformat(timespec='seconds')))
+        html = self.client.get('/finish-screen/data').get_data(as_text=True)
+        self.assertIn('Ожидание', html)
+        self.assertIn('через ', html)
 
     def test_qr_removed_from_board_header(self):
         html = self.client.get('/finish-screen').get_data(as_text=True)

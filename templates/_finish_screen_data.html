@@ -19,6 +19,7 @@
                     <col class="col-laps">
                     <col class="col-result">
                     <col class="col-gap">
+                    <col class="col-eta">
                 </colgroup>
                 <thead>
                     <tr>
@@ -27,6 +28,7 @@
                         <th>Круги</th>
                         <th>Результат</th>
                         <th>Отставание</th>
+                        <th>Ожидание</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,6 +57,13 @@
                         </td>
                         <td class="fs-gap fs-gap-{{ r.gap_kind }}">
                             {{ r.gap_display or '' }}
+                        </td>
+                        <td class="fs-eta">
+                            {% if r.status == 'running' and r.laps|length >= 1 and r.eta_finish_secs is not none and r.eta_finish_secs > 0 %}
+                                через {{ r.eta_finish_display }}
+                            {% else %}
+                                —
+                            {% endif %}
                         </td>
                     </tr>
                 {% endfor %}

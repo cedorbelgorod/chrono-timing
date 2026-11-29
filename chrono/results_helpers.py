@@ -8,7 +8,7 @@ from chrono.db import (_comp_db_path, _get_competition, _registry_find)
 from chrono.settings import PROTOCOL_DEFAULTS, _comp_format, get_cached_setting, set_cached_setting
 from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
-    _load_auto_laps_by_race, _load_laps_by_race, prepare_race,
+    _load_auto_laps_by_race, _load_laps_by_race, _predict_race, prepare_race,
 )
 from chrono.utils import (_qr_svg, _speed_kmh, format_secs_short)
 from chrono.penalties import has_penalties
@@ -374,6 +374,9 @@ def _finish_screen_data_response(conn, cid):
         return render_template('_finish_screen_data.html', heat=None, categories=[])
 
     view = _build_heat_view(conn, h)
+    # прогноз финиша для тех, кто уже прошёл хотя бы круг
+    for r in view['races']:
+        _predict_race(r)
     order = {'ok': 0, 'running': 1, 'lapped': 2, 'dnf': 3, 'dsq': 4}
     for g in view['categories']:
         g['races'].sort(key=lambda r: (order.get(r['status'], 5),
