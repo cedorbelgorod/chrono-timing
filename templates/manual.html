@@ -523,6 +523,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let offlineExpanded = false;
+    let snapshotTimer = null;
+    let lastSnapshotAt = 0;
+
+    function saveOfflineSnapshot(force) {
+        if (!nativeBridge || !nativeBridge.saveSnapshot) return;
+        const now = Date.now();
+        if (!force && now - lastSnapshotAt < 10000) return;
+        lastSnapshotAt = now;
+        try {
+            nativeBridge.saveSnapshot(document.documentElement.outerHTML, location.href);
+        } catch (e) {}
+    }
+
+    function scheduleSnapshot() {
+        clearTimeout(snapshotTimer);
+        snapshotTimer = setTimeout(function () { saveOfflineSnapshot(false); }, 800);
+    }
 
     function russianError(code) {
         if (!code) return '';
@@ -691,6 +708,7 @@ document.addEventListener('DOMContentLoaded', () => {
             playFinishBeep();
             if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
             updateOfflineBanner();
+            saveOfflineSnapshot(true);
             if (rejected.length) {
                 showOfflineMessage('Пропущено (слишком быстро): ' + rejected.join(', '));
             }
@@ -720,6 +738,11 @@ document.addEventListener('DOMContentLoaded', () => {
             updateOfflineBanner();
         });
         window.addEventListener('offline', updateOfflineBanner);
+        setTimeout(function () { saveOfflineSnapshot(true); }, 1500);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') saveOfflineSnapshot(true);
+        });
+        window.addEventListener('pagehide', function () { saveOfflineSnapshot(true); });
         const toggleBtn = document.getElementById('offline-toggle');
         if (toggleBtn) {
             toggleBtn.addEventListener('click', function () {
@@ -773,6 +796,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const resp = await fetchWithTimeout(`/manual/active?cid=${cid}`, {
                 cache: 'no-store'
             }, 3000);
+            if (resp.url && resp.url.indexOf('/login') !== -1) {
+                if (indicator) {
+                    indicator.textContent = '⚠ нужен вход';
+                    indicator.style.color = '#dc2626';
+                }
+                return;
+            }
             if (resp.ok) {
                 container.innerHTML = await resp.text();
                 if (countLabel) countLabel.textContent = container.querySelectorAll('.m-active-row').length;
@@ -783,6 +813,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 notifyFinish();
                 applyNumberFilter();
+                scheduleSnapshot();
             }
         } catch (e) {
             if (indicator) { indicator.textContent = '⚠ нет связи'; indicator.style.color = '#dc2626'; }

@@ -425,6 +425,21 @@ public class MainActivity extends Activity {
         });
         box.addView(connectButton);
 
+        if (OfflineSnapshot.exists(this)) {
+            Button offlineButton = new Button(this);
+            offlineButton.setText("Продолжить офлайн");
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            olp.topMargin = dp(8);
+            offlineButton.setLayoutParams(olp);
+            offlineButton.setOnClickListener(new android.view.View.OnClickListener() {
+                public void onClick(android.view.View v) {
+                    openOfflineSnapshot();
+                }
+            });
+            box.addView(offlineButton);
+        }
+
         setupStatus = new TextView(this);
         setupStatus.setText(message == null ? "" : message);
         setupStatus.setTextSize(13);
@@ -456,7 +471,24 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (!probe.ok) {
-                            failConnect(probe.error);
+                            if (OfflineSnapshot.exists(MainActivity.this)) {
+                                new AlertDialog.Builder(MainActivity.this)
+                                        .setTitle("Сервер недоступен")
+                                        .setMessage("Продолжить последнюю офлайн-сессию? Отметки сохранятся в очереди и уйдут при связи.")
+                                        .setPositiveButton("Продолжить офлайн", new DialogInterface.OnClickListener() {
+                                            public void onClick(DialogInterface dialog, int which) {
+                                                openOfflineSnapshot();
+                                            }
+                                        })
+                                        .setNegativeButton("Отмена", new DialogInterface.OnClickListener() {
+                                            public void onClick(DialogInterface dialog, int which) {
+                                                failConnect(probe.error);
+                                            }
+                                        })
+                                        .show();
+                            } else {
+                                failConnect(probe.error);
+                            }
                             return;
                         }
                         chooseCompetition(probe, user, pass, save);
@@ -509,6 +541,21 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    private void openOfflineSnapshot() {
+        OfflineSnapshot.Snapshot snap = OfflineSnapshot.load(this);
+        if (snap == null) {
+            failConnect("Нет сохранённой офлайн-сессии");
+            return;
+        }
+        baseUrl = snap.baseUrl;
+        offlineBridge.setBaseUrl(baseUrl);
+        offlineBridge.setCompetition(snap.competitionId);
+        offlineBridge.refreshAnchor();
+        offlineBridge.syncNow();
+        web.loadDataWithBaseURL(baseUrl, snap.html, "text/html", "UTF-8", null);
+        setContentView(web);
     }
 
     private void doLogin(final String base, final String slug, final String user,

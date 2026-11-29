@@ -60,6 +60,7 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('setCompetition', html)
         self.assertIn('offline-clear', html)
         self.assertIn('clearOld', html)
+        self.assertIn('saveSnapshot', html)
         self.assertIn('competition_id', html)
 
     def test_manual_page_has_offline_lap_attrs(self):

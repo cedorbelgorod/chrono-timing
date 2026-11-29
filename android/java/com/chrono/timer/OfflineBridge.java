@@ -132,6 +132,18 @@ public class OfflineBridge {
     }
 
     @JavascriptInterface
+    public void saveSnapshot(final String html, final String url) {
+        final String base = baseUrl;
+        final String comp = competitionId;
+        if (base == null || base.isEmpty() || comp.isEmpty()) return;
+        new Thread(new Runnable() {
+            public void run() {
+                OfflineSnapshot.save(activity, html, base, comp, url);
+            }
+        }).start();
+    }
+
+    @JavascriptInterface
     public int clearOld() {
         return queue.clearOld(competitionId);
     }
