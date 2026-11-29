@@ -103,6 +103,26 @@ public class OfflineQueue extends SQLiteOpenHelper {
         getWritableDatabase().update("events", v, "id = ?", new String[]{String.valueOf(id)});
     }
 
+    /** Удаляет старые конфликты и просроченные события (в т.ч. без привязки). */
+    public int clearOld(String competitionId) {
+        String comp = competitionId == null ? "" : competitionId;
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM events WHERE status IN ('conflict', 'expired') " +
+                        "AND (competition_id = ? OR competition_id IS NULL OR competition_id = '')",
+                new String[]{comp});
+        int count = 0;
+        try {
+            if (c.moveToFirst()) count = c.getInt(0);
+        } finally {
+            c.close();
+        }
+        getWritableDatabase().delete("events",
+                "status IN ('conflict', 'expired') " +
+                        "AND (competition_id = ? OR competition_id IS NULL OR competition_id = '')",
+                new String[]{comp});
+        return count;
+    }
+
     /** События старше срока жизни (3 часа) помечаем expired и больше не отправляем. */
     public int purgeExpired(long maxAgeMs) {
         long cutoff = System.currentTimeMillis() - maxAgeMs;

@@ -3,10 +3,10 @@
 
 import os
 
-from flask import (current_app, make_response, redirect, render_template, request,
+from flask import (current_app, jsonify, make_response, redirect, render_template, request,
                    send_from_directory, url_for)
 
-from chrono.db import (_comp_db_path, _connect, _get_competition, get_db)
+from chrono.db import (_comp_db_path, _connect, _ensure_registry, _get_competition, get_db)
 from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
 from chrono.penalties import has_penalties
@@ -15,6 +15,21 @@ from chrono.results_helpers import (
     _prepare_results_data, _public_competition, _results_response,
 )
 from chrono.views.results import _results_export_response
+
+
+def competitions_api():
+    """Список соревнований для входа из приложения (без авторизации)."""
+    reg = _ensure_registry()
+    items = []
+    for comp in reg.get('competitions', []):
+        if comp.get('hidden'):
+            continue
+        items.append({
+            'slug': comp.get('slug'),
+            'name': comp.get('name') or comp.get('slug'),
+            'format': comp.get('format') or 'mass',
+        })
+    return jsonify({'ok': True, 'competitions': items})
 
 
 def app_page():
@@ -203,7 +218,8 @@ def public_startlist(slug, hid):
 
 
 RULES = [
-    ('/app', 'app_page', app_page, ['GET']),
+    ('/api/competitions', 'competitions_api', competitions_api, ['GET']),
+  ('/app', 'app_page', app_page, ['GET']),
     ('/app.apk', 'app_download', app_download, ['GET']),
     ('/sw.js', 'service_worker', service_worker, ['GET']),
     ('/health', 'health_page', health_page, ['GET']),

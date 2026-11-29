@@ -39,7 +39,7 @@ PUBLIC_ENDPOINTS = {
     'results_page', 'results_details', 'results_export',
     'service_worker', 'static',
     'finish_screen', 'finish_screen_data',
-    'login', 'logout', 'app_download', 'app_page', 'startlist_public',
+    'login', 'logout', 'app_download', 'app_page', 'competitions_api', 'startlist_public',
     'public_hub', 'public_results', 'public_results_details', 'public_results_export',
     'public_live', 'public_live_data', 'public_startlist',
     'index', 'select_competition', 'manual_select',

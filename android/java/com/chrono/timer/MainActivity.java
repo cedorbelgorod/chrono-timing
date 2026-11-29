@@ -7,9 +7,16 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.graphics.Typeface;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.webkit.CookieManager;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -48,6 +55,10 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "chrono";
     private static final String KEY_SERVER = "server_url";
+    private static final String KEY_USER = "app_user";
+    private static final String KEY_PASS = "app_password";
+    private static final String KEY_SAVE_PASS = "save_password";
+    private static final String KEY_COMP = "comp_slug";
 
     /** Встроенные адреса: Ethernet (локальная сеть) и точка доступа Wi-Fi этого ПК. */
     private static final String[] DEFAULT_SERVERS = {
@@ -62,6 +73,12 @@ public class MainActivity extends Activity {
     private OfflineQueue offlineQueue;
     private OfflineBridge offlineBridge;
     private SharedPreferences prefs;
+    private EditText serverInput;
+    private EditText userInput;
+    private EditText passInput;
+    private CheckBox savePassBox;
+    private TextView setupStatus;
+    private Button connectButton;
     private String baseUrl;          // рабочий адрес без слэша на конце
     private boolean dialogShowing;   // чтобы не плодить диалоги
     private boolean pageLoaded;      // была ли уже успешная загрузка
@@ -142,17 +159,7 @@ public class MainActivity extends Activity {
         offlineBridge = new OfflineBridge(this, web, offlineQueue);
         web.addJavascriptInterface(offlineBridge, "ChronoOfflineNative");
 
-        setContentView(web);
-
-        if (state != null && state.getString("url") != null) {
-            String saved = state.getString("url");
-            baseUrl = baseOf(saved);
-            offlineBridge.setBaseUrl(baseUrl);
-            offlineBridge.refreshAnchor();
-            web.loadUrl(saved);
-        } else {
-            connect();
-        }
+        showSetup(null);
     }
 
     /** Подбор адреса: сохранённый → встроенные → диалог. */
@@ -240,8 +247,7 @@ public class MainActivity extends Activity {
 
     private void onLoadFailed() {
         if (dialogShowing) return;
-        askServer("Нет связи с сервером " + (baseUrl == null ? "" : baseUrl)
-                + ".\nПроверьте, что телефон в той же сети, и укажите адрес сервера.");
+        showSetup("Нет связи с сервером. Проверьте адрес и сеть.");
     }
 
     /** Диалог ввода адреса сервера. */
@@ -345,6 +351,195 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView setupLabel(String text, int size, boolean bold) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(size);
+        if (bold) tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(0, dp(10), 0, dp(4));
+        return tv;
+    }
+
+    private void showSetup(String message) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(22), dp(22), dp(22));
+        scroll.addView(box);
+
+        TextView title = new TextView(this);
+        title.setText("⏱ Хронометраж");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("Укажите сервер и войдите. Пароль можно не сохранять.");
+        sub.setTextSize(14);
+        sub.setPadding(0, dp(6), 0, dp(8));
+        box.addView(sub);
+
+        box.addView(setupLabel("Сервер", 13, true));
+        serverInput = new EditText(this);
+        serverInput.setSingleLine(true);
+        serverInput.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        serverInput.setText(prefs.getString(KEY_SERVER, "https://hrono.cedor.ru"));
+        box.addView(serverInput);
+
+        box.addView(setupLabel("Логин", 13, true));
+        userInput = new EditText(this);
+        userInput.setSingleLine(true);
+        userInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        userInput.setText(prefs.getString(KEY_USER, ""));
+        box.addView(userInput);
+
+        box.addView(setupLabel("Пароль", 13, true));
+        passInput = new EditText(this);
+        passInput.setSingleLine(true);
+        passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        boolean savePass = prefs.getBoolean(KEY_SAVE_PASS, true);
+        passInput.setText(savePass ? prefs.getString(KEY_PASS, "") : "");
+        box.addView(passInput);
+
+        savePassBox = new CheckBox(this);
+        savePassBox.setText("Сохранять пароль");
+        savePassBox.setChecked(savePass);
+        box.addView(savePassBox);
+
+        connectButton = new Button(this);
+        connectButton.setText("Подключиться");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        connectButton.setLayoutParams(lp);
+        connectButton.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                startConnect();
+            }
+        });
+        box.addView(connectButton);
+
+        setupStatus = new TextView(this);
+        setupStatus.setText(message == null ? "" : message);
+        setupStatus.setTextSize(13);
+        setupStatus.setGravity(Gravity.START);
+        setupStatus.setPadding(0, dp(12), 0, 0);
+        box.addView(setupStatus);
+
+        setContentView(scroll);
+    }
+
+    private void setSetupStatus(String text) {
+        if (setupStatus != null) setupStatus.setText(text);
+    }
+
+    private void startConnect() {
+        final String server = serverInput == null ? "" : serverInput.getText().toString().trim();
+        final String user = userInput == null ? "" : userInput.getText().toString().trim();
+        final String pass = passInput == null ? "" : passInput.getText().toString();
+        final boolean save = savePassBox != null && savePassBox.isChecked();
+        if (server.isEmpty() || user.isEmpty()) {
+            setSetupStatus("Заполните сервер и логин");
+            return;
+        }
+        if (connectButton != null) connectButton.setEnabled(false);
+        setSetupStatus("Проверяю сервер…");
+        new Thread(new Runnable() {
+            public void run() {
+                final AppAuth.Probe probe = AppAuth.probe(server);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!probe.ok) {
+                            failConnect(probe.error);
+                            return;
+                        }
+                        chooseCompetition(probe, user, pass, save);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void failConnect(String message) {
+        if (connectButton != null) connectButton.setEnabled(true);
+        setSetupStatus(message == null ? "Не удалось подключиться" : message);
+    }
+
+    private void chooseCompetition(final AppAuth.Probe probe, final String user,
+                                   final String pass, final boolean save) {
+        String saved = prefs.getString(KEY_COMP, "");
+        AppAuth.Comp chosen = null;
+        for (AppAuth.Comp c : probe.competitions) {
+            if (c.slug.equals(saved)) {
+                chosen = c;
+                break;
+            }
+        }
+        if (chosen == null && probe.competitions.size() == 1) {
+            chosen = probe.competitions.get(0);
+        }
+        if (chosen != null) {
+            doLogin(probe.base, chosen.slug, user, pass, save);
+            return;
+        }
+        if (probe.competitions.isEmpty()) {
+            failConnect("На сервере нет соревнований");
+            return;
+        }
+        final String[] names = new String[probe.competitions.size()];
+        for (int i = 0; i < probe.competitions.size(); i++) {
+            names[i] = probe.competitions.get(i).name;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Выберите соревнование")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        doLogin(probe.base, probe.competitions.get(which).slug, user, pass, save);
+                    }
+                })
+                .setNegativeButton("Отмена", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        failConnect("Выбор соревнования отменён");
+                    }
+                })
+                .show();
+    }
+
+    private void doLogin(final String base, final String slug, final String user,
+                         final String pass, final boolean save) {
+        setSetupStatus("Вход…");
+        new Thread(new Runnable() {
+            public void run() {
+                final AppAuth.LoginResult result = AppAuth.login(base, slug, user, pass);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!result.ok) {
+                            failConnect(result.error);
+                            return;
+                        }
+                        SharedPreferences.Editor e = prefs.edit()
+                                .putString(KEY_SERVER, result.base)
+                                .putString(KEY_USER, user)
+                                .putString(KEY_COMP, slug)
+                                .putBoolean(KEY_SAVE_PASS, save);
+                        if (save) e.putString(KEY_PASS, pass);
+                        else e.remove(KEY_PASS);
+                        e.apply();
+                        baseUrl = result.base;
+                        offlineBridge.setBaseUrl(baseUrl);
+                        offlineBridge.refreshAnchor();
+                        web.loadUrl(baseUrl + "/manual?embed=1");
+                        setContentView(web);
+                    }
+                });
+            }
+        }).start();
     }
 
     @Override

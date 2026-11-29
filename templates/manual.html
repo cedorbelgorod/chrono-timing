@@ -47,6 +47,7 @@
         <div id="offline-banner" class="m-offline" hidden>
             📴 Офлайн: <b id="offline-queued">0</b> в очереди
             <span id="offline-conflicts"></span>
+            <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
             <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
         </div>
 
@@ -502,6 +503,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (st.last_error === 'read_only') extra += ' · сервер в режиме «только чтение»';
         else if (st.last_error === 'auth') extra += ' · нужен повторный вход';
         if (c) c.textContent = extra;
+        const clearBtn = document.getElementById('offline-clear');
+        if (clearBtn) clearBtn.hidden = !(conflicts || expired);
     }
 
     async function fetchWithTimeout(url, options, ms) {
@@ -659,6 +662,20 @@ document.addEventListener('DOMContentLoaded', () => {
             syncBtn.addEventListener('click', function () {
                 nativeBridge.syncNow();
                 showOfflineMessage('Синхронизация запущена…');
+                updateOfflineBanner();
+            });
+        }
+        const clearBtn = document.getElementById('offline-clear');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', async function () {
+                const ok = window.uiConfirm
+                    ? await window.uiConfirm('Удалить старые конфликты и просроченные отметки?',
+                        { okText: 'Удалить', danger: true })
+                    : confirm('Удалить старые конфликты и просроченные отметки?');
+                if (!ok) return;
+                let removed = 0;
+                try { removed = nativeBridge.clearOld(); } catch (e) {}
+                showOfflineMessage(removed ? ('Удалено старых отметок: ' + removed) : 'Старых отметок нет');
                 updateOfflineBanner();
             });
         }

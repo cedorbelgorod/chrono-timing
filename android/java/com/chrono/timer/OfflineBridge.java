@@ -132,6 +132,11 @@ public class OfflineBridge {
     }
 
     @JavascriptInterface
+    public int clearOld() {
+        return queue.clearOld(competitionId);
+    }
+
+    @JavascriptInterface
     public void syncNow() {
         triggerSync();
     }

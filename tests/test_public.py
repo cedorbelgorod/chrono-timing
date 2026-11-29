@@ -5,6 +5,15 @@ import os
 from tests.support import ChronoTestCase, chrono
 
 
+class CompetitionsApiTest(ChronoTestCase):
+    def test_public_competitions_list(self):
+        resp = self.public_client().get('/api/competitions')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data['ok'])
+        self.assertTrue(any(c['slug'] == self.comp['slug'] for c in data['competitions']))
+
+
 class PublicHubTest(ChronoTestCase):
     def _add_competition(self, name, slug, hidden=False, archived=False):
         path = os.path.join(chrono.COMPS_DIR, slug + '.db')
