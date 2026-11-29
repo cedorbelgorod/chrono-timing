@@ -872,6 +872,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function refreshActive(force) {
         // пока показаны «Отмена/DNF», не перерисовываем список — иначе кнопки исчезают
+        if (window.__uiConfirmOpen && !force) return true;
         if (expandedRaceId && !force) return true;
         // короткая подсветка только что финишировавших (массовый ввод)
         if (Date.now() < highlightUntil && !force) return true;

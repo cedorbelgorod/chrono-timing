@@ -633,6 +633,7 @@
         const resolve = resolver;
         resolver = null;
         overlay.hidden = true;
+        window.__uiFinishOpen = false;
         document.removeEventListener('keydown', onKey, true);
         if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
         resolve(value);
@@ -678,6 +679,7 @@
         }
 
         overlay.hidden = false;
+        window.__uiFinishOpen = true;
         document.addEventListener('keydown', onKey, true);
         setTimeout(() => cancelBtn.focus(), 0);
         return new Promise((resolve) => { resolver = resolve; });

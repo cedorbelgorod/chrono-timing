@@ -106,6 +106,8 @@ tick();
     let lastHtml = box.innerHTML.trim();
 
     async function refresh() {
+        // пока открыт диалог завершения/подтверждения, карточки не перерисовываем
+        if (window.__uiConfirmOpen || window.__uiFinishOpen) return;
         try {
             const r = await fetch('/dashboard/data?cid=' + CID, { cache: 'no-store' });
             if (!r.ok) return;

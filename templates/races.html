@@ -1136,7 +1136,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (busy || document.hidden) return;
         // не перерисовываем карточки, пока открыт диалог подтверждения:
         // иначе форма удаления отсоединяется от документа и первый клик теряется
-        if (!force && window.__uiConfirmOpen) return;
+        if (!force && (window.__uiConfirmOpen || window.__uiFinishOpen)) return;
         if (!force && window.__soBusy && Date.now() < window.__soBusy) return;
         if (!force && document.activeElement && document.activeElement.closest('#heats-list')) return;
         busy = true;
