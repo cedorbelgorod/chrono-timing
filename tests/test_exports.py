@@ -41,9 +41,10 @@ class ExportXlsxTest(ChronoTestCase):
         ws = load_workbook(io.BytesIO(resp.data)).active
         rows = list(ws.iter_rows(values_only=True))
         self.assertEqual(rows[0],
-                         ('Номер', 'ФИО', 'Год рождения', 'Пол', 'Категория', 'Город', 'Команда'))
-        self.assertIn((7, 'Лопин Антон', 1980, 'М', 'Юноши', 'Белгород', 'Лично'), rows)
-        self.assertIn((None, 'Без номера', None, 'Ж', None, None, None), rows)
+                         ('Номер', 'ФИО', 'Год рождения', 'Пол', 'Категория', 'Город', 'Команда',
+                          'Стартовый взнос'))
+        self.assertIn((7, 'Лопин Антон', 1980, 'М', 'Юноши', 'Белгород', 'Лично', 'Нет'), rows)
+        self.assertIn((None, 'Без номера', None, 'Ж', None, None, None, 'Нет'), rows)
 
     def test_categories_export_import_roundtrip(self):
         self.login_admin()

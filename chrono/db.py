@@ -169,6 +169,9 @@ def _migrate_schema(conn):
     hp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heat_participants)').fetchall()}
     if 'rating' not in hp_cols:
         conn.execute('ALTER TABLE heat_participants ADD COLUMN rating REAL NOT NULL DEFAULT 0')
+    part_cols = {r['name'] for r in conn.execute('PRAGMA table_info(participants)').fetchall()}
+    if 'fee_paid' not in part_cols:
+        conn.execute('ALTER TABLE participants ADD COLUMN fee_paid INTEGER NOT NULL DEFAULT 0')
 
 
 def _migrate_age_ranges(conn):
@@ -268,6 +271,7 @@ def init_db(path=None):
                 id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, number INTEGER,
                 full_name TEXT NOT NULL, birth_year INTEGER, category_id INTEGER, gender TEXT,
                 city TEXT, team TEXT, phone TEXT, consent_at TEXT, reg_source TEXT,
+                fee_paid INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
                 FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT, UNIQUE (competition_id, number)
             );

@@ -804,7 +804,8 @@ def participants_export(cid):
     wb = Workbook()
     ws = wb.active
     ws.title = 'Участники'
-    ws.append(['Номер', 'ФИО', 'Год рождения', 'Пол', 'Категория', 'Город', 'Команда'])
+    ws.append(['Номер', 'ФИО', 'Год рождения', 'Пол', 'Категория', 'Город', 'Команда',
+               'Стартовый взнос'])
     for p in rows:
         g = (p['gender'] or '').upper()
         ws.append([
@@ -815,10 +816,11 @@ def participants_export(cid):
             p['category_name'] or '',
             p['city'] or '',
             p['team'] or '',
+            'Да' if p['fee_paid'] else 'Нет',
         ])
     for cell in ws[1]:
         cell.font = Font(bold=True)
-    for i, w in enumerate([8, 34, 14, 6, 28, 18, 22], start=1):
+    for i, w in enumerate([8, 34, 14, 6, 28, 18, 22, 18], start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
     ws.freeze_panes = 'A2'
     buf = io.BytesIO()
@@ -900,8 +902,6 @@ def participants_list(cid):
             where.append('p.category_id IS NULL')
         elif cat.isdigit():
             where.append('p.category_id = ?'); params.append(int(cat))
-        if city: where.append('p.city LIKE ?'); params.append(f'%{city}%')
-        if team: where.append('p.team LIKE ?'); params.append(f'%{team}%')
         if gender in ('M', 'F'): where.append('p.gender = ?'); params.append(gender)
 
         y1, y2 = _parse_year(year1_raw), _parse_year(year2_raw)
@@ -921,6 +921,13 @@ def participants_list(cid):
                'FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
                f'WHERE {" AND ".join(where)} ORDER BY {PARTICIPANT_SORTS[order]}')
         parts = conn.execute(sql, params).fetchall()
+        # SQLite LIKE не умеет регистронезависимый поиск для кириллицы — сравниваем в Python
+        if city:
+            needle = _norm_name(city)
+            parts = [p for p in parts if needle in _norm_name(p['city'])]
+        if team:
+            needle = _norm_name(team)
+            parts = [p for p in parts if needle in _norm_name(p['team'])]
         total_all = _scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ?', cid)
         has_none_category = bool(_scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL', cid))
         base_params = {k: v for k, v in (
@@ -983,14 +990,16 @@ def numbers_page(cid):
 
         q = request.args.get('q', '').strip()
         where, params = ['p.competition_id = ?'], [cid]
-        if q:
-            where.append('(p.full_name LIKE ? OR CAST(p.id AS TEXT) = ? OR CAST(p.number AS TEXT) = ?)')
-            params += [f'%{q}%', q, q]
         rows = conn.execute(
             'SELECT p.*, c.name AS category_name FROM participants p '
             'LEFT JOIN categories c ON c.id = p.category_id '
             f'WHERE {" AND ".join(where)} '
             'ORDER BY (p.number IS NOT NULL), p.number, p.full_name', params).fetchall()
+        if q:
+            needle = _norm_name(q)
+            rows = [p for p in rows
+                    if needle in _norm_name(p['full_name'])
+                    or str(p['id']) == q or str(p['number'] or '') == q]
         without = conn.execute(
             'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
             (cid,)).fetchone()[0]
@@ -1264,6 +1273,7 @@ def participant_row_save(cid):
         gender = (request.form.get('gender') or '').strip()
         city = (request.form.get('city') or '').strip() or None
         team = (request.form.get('team') or '').strip() or None
+        fee_paid = 1 if (request.form.get('fee_paid') or '').lower() in ('1', 'on', 'true', 'yes') else 0
         try:
             number_int = int(number_str) if number_str else None
         except ValueError:
@@ -1285,8 +1295,9 @@ def participant_row_save(cid):
             with conn:
                 conn.execute(
                     'UPDATE participants SET number = ?, full_name = ?, birth_year = ?, '
-                    'category_id = ?, gender = ?, city = ?, team = ? WHERE id = ?',
-                    (number_int, full_name, year_int, category_id, gender, city, team, p['id']))
+                    'category_id = ?, gender = ?, city = ?, team = ?, fee_paid = ? WHERE id = ?',
+                    (number_int, full_name, year_int, category_id, gender, city, team,
+                     fee_paid, p['id']))
         except sqlite3.IntegrityError:
             return jsonify({'ok': False, 'error': f'Номер {number_int} занят'})
         cat = conn.execute('SELECT * FROM categories WHERE id = ?',
@@ -1329,6 +1340,9 @@ def participants_auto_categories(cid):
 
 def participant_add(cid):
     number, full_name, birth_year, category_id, gender = [request.form.get(x, '').strip() for x in ['number', 'full_name', 'birth_year', 'category_id', 'gender']]
+    city = (request.form.get('city') or '').strip() or None
+    team = (request.form.get('team') or '').strip() or None
+    fee_paid = 1 if (request.form.get('fee_paid') or '').lower() in ('1', 'on', 'true', 'yes') else 0
     def err(msg): flash(msg, 'error'); return redirect(url_for('participants_list', cid=cid))
     if not full_name: return err('ФИО обязательно')
     if gender not in ('M', 'F'): return err('Выберите пол')
@@ -1346,7 +1360,11 @@ def participant_add(cid):
         if number_int is not None and number_int < 1: return err('Номер должен быть больше нуля')
         try:
             with conn:
-                cur = conn.execute('INSERT INTO participants (competition_id, number, full_name, birth_year, category_id, gender) VALUES (?, ?, ?, ?, ?, ?)', (cid, number_int, full_name, _parse_year(birth_year), cat_int, gender))
+                cur = conn.execute(
+                    'INSERT INTO participants (competition_id, number, full_name, birth_year, '
+                    'category_id, gender, city, team, fee_paid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (cid, number_int, full_name, _parse_year(birth_year), cat_int, gender,
+                     city, team, fee_paid))
                 pid_new = cur.lastrowid
             flash(f'Добавлен: {("№" + str(number_int)) if number_int else "ID " + str(pid_new)}', 'success')
         except sqlite3.IntegrityError:
@@ -1360,7 +1378,7 @@ def participants_save_all(cid):
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
         if not comp: return 'Не найдено', 404
-        q = request.form.get('q', '').strip(); pids = {int(m.group(1)) for k in request.form if (m := re.match(r'^(?:number|full_name|birth_year|category_id|gender|city|team)_(\d+)$', k))}
+        q = request.form.get('q', '').strip(); pids = {int(m.group(1)) for k in request.form if (m := re.match(r'^(?:number|full_name|birth_year|category_id|gender|city|team|fee_paid)_(\d+)$', k))}
         back = request.form.get('back', '')
         def redirect_back(): return _participants_redirect(cid, back, q)
         if not pids: flash('Нет данных', 'error'); return redirect_back()
@@ -1375,6 +1393,7 @@ def participants_save_all(cid):
                 gender = (request.form.get(f'gender_{pid}') or '').strip()
                 city = (request.form.get(f'city_{pid}') or '').strip() or None
                 team = (request.form.get(f'team_{pid}') or '').strip() or None
+                fee_paid = 1 if (request.form.get(f'fee_paid_{pid}') or '').lower() in ('1', 'on', 'true', 'yes') else 0
 
                 try: number_int = int(number_str) if number_str else None
                 except: errors.append(f'{_plabel(p)}: неверный номер'); continue
@@ -1383,7 +1402,8 @@ def participants_save_all(cid):
                     errors.append(f'{_plabel(p)}: неверный год'); continue
                 if (number_int == p['number'] and full_name == p['full_name'] and year_int == p['birth_year']
                         and category_id == p['category_id'] and gender == p['gender']
-                        and city == p['city'] and team == p['team']): continue
+                        and city == p['city'] and team == p['team']
+                        and fee_paid == (p['fee_paid'] or 0)): continue
                 if number_int is not None and number_int < 1:
                     errors.append(f'{_plabel(p)}: номер должен быть больше нуля'); continue
                 if not full_name: errors.append(f'{_plabel(p)}: ФИО обязательно'); continue
@@ -1391,7 +1411,10 @@ def participants_save_all(cid):
                 if gender not in ('M', 'F'): errors.append(f'{_plabel(p)}: не выбран пол'); continue
 
                 try:
-                    conn.execute('UPDATE participants SET number = ?, full_name = ?, birth_year = ?, category_id = ?, gender = ?, city = ?, team = ? WHERE id = ?', (number_int, full_name, year_int, category_id, gender, city, team, pid))
+                    conn.execute('UPDATE participants SET number = ?, full_name = ?, birth_year = ?, '
+                                 'category_id = ?, gender = ?, city = ?, team = ?, fee_paid = ? WHERE id = ?',
+                                 (number_int, full_name, year_int, category_id, gender, city, team,
+                                  fee_paid, pid))
                     updated += 1
                 except sqlite3.IntegrityError:
                     errors.append(f'{_plabel(p)}: номер {number_int} занят')

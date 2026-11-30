@@ -58,12 +58,26 @@
             <label class="wide">
                 <span>ФИО <b class="req">*</b></span>
                 <input type="text" name="full_name" required autocomplete="off" placeholder="Фамилия Имя">
+                <small>начните вводить — подскажем из базы</small>
             </label>
             <label>
                 <span>Год рождения</span>
                 <input type="number" name="birth_year" min="1900" max="2100" placeholder="2016"
                        title="Год рождения четырьмя цифрами: 2016">
                 <small>четыре цифры: 2016</small>
+            </label>
+            <label>
+                <span>Город</span>
+                <input type="text" name="city" autocomplete="off" placeholder="Белгород">
+            </label>
+            <label>
+                <span>Команда</span>
+                <input type="text" name="team" autocomplete="off" placeholder="Клуб или «Лично»">
+            </label>
+            <label>
+                <span>Стартовый взнос</span>
+                <input type="checkbox" name="fee_paid" value="1">
+                <small>сдан</small>
             </label>
             <label>
                 <span>Категория</span>
@@ -177,6 +191,7 @@
                 {{ sort_th('number', 'Номер', 'width:70px') }}
                 {{ sort_th('name', 'ФИО', '', 'fio-cell') }}
                 {{ sort_th('year', 'Год', 'width:80px') }}
+                <th style="width:70px" title="Стартовый взнос сдан">Взнос</th>
                 {% if rating_column %}<th style="width:90px" title="Рейтинг: {{ rating_column_label }}">Рейтинг</th>{% endif %}
                 {{ sort_th('category', 'Категория', 'width:250px') }}
                 {{ sort_th('gender', 'Пол', 'width:60px') }}
@@ -208,6 +223,11 @@
                            min="1900" max="2100"
                            class="row-input" style="width:80px"
                            title="Год рождения четырьмя цифрами: 2016">
+                </td>
+                <td data-label="Взнос" style="text-align:center">
+                    <input type="checkbox" name="fee_paid_{{ p.id }}" value="1"
+                           {% if p.fee_paid %}checked{% endif %}
+                           title="Стартовый взнос сдан">
                 </td>
                 {% if rating_column %}
                 <td data-label="Рейтинг">
@@ -624,10 +644,10 @@ tr.row-selected td { background: #eff6ff; }
         body.append('pid', pid);
         rowInputs(row).forEach(el => {
             if (!el.name) return;
-            const m = el.name.match(/^(?:number|full_name|birth_year|category_id|gender|city|team)_(\d+)$/);
+            const m = el.name.match(/^(?:number|full_name|birth_year|category_id|gender|city|team|fee_paid)_(\d+)$/);
             if (!m || m[1] !== pid) return;
             const key = el.name.substring(0, el.name.length - pid.length - 1);
-            body.append(key, el.value);
+            body.append(key, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
         });
         return body;
     }
