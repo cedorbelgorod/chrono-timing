@@ -30,8 +30,9 @@ FILES = [
     'start.bat', 'README.md', 'DOCKER.md', 'pytest.ini', 'pyproject.toml',
 ]
 
-NOTES = ('Пакеты установки серверной части «Хронометраж». '
-         'Windows: start.bat / update.ps1. Linux: install.sh / update.sh.')
+NOTES = ('1.1.0: стартовый взнос в списке и экспорте, поиск из общей базы '
+         'при добавлении, сортировка по рейтингу, ссылки из категорий, '
+         'исправления офлайна и диалогов.')
 
 
 def iter_files():

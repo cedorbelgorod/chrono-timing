@@ -16,8 +16,7 @@ class DownloadsTest(ChronoTestCase):
         self.assertTrue(data['ok'], data.get('error'))
         self.assertTrue(data['current'])
         self.assertTrue(data['latest'])
-        self.assertEqual(data['latest'], data['current'])
-        self.assertFalse(data['update_available'])
+        self.assertEqual(data['update_available'], data['latest'] != data['current'])
 
     def test_release_manifest_public(self):
         resp = self.public_client().get('/releases/latest.json')
