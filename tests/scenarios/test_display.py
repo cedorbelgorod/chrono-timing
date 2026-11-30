@@ -85,6 +85,7 @@ class DisplayTest(ScenarioTest):
         self.assertIn('на дистанции', html)
         self.assertIn('DNF', html)
         self.assertIn('Ожидание', html)
+        self.assertTrue('через ' in html or 'сейчас' in html, html)
 
     def test_public_results_and_live_match_admin(self):
         cid, hid, _p1, _p2 = self._seeded_itt()
