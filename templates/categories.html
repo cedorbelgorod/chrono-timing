@@ -125,10 +125,12 @@
                     </span>
                 </td>
                 <td class="td-cnt" data-label="Участники">
-                    <span class="cat-cnt {{ 'cat-cnt-empty' if not cnt }} {{ 'cat-cnt-few' if cnt and cnt < 3 }}"
-                          title="{{ 'Ни одного участника' if not cnt else ('Участников: ' ~ cnt) if cnt >= 3 else ('Мало участников: ' ~ cnt) }}">
+                    <a class="cat-cnt {{ 'cat-cnt-empty' if not cnt }} {{ 'cat-cnt-few' if cnt and cnt < 3 }}"
+                       href="{{ url_for('participants_list', cid=competition.id, cat=cat.id) }}"
+                       style="text-decoration:none"
+                       title="{{ 'Ни одного участника' if not cnt else ('Участников: ' ~ cnt) if cnt >= 3 else ('Мало участников: ' ~ cnt) }} — открыть список">
                         {{ cnt }}
-                    </span>
+                    </a>
                 </td>
                 <td class="td-act" data-label="">
                     <button type="button" class="icon-btn gear {{ 'active' if has_cond }}"

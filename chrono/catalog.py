@@ -361,6 +361,9 @@ PARTICIPANT_SORTS = {
     'city_desc': "p.city IS NULL OR p.city = '', p.city COLLATE NOCASE DESC, p.number",
     'team': "p.team IS NULL OR p.team = '', p.team COLLATE NOCASE, p.number",
     'team_desc': "p.team IS NULL OR p.team = '', p.team COLLATE NOCASE DESC, p.number",
+    # рейтинг хранится в отдельной БД; сортировка выполняется после выборки
+    'rating': 'p.number',
+    'rating_desc': 'p.number',
 }
 
 def _participants_redirect(cid, back, q=''):

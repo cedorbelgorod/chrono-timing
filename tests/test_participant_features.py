@@ -8,8 +8,8 @@ from tests.support import ChronoTestCase
 
 
 class ParticipantFeaturesTest(ChronoTestCase):
-    def _participant(self, number, name, city=None, team=None, fee=0):
-        cat = self.add_category('Тестовая', laps=2)
+    def _participant(self, number, name, city=None, team=None, fee=0, category_id=None):
+        cat = category_id if category_id is not None else self.add_category('Тестовая', laps=2)
         with self.conn:
             cur = self.conn.execute(
                 'INSERT INTO participants (competition_id, number, full_name, gender, category_id, '
@@ -84,6 +84,14 @@ class ParticipantFeaturesTest(ChronoTestCase):
         self.assertTrue(resp.get_json()['ok'])
         row = self.conn.execute('SELECT fee_paid FROM participants WHERE id = ?', (pid,)).fetchone()
         self.assertEqual(row['fee_paid'], 0)
+
+    def test_category_count_links_to_filtered_participants(self):
+        self.login_admin()
+        cat = self.add_category('Тестовая', laps=2)
+        self._participant(7, 'Лопин Антон', category_id=cat)
+        html = self.client.get(
+            f"/competitions/{self.comp['id']}/categories").get_data(as_text=True)
+        self.assertIn(f"/competitions/{self.comp['id']}?cat={cat}", html)
 
     def test_people_search_case_insensitive(self):
         from chrono.people import _people_db

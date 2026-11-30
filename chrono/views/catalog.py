@@ -934,7 +934,7 @@ def participants_list(cid):
             ('cat', cat), ('city', city), ('team', team), ('gender', gender),
             ('year_op', year_op), ('year1', year1_raw), ('year2', year2_raw)) if v}
         sort_urls = {}
-        for col in ('number', 'name', 'year', 'category', 'gender', 'city', 'team'):
+        for col in ('number', 'name', 'year', 'rating', 'category', 'gender', 'city', 'team'):
             def make(key, _bp=base_params):
                 return url_for('participants_list', cid=cid, **dict(_bp, order=key))
             state = 'asc' if order == col else ('desc' if order == col + '_desc' else None)
@@ -949,6 +949,11 @@ def participants_list(cid):
             for p in parts:
                 ratings[p['id']] = _rating_for(rating_index, p['full_name'],
                                                p['birth_year'], rating_column)
+            if order in ('rating', 'rating_desc'):
+                # сортируем после расчёта рейтинга; при равенстве — по номеру
+                parts.sort(key=lambda p: p['number'] if p['number'] is not None else 10 ** 9)
+                parts.sort(key=lambda p: ratings.get(p['id'], 0) or 0,
+                           reverse=(order == 'rating_desc'))
         cats_by_id = {c['id']: c for c in categories}
         mismatch_reasons = {}
         for p in parts:

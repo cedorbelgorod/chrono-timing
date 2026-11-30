@@ -105,6 +105,26 @@ class RatingsSettingsTest(ChronoTestCase):
         self.assertIn('Все · 2026', html)
         self.assertIn('set-label">Рейтинг', html)
 
+    def test_participants_sort_by_rating(self):
+        self.login_admin()
+        self._seed_ratings()
+        self.client.post('/competition/rating', data={'rating_column': 'overall-2026'})
+        p1 = self.add_participant(1, 'Спиридонова Варвара')
+        p2 = self.add_participant(2, 'Шрубченко Ольга')
+        p3 = self.add_participant(3, 'Капустина Алена')
+        with self.conn:
+            self.conn.execute('UPDATE participants SET birth_year = 2020 WHERE id = ?', (p1,))
+            self.conn.execute('UPDATE participants SET birth_year = 1977 WHERE id = ?', (p2,))
+            self.conn.execute('UPDATE participants SET birth_year = 2014 WHERE id = ?', (p3,))
+        html = self.client.get('/competitions/1?order=rating').get_data(as_text=True)
+        pos = [html.find(name) for name in ('Спиридонова', 'Шрубченко', 'Капустина')]
+        self.assertTrue(all(p >= 0 for p in pos), pos)
+        # по возрастанию рейтинга: Капустина (35), Шрубченко (52), Спиридонова (125)
+        self.assertLess(pos[2], pos[1])
+        self.assertLess(pos[1], pos[0])
+        self.assertIn('sortable sort-asc', html)
+        self.assertIn('order=rating_desc', html)
+
     def test_legacy_value_is_migrated(self):
         self.login_admin()
         self._seed_ratings()
