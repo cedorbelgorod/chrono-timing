@@ -74,10 +74,9 @@
                 <span>Команда</span>
                 <input type="text" name="team" autocomplete="off" placeholder="Клуб или «Лично»">
             </label>
-            <label>
-                <span>Стартовый взнос</span>
+            <label class="check-line">
                 <input type="checkbox" name="fee_paid" value="1">
-                <small>сдан</small>
+                <span>Стартовый взнос сдан</span>
             </label>
             <label>
                 <span>Категория</span>
@@ -363,6 +362,16 @@
     text-transform: uppercase; letter-spacing: .03em;
 }
 .add-grid label small { color: #9ca3af; font-size: 11px; }
+.add-grid label.check-line {
+    flex-direction: row; align-items: center; gap: 8px;
+    align-self: end; min-height: 38px; padding: 8px 10px;
+    border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer;
+}
+.add-grid label.check-line input { width: 18px; height: 18px; margin: 0; padding: 0; }
+.add-grid label.check-line span {
+    text-transform: none; letter-spacing: normal; font-size: 14px;
+    font-weight: 500; color: #374151;
+}
 .add-grid input, .add-grid select { font-size: 14px; padding: 8px 10px; }
 .add-grid .req { color: #dc2626; }
 .add-actions { display: flex; gap: 10px; margin-top: 14px; }
