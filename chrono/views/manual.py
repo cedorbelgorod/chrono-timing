@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Маршруты ручного хронометража и табло старта."""
 
+import sqlite3
 from datetime import datetime, timedelta
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
@@ -252,18 +253,24 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
                     'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
 
         is_last_lap = (laps_done + 1) == race['laps_total']
-        with conn:
-            lap_id = conn.execute(
-                'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login) '
-                'VALUES (?, ?, ?, ?, ?)',
-                (race['id'], laps_done + 1, now.isoformat(), judge_id, judge)).lastrowid
-            if is_last_lap:
-                _process_race_finish(conn, race, now.isoformat(), force=False)
-            _log_timing(conn, 'manual', 'finish' if is_last_lap else 'lap', True,
-                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
-                        participant_id=race['participant_id'], number=number_int,
-                        full_name=race['full_name'], user_login=judge,
-                        detail=f'Круг {laps_done + 1}/{race["laps_total"]}')
+        try:
+            with conn:
+                lap_id = conn.execute(
+                    'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login) '
+                    'VALUES (?, ?, ?, ?, ?)',
+                    (race['id'], laps_done + 1, now.isoformat(), judge_id, judge)).lastrowid
+                if is_last_lap:
+                    _process_race_finish(conn, race, now.isoformat(), force=False)
+                _log_timing(conn, 'manual', 'finish' if is_last_lap else 'lap', True,
+                            competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                            participant_id=race['participant_id'], number=number_int,
+                            full_name=race['full_name'], user_login=judge,
+                            detail=f'Круг {laps_done + 1}/{race["laps_total"]}')
+        except sqlite3.IntegrityError:
+            # два судьи одновременно нажали одну и ту же отметку: второй — конфликт
+            return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                    'message': 'отметка уже применена другим судьёй',
+                    'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
         if is_last_lap:
             session['last_action'] = {'type': 'finish', 'id': race['id'], 'lap_id': lap_id,
                                       'time': now.timestamp()}
