@@ -47,6 +47,11 @@ def competitions_list():
         participants = conn.execute(
             'SELECT COUNT(*) FROM participants WHERE competition_id = ?', (cid,)).fetchone()[0]
         stats = {
+            'laps': conn.execute(
+                'SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)).fetchone()[0],
+            'laps_ready': conn.execute(
+                "SELECT COUNT(*) FROM lap_types WHERE competition_id = ? "
+                "AND COALESCE(TRIM(length_km), '') <> ''", (cid,)).fetchone()[0],
             'categories': conn.execute('SELECT COUNT(*) FROM categories WHERE competition_id = ?', (cid,)).fetchone()[0],
             'participants': participants,
             'numbers': conn.execute(

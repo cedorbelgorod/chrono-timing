@@ -7,7 +7,7 @@ class CompetitionsDashboardTest(ChronoTestCase):
     def test_dashboard_sections(self):
         self.login_admin()
         html = self.client.get('/competitions').get_data(as_text=True)
-        for text in ('Готовность к старту', 'Категории', 'Участники',
+        for text in ('Готовность к старту', 'Круги', 'Категории', 'Участники',
                      'Номера', 'Старты', 'Протокол'):
             self.assertIn(text, html, text)
         self.assertIn('status-strip', html)

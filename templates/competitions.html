@@ -147,6 +147,10 @@
     <div class="card-head"><h3>Готовность к старту</h3></div>
     <div class="card-body">
         <div class="status-strip">
+            <a class="status-chip {{ 'ready' if stats.laps_ready else 'todo' }}"
+               href="{{ url_for('laps_list', cid=competition.id) }}">
+                Круги <b>{{ stats.laps }}</b>
+            </a>
             <a class="status-chip {{ 'ready' if stats.categories else 'todo' }}"
                href="{{ url_for('categories_list', cid=competition.id) }}">
                 Категории <b>{{ stats.categories }}</b>

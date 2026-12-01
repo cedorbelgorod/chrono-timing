@@ -107,6 +107,11 @@ class LapTypesTest(ChronoTestCase):
         self.client.post(f'/competitions/{self.cid}/laps/{lap["id"]}/delete')
         self.assertEqual(len(self._laps()), 1)
 
+    def test_readiness_shows_laps(self):
+        html = self.client.get('/competitions').get_data(as_text=True)
+        self.assertIn('status-strip', html)
+        self.assertIn('Круги', html)
+
     def test_laps_page_uses_shared_table(self):
         html = self.client.get(f'/competitions/{self.cid}/laps').get_data(as_text=True)
         self.assertIn('class="data-table"', html)

@@ -1,15 +1,15 @@
 {
-  "version": "1.4.9",
+  "version": "1.5.0",
   "date": "2026-12-01",
-  "notes": "1.4.9: участники используют ту же общую таблицу и иконки действий, что категории и круги.",
+  "notes": "1.5.0: круги добавлены в «Готовность к старту»; готовность считается по заполненной длине круга.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.9.zip",
-    "sha256": "c6ddf58e2086b1fd5522536698b83bf7c3335fabf05a805f6c9b4789773bfab4",
-    "size": 356924
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.5.0.zip",
+    "sha256": "43109e9a3d1b38da6b4840839ba6d62a3e70d00b1fdb7d12f8ef856eabacaebf",
+    "size": 356988
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.9.tar.gz",
-    "sha256": "f56efab157a24b88ba003b4aaebc5954df62c891074db6e4b42d7a78a20d2cad",
-    "size": 293045
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.5.0.tar.gz",
+    "sha256": "d51f762bcee1bcfa19a97f79d15746e625a348eb88423b3ae8b8e4c409b18e0c",
+    "size": 293119
   }
 }
