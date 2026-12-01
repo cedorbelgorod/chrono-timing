@@ -42,9 +42,9 @@
                 <label>ТС<input type="text" name="ts" value="{{ lap.ts or '' }}"></label>
                 <span class="lap-used">категорий: <b>{{ lap.used }}</b></span>
                 <span class="lap-status save-status"></span>
-                <button type="submit" class="btn btn-sm btn-primary">Сохранить</button>
-                <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger"
-                        formnovalidate>Удалить</button>
+                <button type="button" class="icon-btn trash del-btn"
+                        data-confirm="Удалить круг «{{ lap.name }}»?"
+                        title="Удалить круг">🗑</button>
             </form>
             {% endfor %}
         </div>
@@ -59,7 +59,7 @@
     display: grid; gap: 10px; align-items: end;
     grid-template-columns: minmax(160px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto;
 }
-.lap-row { grid-template-columns: minmax(150px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto auto auto auto; }
+.lap-row { grid-template-columns: minmax(150px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto auto auto; }
 .lap-add label, .lap-row label {
     display: flex; flex-direction: column; gap: 3px;
     font-size: 12px; font-weight: 600; color: var(--text-3);
@@ -123,10 +123,20 @@
         });
 
         form.addEventListener('submit', function (e) {
-            if (e.submitter && e.submitter.value === 'delete') return;
             e.preventDefault();
             save();
         });
+
+        const del = form.querySelector('.del-btn');
+        if (del) {
+            del.addEventListener('click', async function () {
+                const ok = await window.uiConfirm(del.dataset.confirm || 'Удалить круг?',
+                                                  { okText: 'Удалить', danger: true });
+                if (!ok) return;
+                form.querySelector('input[name="action"]').value = 'delete';
+                form.submit();
+            });
+        }
     });
 })();
 </script>

@@ -294,6 +294,15 @@
         .btn-sm { padding: 5px 9px; font-size: 12px; }
         .btn[disabled] { opacity: .5; cursor: not-allowed; }
 
+        /* маленькие иконки-кнопки (удалить/закрыть) */
+        .icon-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px;
+            background: none; color: #94a3b8; cursor: pointer; font-size: 15px;
+        }
+        .icon-btn:hover { background: #eef2f7; color: #334155; }
+        .icon-btn.trash:hover { background: var(--danger-soft); color: var(--danger); }
+
         /* бейджи статусов */
         .badge {
             display: inline-block; padding: 2px 10px; border-radius: var(--radius-full);

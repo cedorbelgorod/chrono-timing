@@ -1,15 +1,15 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "date": "2026-12-01",
-  "notes": "1.4.6: выбор круга в категории сохраняется сразу и сразу отображается в таблице.",
+  "notes": "1.4.7: круги идут перед категориями; строки кругов автосохраняются, удаление — иконкой как в категориях.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.6.zip",
-    "sha256": "ade19ec6216d841e0ba97a4cb8baa41bd573e25f6846a8d4fceaedbc6619f0b3",
-    "size": 356523
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.7.zip",
+    "sha256": "d20182dde2e57be264ba02636370ceb7892028c9d4287f708518c2f87af72b1e",
+    "size": 356756
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.6.tar.gz",
-    "sha256": "52c9514c022c564d1970c972937a81ce7e94bfc97357817ce9115051160afd52",
-    "size": 292583
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.7.tar.gz",
+    "sha256": "7e59d8a2090eaf1e4dbac2828378ad21439d8009655426fa5bcc261b5fc9c729",
+    "size": 292818
   }
 }
