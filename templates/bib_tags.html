@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Метки на номерах — {{ competition.name }}{% endblock %}
 {% block content %}
-<h2>Метки на номерах <small>— {{ competition.name }}</small></h2>
-
-<p class="muted" style="margin-top:-6px">
-    Метка клеится на стартовый номер. Участник получает метки вместе с номером — отдельно
-    участнику их выдать нельзя. На номере может быть две метки: основная и резервная;
-    отметка идёт по первой считанной.
-</p>
+{% set comp_nav_active = 'tags' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Метки <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Привязка RFID-меток к стартовым номерам.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
 
 <div class="tags-import">
     <span class="ti-label">Массово:</span>
@@ -19,7 +20,7 @@
         </label>
     </form>
     <a class="btn btn-sm btn-ghost" href="{{ url_for('bib_tags_template', cid=competition.id) }}">⬇ Шаблон</a>
-    <span class="ti-hint">колонки: Номер · Метка 1 · Метка 2</span>
+    
 </div>
 
 <div class="tags-grid">
@@ -43,10 +44,6 @@
             </label>
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Сохранить</button>
-            </div>
-            <div class="hint">
-                Сохранение заменяет прежние метки этого номера. Пустые поля — метки будут сняты.
-                Номер можно указать и до того, как он выдан участнику.
             </div>
         </form>
     </div>

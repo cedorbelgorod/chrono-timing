@@ -5,6 +5,8 @@
 <h2>Старт <small>— {{ competition.name }}</small></h2>
 
 {% if competition %}
+    {% set comp_nav_active = 'races' %}
+    {% include '_competition_nav.html' %}
 
     {# ==================== СОЗДАНИЕ СТАРТА ==================== #}
         {# ==================== СОЗДАНИЕ СТАРТА ==================== #}

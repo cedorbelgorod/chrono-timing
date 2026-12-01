@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Публичные ссылки — {{ competition.name }}{% endblock %}
 {% block content %}
-<h2>{{ competition.name }} <small>— публичные ссылки</small></h2>
-
-<p class="muted" style="margin-top:-6px;max-width:760px">
-    Эти адреса открываются без входа — их можно отправлять участникам, зрителям и коллегам.
-    Короткая ссылка на старт ведёт сразу на его протокол; если её перегенерировать,
-    старая перестанет работать.
-</p>
+{% set comp_nav_active = 'links' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Ссылки <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Публичные адреса без входа.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
 
 {% if not slug %}
     <div class="links-warn">Не удалось определить адрес соревнования (нет записи в реестре).</div>

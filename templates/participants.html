@@ -37,6 +37,8 @@
         {% endif %}
     </div>
 </div>
+{% set comp_nav_active = 'participants' %}
+{% include '_competition_nav.html' %}
 
 {% if not categories %}
     <div class="empty" style="margin-bottom:16px">
@@ -95,9 +97,6 @@
         <div class="add-actions">
             <button type="submit" class="btn btn-primary">Добавить</button>
             <button type="button" class="btn-ghost" id="cancel-add">Отмена</button>
-        </div>
-        <div class="hint" style="margin:8px 0 0">
-            Метки наклеиваются на номер: <a href="{{ url_for('bib_tags_page', cid=competition.id) }}">настроить метки номеров →</a>
         </div>
     </form>
 </section>
@@ -303,7 +302,7 @@
                     </div>
                 </div>
                 <div class="part-modal-foot">
-                    <span class="muted">Изменения сохраняются автоматически.</span>
+                    
                     <button type="button" class="part-done" data-part-close>Готово</button>
                 </div>
             </div>

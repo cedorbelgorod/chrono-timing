@@ -218,6 +218,62 @@
         h2 small { color: var(--text-3); font-size: 15px; font-weight: 400; }
         .hint { color: var(--text-3); font-size: 13px; margin: 10px 0 0; }
 
+        /* контекстное меню раздела «Соревнование» */
+        .comp-nav {
+            display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px;
+            padding: 4px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .comp-nav a {
+            padding: 6px 11px; border-radius: var(--radius-sm); text-decoration: none;
+            color: var(--text-3); font-size: 13px; font-weight: 600; white-space: nowrap;
+        }
+        .comp-nav a:hover { background: var(--surface-2); color: var(--text-2); }
+        .comp-nav a.on { background: var(--primary-soft); color: #1e40af; }
+
+        /* сворачиваемая справка */
+        .page-help {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); margin: 0 0 16px;
+        }
+        .page-help > summary {
+            cursor: pointer; padding: 9px 13px; font-size: 13px; font-weight: 600;
+            color: var(--text-3); list-style: none;
+        }
+        .page-help > summary::-webkit-details-marker { display: none; }
+        .page-help > summary::before { content: '▸ '; color: var(--text-4); }
+        .page-help[open] > summary::before { content: '▾ '; }
+        .page-help .page-help-body {
+            padding: 0 13px 12px; color: var(--text-3); font-size: 13px; line-height: 1.55;
+        }
+        @media print { .comp-nav { display: none !important; } }
+
+        /* общие карточки */
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow-sm);
+            margin-bottom: 16px; overflow: hidden;
+        }
+        .card-head {
+            display: flex; align-items: center; gap: 10px;
+            padding: 12px 16px; border-bottom: 1px solid var(--border);
+        }
+        .card-head h3 { margin: 0; font-size: 15px; color: var(--text-2); }
+        .card-body { padding: 16px; }
+
+        /* компактная полоса статусов */
+        .status-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+        .status-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 10px; border: 1px solid var(--border);
+            border-radius: var(--radius-full); background: var(--surface);
+            color: var(--text-2); font-size: 13px; text-decoration: none;
+        }
+        .status-chip:hover { border-color: var(--border-strong); background: var(--surface-2); }
+        .status-chip b { color: var(--text); }
+        .status-chip.todo { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+        .status-chip.ready { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+
         /* кнопки */
         .btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 6px;

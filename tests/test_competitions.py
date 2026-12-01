@@ -7,9 +7,11 @@ class CompetitionsDashboardTest(ChronoTestCase):
     def test_dashboard_sections(self):
         self.login_admin()
         html = self.client.get('/competitions').get_data(as_text=True)
-        for text in ('Готовность к старту', 'Быстрые действия', 'Категории',
-                     'Участники', 'Номера выданы', 'Старты', 'Протокол'):
+        for text in ('Готовность к старту', 'Категории', 'Участники',
+                     'Номера', 'Старты', 'Протокол'):
             self.assertIn(text, html, text)
+        self.assertIn('status-strip', html)
+        self.assertIn('comp-nav', html)
         self.assertIn('/manage', html)  # ссылка на управление соревнованиями
 
     def test_protocol_form_moved_to_protocol_page(self):

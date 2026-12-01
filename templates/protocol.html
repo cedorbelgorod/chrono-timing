@@ -34,6 +34,8 @@
 {% endmacro %}
 
 {% block content %}
+{% set comp_nav_active = 'protocol' %}
+{% include '_competition_nav.html' %}
 <div class="proto-actions no-print">
     <a class="btn-ghost" href="{{ url_for('competitions_list') }}">← К соревнованию</a>
     <a class="btn btn-secondary" href="{{ url_for('protocol_pdf') }}">⬇ Скачать PDF</a>

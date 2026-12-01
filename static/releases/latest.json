@@ -1,15 +1,15 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "date": "2026-12-01",
-  "notes": "1.4.2: UTF-8 для stdout/stderr — приложение запускается и на Windows с консолью cp1252 (эмодзи в логах больше не роняют старт).",
+  "notes": "1.4.3: единый каркас страниц раздела «Соревнование» — подменю, компактные заголовки, свёрнутые подсказки и настройки.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.2.zip",
-    "sha256": "ec17320588b43df036e1dc28bf0ca13541fa0425ce6b4d1bb36dcfff1d3a1548",
-    "size": 352345
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.3.zip",
+    "sha256": "fc3e2c8f26946c35cbb25c7d6e4fda98f01faf9fd284f5ce181524a2d74c4f1f",
+    "size": 351521
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.2.tar.gz",
-    "sha256": "02c502e9a016be80f149b69035a1758a5c7297cc14b3dbd636ebeff6eeb5c433",
-    "size": 289625
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.3.tar.gz",
+    "sha256": "43c2f2ba822fe42dcb63cc8bdd70cc552e9e46a2e00e4e8950f916dc9ddeed6b",
+    "size": 288867
   }
 }

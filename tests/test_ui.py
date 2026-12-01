@@ -198,5 +198,5 @@ class UiTerminologyTest(ChronoTestCase):
         self.login_admin()
         cid = self.comp['id']
         html = self.client.get(f'/competitions/{cid}/tags').get_data(as_text=True)
-        self.assertIn('<h2>Метки на номерах', html)
+        self.assertIn('<h2>Метки', html)
         self.assertNotIn('<h2>📡', html)

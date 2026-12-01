@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Выдача номеров — {{ competition.name }}{% endblock %}
 {% block content %}
-<h2>Выдача стартовых номеров <small>— {{ competition.name }}</small></h2>
-
-<p class="muted" style="margin-top:-6px">
-    Участник пришёл на старт — начните вводить ФИО (или ID/номер), список фильтруется сразу,
-    нажимать «Найти» не нужно. Впишите номер и нажмите «Выдать». Без номера участник не может
-    попасть в старт. Номер уникален в пределах соревнования.
-</p>
+{% set comp_nav_active = 'numbers' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Номера <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Введите ФИО и выдайте стартовый номер.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
 
 <div class="num-summary">
     <span class="pill {{ 'warn' if without else 'ok' }}">

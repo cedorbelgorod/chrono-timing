@@ -1,17 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Категории — {{ competition.name }}{% endblock %}
 {% block content %}
-<h2>{{ competition.name }} <small>— категории</small></h2>
-
-<p class="muted" style="margin-top:-6px">
-    Пол и возраст — условия категории: участнику автоматически назначается первая подходящая
-    (по порядку создания). Возраст вводится строкой: <b>9-10</b>, <b>-6</b> (6 лет и младше),
-    <b>9-</b> (9 лет и старше). Пусто — без ограничения.
-    Возраст участника считается на 31 декабря года старта ({{ start_year }}).
-    <br>
-    <b>Сортировка</b> — порядок категорий в старте с сортировкой «по категории, затем номер»;
-    по умолчанию равна ID категории, менять можно (ID при этом не меняется).
-</p>
+{% set comp_nav_active = 'categories' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Категории <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Пол, возраст и порядок категорий.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
+<details class="page-help">
+    <summary>Как задаются категории</summary>
+    <div class="page-help-body">
+        Пол и возраст — условия категории: участнику назначается первая подходящая по порядку.
+        Возраст: <b>9-10</b>, <b>-6</b> (6 и младше), <b>9-</b> (9 и старше), пусто — без ограничения.
+        Возраст считается на 31 декабря {{ start_year }} года.
+        <b>Сортировка</b> — порядок категорий в старте.
+    </div>
+</details>
 
 <form method="post" class="toolbar">
     <input type="text" name="name" placeholder="Название категории" required style="min-width:220px"
@@ -149,7 +155,7 @@
     <div class="cats-legend">
         <span><span class="cat-cnt cat-cnt-empty">0</span> нет участников</span>
         <span><span class="cat-cnt cat-cnt-few">1–2</span> мало участников</span>
-        <span class="muted">Счётчик обновляется при сохранении списка участников.</span>
+        
     </div>
 
     {# условия категорий — в модалке, поля остаются в этой же форме #}
@@ -199,7 +205,7 @@
                     </label>
                 </div>
                 <div class="cat-modal-foot">
-                    <span class="muted">Изменения сохраняются автоматически.</span>
+                    
                     <button type="button" class="btn-done" data-close>Готово</button>
                 </div>
             </div>
