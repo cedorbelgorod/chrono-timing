@@ -76,8 +76,10 @@ def index():
     current = session.get('comp')
     items = []
     for c in reg.get('competitions', []):
-        # архивные и скрытые на странице входа не показываем (доступны по прямой ссылке /c/<slug>)
+        # архивные, скрытые и выгруженные локально не показываем
         if c.get('archived') or c.get('hidden'):
+            continue
+        if (c.get('sync') or {}).get('state') == 'exported':
             continue
         item = dict(c)
         item['format'] = c.get('format') or 'mass'
@@ -93,6 +95,9 @@ def select_competition(slug):
     entry = _registry_find(slug)
     if not entry:
         flash('Соревнование не найдено', 'error')
+        return redirect(url_for('index'))
+    if (entry.get('sync') or {}).get('state') == 'exported':
+        flash('Соревнование выгружено для локальной работы — откройте его на ноутбуке', 'error')
         return redirect(url_for('index'))
     session['comp'] = slug
     next_target = _safe_next(request.args.get('next'))
@@ -112,6 +117,9 @@ def manual_select(slug):
     entry = _registry_find(slug)
     if not entry:
         flash('Соревнование не найдено', 'error')
+        return redirect(url_for('index'))
+    if (entry.get('sync') or {}).get('state') == 'exported':
+        flash('Соревнование выгружено для локальной работы', 'error')
         return redirect(url_for('index'))
     session['comp'] = slug
     auth = (session.get('auth') or {}).get(slug)
