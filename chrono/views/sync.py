@@ -25,6 +25,7 @@ from chrono.auth import _manage_creds, _manage_ok, _manage_password_ok
 from chrono.db import (DATA_DIR, _comp_db_path, _connect, _registry_find,
                        _registry_load, _registry_save, init_db)
 from chrono.logging_setup import _app_logger
+from chrono.sync_role import get_sync_role
 from chrono.version import VERSION
 
 SYNC_BACKUP_DAYS = 30
@@ -199,10 +200,16 @@ def _api_version_ok():
     return not version or version == VERSION
 
 
+def _api_role_ok():
+    return get_sync_role() == 'server'
+
+
 def sync_competitions():
     """Список активных соревнований удалённого сервера."""
     if not _api_password_ok() or not _api_user_ok():
         return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     reg = _registry_load()
     items = []
     for c in reg.get('competitions', []):
@@ -224,6 +231,8 @@ def sync_competitions():
 def sync_export():
     if not _api_password_ok() or not _api_user_ok():
         return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     if not _api_version_ok():
         return jsonify({'ok': False, 'error': 'Версия приложения не совпадает с сервером'}), 409
     payload = request.get_json(silent=True) or {}
@@ -256,6 +265,8 @@ def sync_export():
 def sync_import():
     if not _api_password_ok() or not _api_user_ok():
         return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     if not _api_version_ok():
         return jsonify({'ok': False, 'error': 'Версия приложения не совпадает с сервером'}), 409
     slug = (request.args.get('slug') or '').strip()
@@ -332,6 +343,8 @@ def sync_import():
 def sync_unfreeze():
     if not _api_password_ok() or not _api_user_ok():
         return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     payload = request.get_json(silent=True) or {}
     slug = (payload.get('slug') or '').strip()
     entry = _entry(slug)
@@ -384,6 +397,8 @@ def sync_rollback():
 def sync_status():
     if not _api_password_ok() or not _api_user_ok():
         return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     slug = (request.args.get('slug') or '').strip()
     entry = _entry(slug)
     if not entry:

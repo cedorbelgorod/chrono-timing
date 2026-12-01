@@ -22,6 +22,7 @@ from chrono.auth import (
 )
 from chrono.logging_setup import (_app_logger)
 from chrono.people import (PEOPLE_URL, _people_refresh, _people_stats)
+from chrono.sync_role import get_sync_role
 
 
 def manage_page():
@@ -84,7 +85,8 @@ def manage_page():
                            remote_url=session.get('remote_sync_url', 'https://hrono.cedor.ru'),
                            remote_user=session.get('remote_sync_user', ''),
                            local_manifest=local_manifest,
-                           local_preview=session.pop('local_push_preview', None))
+                           local_preview=session.pop('local_push_preview', None),
+                           sync_role=get_sync_role())
 
 
 def manage_people_refresh():
@@ -560,7 +562,7 @@ def manage_readonly():
 
 
 def manage_remote_list():
-    if not _manage_ok():
+    if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
@@ -593,7 +595,7 @@ def manage_remote_list():
 
 
 def manage_remote_pull():
-    if not _manage_ok():
+    if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
@@ -623,7 +625,7 @@ def manage_remote_pull():
 
 
 def manage_remote_unfreeze():
-    if not _manage_ok():
+    if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
@@ -651,7 +653,7 @@ def manage_remote_unfreeze():
 
 
 def manage_local_preview():
-    if not _manage_ok():
+    if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     manifest_path = os.path.join(DATA_DIR, 'manifest.json')
@@ -667,7 +669,7 @@ def manage_local_preview():
 
 
 def manage_local_push():
-    if not _manage_ok():
+    if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     ok, message = sync_views.push_local(

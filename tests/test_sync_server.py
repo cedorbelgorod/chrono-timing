@@ -10,6 +10,7 @@ from unittest.mock import patch
 from tests.support import ChronoTestCase, chrono
 from chrono.db import DATA_DIR, DB_PATH, _registry_find
 from chrono.views.sync import _db_bytes
+from chrono.sync_role import get_sync_role, set_sync_role
 from chrono.version import VERSION
 
 
@@ -33,6 +34,7 @@ class SyncServerTest(ChronoTestCase):
         self.login_admin()
         self.slug = self.comp['slug']
         self.password = 'cedor'
+        set_sync_role('server')
         self.headers = {'X-Sync-Password': self.password, 'X-Sync-User': 'cedor',
                         'X-App-Version': VERSION}
         self.add_category('Синхронизация', 1, 1)
@@ -54,6 +56,33 @@ class SyncServerTest(ChronoTestCase):
             f"&version={manifest['version']}",
             data=db_bytes, content_type='application/octet-stream',
             headers=self.headers)
+
+    def test_role_setting_on_settings_page(self):
+        page = self.client.get('/competitions').get_data(as_text=True)
+        self.assertIn('Локальная копия', page)
+        self.assertIn('Сервер', page)
+        resp = self.client.post('/competition/sync-role', data={'sync_role': 'local'})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(get_sync_role(), 'local')
+        self.client.post('/competition/sync-role', data={'sync_role': 'server'})
+        self.assertEqual(get_sync_role(), 'server')
+
+    def test_local_role_cannot_serve_exports(self):
+        set_sync_role('local')
+        resp = self.client.post('/api/sync/export',
+                                json={'slug': self.slug, 'password': self.password},
+                                headers=self.headers)
+        self.assertEqual(resp.status_code, 403)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('Забрать соревнование с другого сервера', page)
+
+    def test_server_role_hides_pull_section(self):
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertNotIn('Забрать соревнование с другого сервера', page)
 
     def test_export_package_manifest_matches_db(self):
         manifest, db = self._export()
@@ -82,6 +111,7 @@ class SyncServerTest(ChronoTestCase):
             local_db = _db_bytes(DB_PATH)
         finally:
             conn.close()
+        set_sync_role('server')
         imported = self._import(manifest, local_db)
         self.assertEqual(imported.status_code, 200, imported.get_data(as_text=True))
         conn = chrono._connect(DB_PATH)
@@ -240,6 +270,7 @@ class SyncServerTest(ChronoTestCase):
 
         login = anon.post('/manage/login', data={'username': 'cedor', 'password': 'cedor'})
         self.assertIn(login.status_code, (200, 302))
+        set_sync_role('local')
         page = anon.get('/manage')
         self.assertEqual(page.status_code, 200)
         self.assertIn('Забрать соревнование с другого сервера', page.get_data(as_text=True))
@@ -283,6 +314,7 @@ class SyncServerTest(ChronoTestCase):
                                     json={'slug': self.slug, 'password': self.password},
                                     headers=self.headers)
         self.assertEqual(exported.status_code, 200)
+        set_sync_role('local')
         self.client.post('/manage/login',
                          data={'username': 'cedor', 'password': 'cedor'})
         items = {'ok': True, 'items': [{'slug': self.slug, 'name': 'Соревнование',

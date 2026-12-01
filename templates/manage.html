@@ -224,6 +224,7 @@
         {% endfor %}
     {% endwith %}
 
+    {% if sync_role == 'local' %}
     <section class="comp" style="border-left-color:#0e7490">
         <div class="comp-main">
             <div class="comp-name">🌐 Забрать соревнование с другого сервера</div>
@@ -331,6 +332,14 @@
             {% endif %}
         </div>
     </section>
+    {% else %}
+    <section class="comp" style="border-left-color:#0e7490">
+        <div class="comp-main">
+            <div class="comp-name">🖥 Сервер синхронизации</div>
+            <div class="comp-sub">Этот экземпляр отдаёт соревнования локальным копиям и принимает их обратно. Забирать копии на себя он не может.</div>
+        </div>
+    </section>
+    {% endif %}
 
     {% macro comp_card(c) %}
     <div class="comp {{ 'is-archived' if c.archived }} {{ 'is-hidden' if c.hidden }}"

@@ -10,6 +10,7 @@ from flask import flash, jsonify, redirect, render_template, request, send_file,
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
+from chrono.auth import _require_admin
 from chrono.db import (_get_competition, _registry_find, get_db)
 from chrono.settings import (
     PROTOCOL_DEFAULTS, RACE_FORMATS, _comp_format, _competition_start_year,
@@ -35,6 +36,7 @@ from chrono.ratings import (
 )
 from chrono.registration_helpers import (_next_reg_number)
 from chrono.results_helpers import (_base_url)
+from chrono.sync_role import get_sync_role, set_sync_role
 
 
 def competitions_list():
@@ -79,8 +81,18 @@ def competitions_list():
                                rating_columns=rating_columns, rating_count=rating_count,
                                rating_updated=rating_updated,
                                default_rating_column=DEFAULT_RATING_COLUMN,
-                               default_sort_spec=default_sort_spec)
+                               default_sort_spec=default_sort_spec,
+                           sync_role=get_sync_role())
     finally: conn.close()
+
+
+def competition_sync_role_save():
+    if not _require_admin():
+        return redirect(url_for('competitions_list'))
+    role = set_sync_role((request.form.get('sync_role') or '').strip())
+    flash('Роль синхронизации: ' + ('сервер' if role == 'server' else 'локальная копия'),
+          'success')
+    return redirect(url_for('competitions_list'))
 
 
 def competition_format_save():
@@ -1635,6 +1647,7 @@ def participants_import_confirm(cid):
 RULES = [
     ('/competitions', 'competitions_list', competitions_list, ['GET']),
     ('/competition/format', 'competition_format_save', competition_format_save, ['POST']),
+    ('/competition/sync-role', 'competition_sync_role_save', competition_sync_role_save, ['POST']),
     ('/competition/board', 'competition_board_save', competition_board_save, ['POST']),
     ('/competition/start-order', 'competition_start_order_save', competition_start_order_save, ['POST']),
     ('/competition/rating', 'competition_rating_save', competition_rating_save, ['POST']),

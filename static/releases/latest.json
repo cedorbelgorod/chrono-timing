@@ -1,15 +1,15 @@
 {
-  "version": "1.2.9",
+  "version": "1.3.0",
   "date": "2026-12-01",
-  "notes": "1.2.9: на странице выбора локальная копия помечается «с удалённого сервера» и её версией.",
+  "notes": "1.3.0: роль экземпляра — сервер или локальная копия; по умолчанию локальная. Сервер отдаёт соревнования и принимает обратно, локальная копия забирает их с сервера.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.9.zip",
-    "sha256": "a7c4e477a42b44aac0170b6fb40c99bef5c93821cedb5c69a56b402f15809b9e",
-    "size": 350532
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.3.0.zip",
+    "sha256": "11e169dce355cdc13aa860ef5580fa7804489fae26a53e5272ce7d7c1e9c03df",
+    "size": 351866
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.9.tar.gz",
-    "sha256": "e17b82338611f0192ed8c9e242f65bc7eca1eabc119eb0f9dfe0e6eac764ff62",
-    "size": 287926
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.3.0.tar.gz",
+    "sha256": "40026226711d96121114d1e9595b5d9fe9bcd57fbec4c16f02390abaabe9e7e4",
+    "size": 289138
   }
 }
