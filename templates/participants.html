@@ -175,10 +175,8 @@
     <input type="hidden" name="q" value="{{ q }}">
     <input type="hidden" name="back" value="{{ qs }}">
 
-    <div class="table-hint">Клик по заголовку — сортировка · чекбоксы слева — массовые операции · правки в строках сохраняются автоматически</div>
-
     <div class="tw">
-    <table id="participants-table">
+    <table id="participants-table" class="data-table">
         <thead>
             <tr>
                 <th style="width:34px"><input type="checkbox" id="sel-all" form="bulk-form" title="Выбрать все"></th>
@@ -256,9 +254,9 @@
                 </td>
                 <td data-label="">
                     <span class="part-actions">
-                        <button type="button" class="part-icon" data-part-modal="part-modal-{{ p.id }}"
+                        <button type="button" class="icon-btn" data-part-modal="part-modal-{{ p.id }}"
                                 title="Город, команда и метки участника">⚙</button>
-                        <button type="button" class="part-icon trash del-btn"
+                        <button type="button" class="icon-btn trash del-btn"
                                 data-del-url="{{ url_for('participant_delete', pid=p.id) }}"
                                 data-confirm="Удалить участника {{ p.full_name }}?"
                                 title="Удалить участника">🗑</button>
@@ -277,7 +275,7 @@
                  aria-labelledby="part-modal-title-{{ p.id }}">
                 <div class="part-modal-head">
                     <b id="part-modal-title-{{ p.id }}">{{ p.full_name }}</b>
-                    <button type="button" class="part-icon" data-part-close title="Закрыть">✕</button>
+                    <button type="button" class="icon-btn" data-part-close title="Закрыть">✕</button>
                 </div>
                 <div class="part-modal-body">
                     <label class="fld"><span>Город</span>
@@ -387,14 +385,6 @@
 
 /* действия в строке и окошко «город, команда, метки» */
 .part-actions { display: inline-flex; gap: 4px; justify-content: flex-end; width: 100%; }
-.part-icon {
-    width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center;
-    justify-content: center; border: 1px solid transparent; background: transparent;
-    color: #94a3b8; border-radius: 8px; cursor: pointer; font-size: 15px; line-height: 1;
-    font-family: inherit; transition: background .12s, color .12s;
-}
-.part-icon:hover { background: #eef2f7; color: #334155; }
-.part-icon.trash:hover { background: #fee2e2; color: #dc2626; }
 .cat-select { min-width: 200px; }
 
 body.modal-open { overflow: hidden; }

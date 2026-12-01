@@ -52,6 +52,16 @@ class UiButtonsTest(ChronoTestCase):
         self.assertIn('Время старта сохранено', html)
 
 
+class UiSharedTableTest(ChronoTestCase):
+    def test_participants_use_shared_table(self):
+        self.login_admin()
+        cat = self.add_category('Общая', 1)
+        self.add_participant(1, 'Первый', cat)
+        html = self.client.get(f'/competitions/{self.comp["id"]}').get_data(as_text=True)
+        self.assertIn('class="data-table"', html)
+        self.assertIn('icon-btn trash del-btn', html)
+
+
 class UiSettingsLayoutTest(ChronoTestCase):
     def test_settings_are_compact_rows(self):
         self.login_admin()
