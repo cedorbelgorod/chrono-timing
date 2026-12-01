@@ -41,6 +41,9 @@ PUBLIC_ENDPOINTS = {
     'finish_screen', 'finish_screen_data',
     'login', 'logout', 'app_download', 'app_page', 'competitions_api',
     'downloads_page', 'update_check', 'release_file', 'startlist_public',
+    'sync_page', 'sync_pull', 'sync_push', 'sync_status_local',
+    'sync_unfreeze_local', 'sync_rollback_local',
+    'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     'public_hub', 'public_results', 'public_results_details', 'public_results_export',
     'public_live', 'public_live_data', 'public_startlist',
     'index', 'select_competition', 'manual_select',
@@ -138,6 +141,16 @@ def _offline_error(status, error):
 
 
 def require_auth_hook():
+    # Саморегистрация и ручная регистрация закрываются на время офлайн-выгрузки
+    if request.endpoint in ('reg_intro', 'reg_form', 'reg_step', 'reg_done',
+                            'reg_list', 'reg_list_xlsx',
+                            'registration_save', 'registration_autocat'):
+        reg_slug = (request.view_args or {}).get('slug') or session.get('comp')
+        entry = _registry_find(reg_slug) if reg_slug else None
+        if entry and (entry.get('sync') or {}).get('state', 'draft') != 'draft':
+            return ('Регистрация закрыта: соревнование выгружено для локальной работы. '
+                    'Регистрируйте участников на месте.', 403)
+
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
 
@@ -176,6 +189,20 @@ def require_auth_hook():
         return redirect(url_for('login', next=next_target))
 
     _apply_auth(auth)
+
+    # Офлайн-выгрузка: серверная база заморожена до обратного импорта
+    entry = _registry_find(slug)
+    sync_state = (entry.get('sync') or {}).get('state', 'draft') if entry else 'draft'
+    sync_allowed = (request.endpoint in {
+        'sync_page', 'sync_pull', 'sync_push', 'sync_status_local',
+        'sync_unfreeze_local', 'sync_rollback_local',
+        'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
+    } or (request.endpoint or '').startswith('manage_'))
+    if sync_state != 'draft' and request.method == 'POST' and not sync_allowed:
+        if request.endpoint in ('offline_sync', 'offline_time'):
+            return _offline_error(423, 'sync_frozen')
+        flash('Соревнование выгружено для локальной работы — изменения на сервере запрещены', 'error')
+        return redirect(request.referrer or url_for('competitions_list'))
 
     # Режим «только чтение»: разрешаем просмотр, запрещаем любые изменения
     if request.method == 'POST' and _is_read_only(slug) and request.endpoint not in READONLY_ALLOWED:

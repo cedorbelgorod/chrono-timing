@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Синхронизация — Хронометраж{% endblock %}
+{% block content %}
+<h2>Синхронизация соревнования</h2>
+
+{% if remote_status %}
+<div class="card" style="border-left:4px solid #0e7490">
+    <h3>Статус на сервере</h3>
+    <p>Состояние: <b>{{ remote_status.state }}</b> · версия {{ remote_status.version }}
+       {% if remote_status.exported_at %} · выгружено {{ remote_status.exported_at }}{% endif %}
+       {% if remote_status.imported_at %} · импортировано {{ remote_status.imported_at }}{% endif %}</p>
+    {% if remote_status.backups %}
+    <p class="hint">Резервные копии:</p>
+    <ul class="steps">
+        {% for b in remote_status.backups[-10:] %}
+        <li><code>{{ b.name }}</code> — {{ b.at }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if remote_status.history %}
+    <details><summary>История</summary>
+        <ul class="steps">
+        {% for h in remote_status.history[::-1] %}
+            <li>{{ h.at }} — {{ h.action }}{% if h.version %} · v{{ h.version }}{% endif %}{% if h.reason %} · {{ h.reason }}{% endif %}</li>
+        {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if manifest %}
+<div class="card" style="border-left:4px solid #16a34a">
+    <h3>Локальная копия</h3>
+    <p><b>{{ manifest.name }}</b> · версия {{ manifest.version }} · приложение {{ manifest.app_version }}</p>
+    <p class="hint">Выгружено: {{ manifest.exported_at }}. Работайте локально; когда появится интернет — «Отдать на сервер».</p>
+</div>
+{% else %}
+<div class="card">
+    <h3>Локальная копия не загружена</h3>
+    <p class="hint">Укажите соревнование на hrono.cedor.ru и нажмите «Забрать БД локально».</p>
+</div>
+{% endif %}
+
+<section class="card">
+    <h3>Сервер</h3>
+    <form method="post" action="{{ url_for('sync_pull') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+        <label style="flex:1 1 280px">Адрес сервера
+            <input type="url" name="remote_url" value="{{ remote_url }}" required style="width:100%">
+        </label>
+        <label style="flex:1 1 220px">Код соревнования (slug)
+            <input type="text" name="slug" value="{{ manifest.slug if manifest else '' }}" required placeholder="chempionat-..." style="width:100%">
+        </label>
+        <label style="flex:0 1 220px">Пароль администратора
+            <input type="password" name="password" required autocomplete="current-password" style="width:100%">
+        </label>
+        <button type="submit" class="btn btn-primary">⬇ Забрать БД локально</button>
+    </form>
+</section>
+
+<section class="card" style="border-left:4px solid #2563eb">
+    <h3>Вернуть на сервер</h3>
+    <p class="hint">Кнопка работает только при доступном сервере. Сервер проверит версию и пароль.</p>
+    <form method="post" action="{{ url_for('sync_push') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+        <label style="flex:1 1 280px">Адрес сервера
+            <input type="url" name="remote_url" value="{{ remote_url }}" required style="width:100%">
+        </label>
+        <label style="flex:0 1 220px">Пароль администратора
+            <input type="password" name="password" required autocomplete="current-password" style="width:100%">
+        </label>
+        <button type="submit" class="btn btn-primary">⬆ Отдать на сервер</button>
+    </form>
+</section>
+
+<section class="card">
+    <h3>Служебные действия</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+        <form method="post" action="{{ url_for('sync_status_local') }}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <input type="hidden" name="remote_url" value="{{ remote_url }}">
+            <label>Slug <input type="text" name="slug" value="{{ manifest.slug if manifest else '' }}" required></label>
+            <label>Пароль <input type="password" name="password" required autocomplete="current-password"></label>
+            <button type="submit" class="btn btn-ghost">Проверить статус</button>
+        </form>
+        <form method="post" action="{{ url_for('sync_unfreeze_local') }}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <input type="hidden" name="remote_url" value="{{ remote_url }}">
+            <label>Slug <input type="text" name="slug" value="{{ manifest.slug if manifest else '' }}" required></label>
+            <label>Пароль <input type="password" name="password" required autocomplete="current-password"></label>
+            <label>Причина <input type="text" name="reason" placeholder="зачем"></label>
+            <button type="submit" class="btn btn-ghost">↩ Разморозить</button>
+        </form>
+    </div>
+</section>
+
+<section class="card">
+    <h3>Откат</h3>
+    <form method="post" action="{{ url_for('sync_rollback_local') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+        <input type="hidden" name="remote_url" value="{{ remote_url }}">
+        <label style="flex:1 1 200px">Slug
+            <input type="text" name="slug" value="{{ manifest.slug if manifest else '' }}" required style="width:100%">
+        </label>
+        <label style="flex:1 1 260px">Резервная копия (пусто — последняя)
+            <input type="text" name="backup" placeholder="имя файла из истории" style="width:100%">
+        </label>
+        <label style="flex:0 1 220px">Пароль
+            <input type="password" name="password" required autocomplete="current-password" style="width:100%">
+        </label>
+        <button type="submit" class="btn btn-ghost">↩ Откатить</button>
+    </form>
+</section>
+
+<p class="hint">Версия приложения: {{ current_version }}. Все действия выполняются из этого интерфейса; при отсутствии связи с сервером кнопки вернут ошибку.</p>
+{% endblock %}

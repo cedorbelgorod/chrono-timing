@@ -28,7 +28,8 @@ from chrono.views import (  # noqa: E402
     manage as manage_views, manual as manual_views, public as public_views,
     offline as offline_views, penalties as penalties_views,
     races as races_views, registration as registration_views,
-    results as results_views, update as update_views, users as users_views,
+    results as results_views, sync as sync_views, update as update_views,
+    users as users_views,
 )
 
 app = Flask(__name__)
@@ -95,7 +96,7 @@ def _inject_competition():
 _VIEW_MODULES = (
     auth_views, manage_views, users_views, registration_views, catalog_views,
     races_views, results_views, auto_views, manual_views, public_views, penalties_views,
-    offline_views, update_views,
+    offline_views, update_views, sync_views,
 )
 for _views in _VIEW_MODULES:
     for _rule, _endpoint, _view, _methods in _views.RULES:

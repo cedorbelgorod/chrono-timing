@@ -231,6 +231,8 @@
                     {% if c.archived %}<span class="badge badge-arch">архив</span>{% endif %}
                     {% if c.hidden %}<span class="badge badge-hidden">скрыто</span>{% endif %}
                     {% if c.read_only %}<span class="badge badge-ro">только чтение</span>{% endif %}
+                    {% if c.sync_state == 'exported' %}<span class="badge badge-ro">выгружено локально</span>{% endif %}
+                    {% if c.sync_state == 'archived' %}<span class="badge badge-arch">синхронизировано</span>{% endif %}
                     <form class="name-form" method="post" action="{{ url_for('manage_rename') }}" hidden>
                         <input type="hidden" name="slug" value="{{ c.slug }}">
                         <input type="text" name="name" value="{{ c.name }}" required maxlength="120">

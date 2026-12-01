@@ -30,6 +30,7 @@ def manage_page():
     items = []
     for c in reg.get('competitions', []):
         item = dict(c)
+        item['sync_state'] = (item.get('sync') or {}).get('state', 'draft')
         path = _comp_db_path(item)
         item['size'] = os.path.getsize(path) if os.path.exists(path) else 0
         item['participants'] = item['heats'] = item['unfinished'] = 0
