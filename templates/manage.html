@@ -229,32 +229,44 @@
                 <input type="hidden" name="remote_url" value="{{ remote_url }}">
                 <input type="hidden" name="remote_user" value="{{ remote_user }}">
                 <table style="width:100%;border-collapse:collapse;font-size:14px">
-                    <thead><tr><th></th><th style="text-align:left">Соревнование</th><th>Статус</th><th></th></tr></thead>
+                    <thead><tr><th></th><th style="text-align:left">Соревнование</th><th>Статус</th></tr></thead>
                     <tbody>
                     {% for r in remote_items %}
                     <tr style="border-top:1px solid #eef0f3">
-                        <td><input type="radio" name="slug" value="{{ r.slug }}" required></td>
+                        <td><input type="radio" name="slug" value="{{ r.slug }}"
+                                   data-state="{{ r.state }}" required></td>
                         <td><b>{{ r.name }}</b><br><small>{{ r.slug }}</small></td>
                         <td>{% if r.state == 'draft' %}готово к выгрузке{% elif r.state == 'exported' %}выгружено локально{% else %}синхронизировано{% endif %}</td>
-                        <td>
-                            {% if r.state == 'draft' %}
-                            <button type="submit" class="btn btn-primary btn-sm">Забрать локально</button>
-                            {% elif r.state == 'exported' %}
-                            <button type="submit" class="btn btn-ghost btn-sm"
-                                    formaction="{{ url_for('manage_remote_unfreeze') }}"
-                                    name="reason" value="разморозка из управления">Разморозить</button>
-                            {% endif %}
-                        </td>
                     </tr>
                     {% endfor %}
                     </tbody>
                 </table>
+                <input type="hidden" name="reason" value="разморозка из управления">
                 <div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;flex-wrap:wrap">
                     <label>Пароль удалённого сервера<br>
                         <input type="password" name="remote_password" required autocomplete="current-password">
                     </label>
+                    <button type="submit" class="btn btn-primary" id="remote-action">⬇ Забрать локально</button>
                     <span class="hint">Пароль нужен для выбранного действия.</span>
                 </div>
+                <script>
+                (function () {
+                    const form = document.getElementById('remote-pull-form');
+                    const btn = document.getElementById('remote-action');
+                    if (!form || !btn) return;
+                    const pull = '{{ url_for("manage_remote_pull") }}';
+                    const unfreeze = '{{ url_for("manage_remote_unfreeze") }}';
+                    function update() {
+                        const row = form.querySelector('input[name="slug"]:checked');
+                        if (!row) return;
+                        const exported = row.dataset.state === 'exported';
+                        btn.textContent = exported ? '↩ Разморозить' : '⬇ Забрать локально';
+                        btn.formAction = exported ? unfreeze : pull;
+                    }
+                    form.addEventListener('change', update);
+                    update();
+                })();
+                </script>
             </form>
             {% endif %}
             {% if local_manifest %}
