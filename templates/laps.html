@@ -31,7 +31,8 @@
         {% if laps %}
         <div class="lap-list">
             {% for lap in laps %}
-            <form method="post" class="lap-row">
+            <form method="post" class="lap-row" data-lap-row
+                  data-save-url="{{ url_for('laps_row_save', cid=competition.id) }}">
                 <input type="hidden" name="action" value="update">
                 <input type="hidden" name="lap_id" value="{{ lap.id }}">
                 <label>Название<input type="text" name="name" value="{{ lap.name }}" required></label>
@@ -39,7 +40,8 @@
                 <label>HD<input type="text" name="hd" value="{{ lap.hd or '' }}"></label>
                 <label>МС<input type="text" name="ms" value="{{ lap.ms or '' }}"></label>
                 <label>ТС<input type="text" name="ts" value="{{ lap.ts or '' }}"></label>
-                <span class="lap-used">категорий: {{ lap.used }}</span>
+                <span class="lap-used">категорий: <b>{{ lap.used }}</b></span>
+                <span class="lap-status save-status"></span>
                 <button type="submit" class="btn btn-sm btn-primary">Сохранить</button>
                 <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger"
                         formnovalidate>Удалить</button>
@@ -55,9 +57,9 @@
 <style>
 .lap-add, .lap-row {
     display: grid; gap: 10px; align-items: end;
-    grid-template-columns: 1.4fr 0.8fr 0.6fr 0.6fr 0.6fr auto auto;
+    grid-template-columns: minmax(160px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto;
 }
-.lap-add { grid-template-columns: 1.4fr 0.8fr 0.6fr 0.6fr 0.6fr auto; }
+.lap-row { grid-template-columns: minmax(150px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto auto auto auto; }
 .lap-add label, .lap-row label {
     display: flex; flex-direction: column; gap: 3px;
     font-size: 12px; font-weight: 600; color: var(--text-3);
@@ -66,11 +68,66 @@
     width: 100%; height: 34px; padding: 6px 8px; font-size: 13px;
 }
 .lap-list { display: flex; flex-direction: column; gap: 8px; }
-.lap-row { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.lap-used { font-size: 12px; color: var(--text-4); white-space: nowrap; }
-@media (max-width: 900px) {
+.lap-row { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.lap-used { font-size: 12px; color: var(--text-4); white-space: nowrap; align-self: center; }
+.lap-status { align-self: center; white-space: nowrap; }
+@media (max-width: 1000px) {
     .lap-add, .lap-row { grid-template-columns: 1fr 1fr; }
     .lap-add .btn, .lap-row .btn { width: 100%; }
+    .lap-used, .lap-status { grid-column: 1 / -1; }
 }
 </style>
+
+<script>
+(function () {
+    const rows = document.querySelectorAll('[data-lap-row]');
+    rows.forEach(function (form) {
+        const status = form.querySelector('.lap-status');
+        const url = form.dataset.saveUrl;
+        let timer = null;
+
+        function setStatus(text, kind) {
+            if (!status) return;
+            status.textContent = text;
+            status.className = 'lap-status save-status ' + (kind || '');
+        }
+
+        async function save() {
+            clearTimeout(timer);
+            timer = null;
+            const data = new FormData(form);
+            data.set('action', 'update');
+            setStatus('Сохраняем…', '');
+            try {
+                const resp = await fetch(url, {
+                    method: 'POST', body: data, cache: 'no-store',
+                    headers: { 'X-Requested-With': 'fetch' }
+                });
+                const result = await resp.json().catch(function () { return {}; });
+                if (!resp.ok || !result.ok) {
+                    setStatus('⚠ ' + (result.error || 'Не сохранено'), 'err');
+                    return;
+                }
+                setStatus('Сохранено', 'ok');
+            } catch (err) {
+                setStatus('⚠ Нет связи с сервером', 'err');
+            }
+        }
+
+        form.querySelectorAll('input').forEach(function (el) {
+            el.addEventListener('change', save);
+            el.addEventListener('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(save, 700);
+            });
+        });
+
+        form.addEventListener('submit', function (e) {
+            if (e.submitter && e.submitter.value === 'delete') return;
+            e.preventDefault();
+            save();
+        });
+    });
+})();
+</script>
 {% endblock %}

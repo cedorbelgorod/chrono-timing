@@ -65,6 +65,22 @@ class LapTypesTest(ChronoTestCase):
         page = self.client.get(f'/competitions/{self.cid}/categories').get_data(as_text=True)
         self.assertIn('Круг А', page)
 
+    def test_lap_autosave_updates_category(self):
+        lap = self._laps()[0]
+        self.client.post(f'/competitions/{self.cid}/categories', data={
+            'name': 'Авто', 'laps_total': '2', 'lap_type_id': str(lap['id'])})
+        resp = self.client.post(f'/competitions/{self.cid}/laps/row', data={
+            'lap_id': str(lap['id']), 'name': 'Круг 1', 'length_km': '4,2',
+            'hd': '55', 'ms': '30', 'ts': '85'},
+            headers={'X-Requested-With': 'fetch'})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data['ok'])
+        cat = self._cat(self.conn.execute(
+            'SELECT id FROM categories ORDER BY id DESC LIMIT 1').fetchone()['id'])
+        self.assertEqual(cat['lap_length'], '4,2')
+        self.assertEqual(cat['hd'], '55')
+
     def test_used_lap_cannot_be_deleted(self):
         lap = self._laps()[0]
         self.client.post(f'/competitions/{self.cid}/categories', data={

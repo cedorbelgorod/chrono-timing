@@ -1,15 +1,15 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "date": "2026-12-01",
-  "notes": "1.4.4: круги соревнования — длина, перепад и профиль трассы; категория выбирает круг и количество кругов.",
+  "notes": "1.4.5: круги оформлены как остальные настройки — автосохранение по строке, единые поля и статусы.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.4.zip",
-    "sha256": "4ae1365d8e807708a9111391a76d8338c2749e13fe4be9ef951beeec9904846f",
-    "size": 355348
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.5.zip",
+    "sha256": "aa05ff81a9821fae7d73e6c8d17e40f2ce41e28d8a70f246a106c5582e6df7e6",
+    "size": 356383
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.4.tar.gz",
-    "sha256": "def945e5c2f54464aaca6f08f646b6887ba4a5d81bd877d5a1b6110d975b0226",
-    "size": 291587
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.5.tar.gz",
+    "sha256": "0afef6a8740bbbf86e93bb085fe97999d6eba745420739d7d12515903727206a",
+    "size": 292430
   }
 }

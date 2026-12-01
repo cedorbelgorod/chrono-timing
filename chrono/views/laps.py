@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Круги соревнования: параметры трассы, общие для категорий."""
-from flask import flash, redirect, render_template, request, url_for
+from flask import flash, jsonify, redirect, render_template, request, url_for
 
 from chrono.db import get_db
 
@@ -78,6 +78,42 @@ def laps_list(cid):
         conn.close()
 
 
+def laps_row_save(cid):
+    """Автосохранение одной строки круга."""
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        if not comp:
+            return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+        lap_id = request.form.get('lap_id', type=int)
+        lap = conn.execute('SELECT * FROM lap_types WHERE id = ? AND competition_id = ?',
+                           (lap_id, cid)).fetchone()
+        if not lap:
+            return jsonify({'ok': False, 'error': 'Круг не найден'}), 404
+        name = (request.form.get('name') or '').strip()
+        if not name:
+            return jsonify({'ok': False, 'error': 'Введите название круга'})
+        fields = {
+            'length_km': (request.form.get('length_km') or '').strip() or None,
+            'hd': (request.form.get('hd') or '').strip() or None,
+            'ms': (request.form.get('ms') or '').strip() or None,
+            'ts': (request.form.get('ts') or '').strip() or None,
+        }
+        with conn:
+            conn.execute(
+                'UPDATE lap_types SET name = ?, length_km = ?, hd = ?, ms = ?, ts = ? '
+                'WHERE id = ? AND competition_id = ?',
+                (name, fields['length_km'], fields['hd'], fields['ms'], fields['ts'], lap_id, cid))
+            lap = conn.execute('SELECT * FROM lap_types WHERE id = ?', (lap_id,)).fetchone()
+            _sync_categories(conn, lap)
+        used = conn.execute(
+            'SELECT COUNT(*) FROM categories WHERE lap_type_id = ?', (lap_id,)).fetchone()[0]
+        return jsonify({'ok': True, 'used': used})
+    finally:
+        conn.close()
+
+
 RULES = [
     ('/competitions/<int:cid>/laps', 'laps_list', laps_list, ['GET', 'POST']),
+    ('/competitions/<int:cid>/laps/row', 'laps_row_save', laps_row_save, ['POST']),
 ]
