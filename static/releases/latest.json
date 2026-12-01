@@ -1,15 +1,15 @@
 {
-  "version": "1.1.0",
-  "date": "2026-11-30",
-  "notes": "1.1.0: стартовый взнос в списке и экспорте, поиск из общей базы при добавлении, сортировка по рейтингу, ссылки из категорий, исправления офлайна и диалогов.",
+  "version": "1.2.0",
+  "date": "2026-12-01",
+  "notes": "1.2.0: синхронизация соревнования с локальной копией — забрать БД на ноутбук, работать офлайн, отдать обратно; заморозка сервера и саморегистрации, предпросмотр, резервные копии и откат.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.1.0.zip",
-    "sha256": "4f95ee12021c96c708bfa76cb3c15d9765b93e42c4db8d4faa4937ce7f2d4589",
-    "size": 337048
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.0.zip",
+    "sha256": "64b8f9ceaa6555e8c015f89a6fbeb5b92524f499bdf66a14b928f85a03e0afd9",
+    "size": 346728
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.1.0.tar.gz",
-    "sha256": "42c13f2dd11c0c5c16658ece64a19d3363036d8389999a8cdda1b7acadf10e3e",
-    "size": 276285
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.0.tar.gz",
+    "sha256": "8c8a8dcea9828e1d021f1837a96b4bb39561a5f8f3383e86327d76ce51951651",
+    "size": 283620
   }
 }
