@@ -39,3 +39,8 @@ pytest-cache-files-*/
 
 static/releases/*.zip
 static/releases/*.tar.gz
+.http-test-data/
+.e2e-data/
+.chrome-e2e/
+report.xml
+e2e-report.xml

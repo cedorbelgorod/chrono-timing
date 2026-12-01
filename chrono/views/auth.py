@@ -95,6 +95,13 @@ def index():
         item['sync_state'] = (c.get('sync') or {}).get('state', 'draft')
         item['remote_copy'] = bool(local_manifest and local_manifest.get('slug') == c.get('slug'))
         item['remote_version'] = local_manifest.get('version') if item['remote_copy'] else None
+        sent = c.get('sync_sent_at')
+        if (not sent and local_manifest
+                and local_manifest.get('synced_at')
+                and local_manifest.get('slug') == c.get('slug')):
+            sent = local_manifest.get('synced_at')
+            item['read_only'] = True
+        item['sync_sent_at'] = sent
         items.append(item)
     return render_template('chooser.html', competitions=items, current=current,
                            embed=('manual' if (embed and switch) else embed))

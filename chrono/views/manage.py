@@ -22,7 +22,8 @@ from chrono.auth import (
 )
 from chrono.logging_setup import (_app_logger)
 from chrono.people import (PEOPLE_URL, _people_refresh, _people_stats)
-from chrono.sync_role import get_sync_role, set_sync_role
+from chrono.sync_role import (get_remote_url, get_sync_role, set_remote_url,
+                             set_sync_role)
 
 
 def manage_page():
@@ -82,7 +83,7 @@ def manage_page():
                            people_count=people_count, people_updated=people_updated,
                            people_url=PEOPLE_URL,
                            remote_items=session.get('remote_sync_items'),
-                           remote_url=session.get('remote_sync_url', 'https://hrono.cedor.ru'),
+                           remote_url=get_remote_url(),
                            remote_user=session.get('remote_sync_user', ''),
                            local_manifest=local_manifest,
                            local_preview=session.pop('local_push_preview', None),
@@ -565,15 +566,9 @@ def manage_remote_list():
     if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
-    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
-    user = (request.form.get('remote_user') or '').strip()
-    password = request.form.get('remote_password') or ''
-    if not user or not password:
-        flash('Укажите логин и пароль страницы управления удалённого сервера', 'error')
-        return redirect(url_for('manage_page'))
+    remote = set_remote_url(request.form.get('remote_url') or get_remote_url())
     try:
-        data = sync_views._remote_json(remote + '/api/sync/competitions',
-                                       {'username': user, 'password': password})
+        data = sync_views._remote_json(remote + '/api/sync/competitions', {})
     except urllib.error.HTTPError as e:
         try:
             msg = json.loads(e.read().decode('utf-8')).get('error')
@@ -589,7 +584,7 @@ def manage_remote_list():
         return redirect(url_for('manage_page'))
     session['remote_sync_items'] = data.get('items', [])
     session['remote_sync_url'] = remote
-    session['remote_sync_user'] = user
+    session['remote_sync_user'] = ''
     flash(f'Получено активных соревнований: {len(data.get("items", []))}', 'success')
     return redirect(url_for('manage_page'))
 
@@ -598,7 +593,7 @@ def manage_remote_pull():
     if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
-    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
+    remote = set_remote_url(request.form.get('remote_url') or get_remote_url())
     user = (request.form.get('remote_user') or '').strip()
     password = request.form.get('remote_password') or ''
     slug = (request.form.get('slug') or '').strip()
@@ -628,7 +623,7 @@ def manage_remote_unfreeze():
     if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
-    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
+    remote = set_remote_url(request.form.get('remote_url') or get_remote_url())
     user = (request.form.get('remote_user') or '').strip()
     password = (request.form.get('remote_password') or '').strip()
     slug = (request.form.get('slug') or '').strip()
@@ -639,6 +634,13 @@ def manage_remote_unfreeze():
         data = sync_views._remote_json(remote + '/api/sync/unfreeze', {
             'slug': slug, 'username': user, 'password': password,
             'reason': request.form.get('reason', '')})
+        if data.get('ok'):
+            items = session.get('remote_sync_items') or []
+            for item in items:
+                if item.get('slug') == slug:
+                    item['state'] = 'draft'
+            if items:
+                session['remote_sync_items'] = items
         flash('Соревнование разморожено на сервере' if data.get('ok')
               else data.get('error', 'Ошибка'), 'success' if data.get('ok') else 'error')
     except urllib.error.HTTPError as e:
@@ -671,7 +673,7 @@ def manage_local_preview():
         return redirect(url_for('manage_page'))
     session['local_push_preview'] = {
         'counts': sync_views._local_counts(),
-        'remote_url': request.form.get('remote_url') or 'https://hrono.cedor.ru',
+        'remote_url': set_remote_url(request.form.get('remote_url') or get_remote_url()),
         'remote_user': request.form.get('remote_user') or '',
     }
     return redirect(url_for('manage_page'))
@@ -682,11 +684,26 @@ def manage_local_push():
         return redirect(url_for('manage_page'))
     from chrono.views import sync as sync_views
     ok, message = sync_views.push_local(
-        request.form.get('remote_url') or 'https://hrono.cedor.ru',
+        set_remote_url(request.form.get('remote_url') or get_remote_url()),
         request.form.get('remote_user') or '',
         request.form.get('remote_password') or '')
     flash(message, 'success' if ok else 'error')
     session.pop('local_push_preview', None)
+    if ok:
+        # обновляем кэш удалённого списка: после импорта сервер снова «синхронизирован»
+        try:
+            manifest = json.load(open(os.path.join(DATA_DIR, 'manifest.json'), encoding='utf-8'))
+        except Exception:
+            manifest = {}
+        slug = manifest.get('slug')
+        items = session.get('remote_sync_items') or []
+        for item in items:
+            if item.get('slug') == slug:
+                item['state'] = 'archived'
+                item['version'] = manifest.get('version', item.get('version'))
+                item['exported_at'] = manifest.get('exported_at')
+        if items:
+            session['remote_sync_items'] = items
     return redirect(url_for('manage_page'))
 
 

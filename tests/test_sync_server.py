@@ -10,8 +10,9 @@ from unittest.mock import patch
 from tests.support import ChronoTestCase, chrono
 from chrono.db import DATA_DIR, DB_PATH, _registry_find
 from chrono.views.sync import _db_bytes
-from chrono.sync_role import get_sync_role, set_sync_role
+from chrono.sync_role import get_remote_url, get_sync_role, set_remote_url, set_sync_role
 from chrono.version import VERSION
+from werkzeug.security import generate_password_hash
 
 
 class FakeResponse:
@@ -35,6 +36,11 @@ class SyncServerTest(ChronoTestCase):
         self.slug = self.comp['slug']
         self.password = 'cedor'
         set_sync_role('server')
+        with self.conn:
+            self.conn.execute(
+                'INSERT INTO users (username, password_hash, is_admin, role, created_at) '
+                'VALUES (?, ?, 1, ?, ?)',
+                ('cedor', generate_password_hash('cedor'), 'admin', '2026-12-01T00:00:00'))
         self.headers = {'X-Sync-Password': self.password, 'X-Sync-User': 'cedor',
                         'X-App-Version': VERSION}
         self.add_category('Синхронизация', 1, 1)
@@ -79,13 +85,13 @@ class SyncServerTest(ChronoTestCase):
         self.client.post('/manage/login',
                          data={'username': 'cedor', 'password': 'cedor'})
         page = self.client.get('/manage').get_data(as_text=True)
-        self.assertIn('Забрать соревнование с другого сервера', page)
+        self.assertIn('Импорт/экспорт с сервера', page)
 
     def test_server_role_hides_pull_section(self):
         self.client.post('/manage/login',
                          data={'username': 'cedor', 'password': 'cedor'})
         page = self.client.get('/manage').get_data(as_text=True)
-        self.assertNotIn('Забрать соревнование с другого сервера', page)
+        self.assertNotIn('Импорт/экспорт с сервера', page)
 
     def test_export_package_manifest_matches_db(self):
         manifest, db = self._export()
@@ -165,6 +171,32 @@ class SyncServerTest(ChronoTestCase):
         self.assertIn('token=' + manifest['token'], captured['url'])
         self.assertGreater(len(captured['body']), 1024)
         self.assertTrue(any(k.lower() == 'x-sync-password-b64' for k in captured['headers']))
+        # после возврата на сервер локальная копия только для чтения
+        local = _registry_find(self.slug)
+        self.assertTrue(local.get('read_only'))
+        self.assertTrue(local.get('sync_sent_at'))
+        page = self.client.get('/').get_data(as_text=True)
+        self.assertIn('отправлено на сервер', page)
+
+    def test_sent_local_copy_is_read_only_even_without_registry_flag(self):
+        set_sync_role('local')
+        manifest = {
+            'slug': self.slug, 'name': 'Соревнование', 'version': 1,
+            'token': 'x', 'app_version': VERSION,
+            'exported_at': '2026-12-01T10:00:00',
+            'sha256': 'x', 'synced_at': '2026-12-01T11:00:00',
+        }
+        with open(os.path.join(DATA_DIR, 'manifest.json'), 'w', encoding='utf-8') as f:
+            json.dump(manifest, f, ensure_ascii=False)
+        page = self.client.get('/').get_data(as_text=True)
+        self.assertIn('отправлено на сервер', page)
+        self.client.post(
+            f"/competitions/{self.comp['id']}/participants/add",
+            data={'full_name': 'Запрещённый', 'gender': 'M'})
+        count = self.conn.execute(
+            'SELECT COUNT(*) FROM participants WHERE competition_id = ?',
+            (self.comp['id'],)).fetchone()[0]
+        self.assertEqual(count, 1)
 
     def test_sync_push_uses_wal_safe_database_copy(self):
         manifest, db_bytes = self._export()
@@ -227,7 +259,7 @@ class SyncServerTest(ChronoTestCase):
         self.client.post('/manage/login',
                          data={'username': 'cedor', 'password': 'cedor'})
         page = self.client.get('/manage').get_data(as_text=True)
-        self.assertIn('Локально', page)
+        self.assertIn('Разморозить', page)
         self.client.post('/manage/sync-unfreeze', data={'slug': self.slug})
         self.assertEqual(_registry_find(self.slug)['sync']['state'], 'draft')
         self.assertTrue(_registry_find(self.slug)['sync'].get('token'))
@@ -265,6 +297,23 @@ class SyncServerTest(ChronoTestCase):
                 {'competitions': [entry]}, ensure_ascii=False))
         return buf.getvalue()
 
+    def test_remote_url_is_saved_across_restart(self):
+        set_sync_role('local')
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        payload = json.dumps({'ok': True, 'items': []}).encode('utf-8')
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(payload)):
+            resp = self.client.post('/manage/remote/list', data={
+                'remote_url': 'https://test.hrono.cedor.ru'})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(get_remote_url(), 'https://test.hrono.cedor.ru')
+        # новый клиент имитирует перезапуск: адрес берётся из реестра
+        fresh = self.public_client()
+        fresh.post('/manage/login', data={'username': 'cedor', 'password': 'cedor'})
+        page = fresh.get('/manage').get_data(as_text=True)
+        self.assertIn('https://test.hrono.cedor.ru', page)
+
     def test_sync_page_requires_manage_login(self):
         anon = self.public_client()
         resp = anon.get('/sync')
@@ -276,7 +325,7 @@ class SyncServerTest(ChronoTestCase):
         set_sync_role('local')
         page = anon.get('/manage')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('Забрать соревнование с другого сервера', page.get_data(as_text=True))
+        self.assertIn('Импорт/экспорт с сервера', page.get_data(as_text=True))
 
     def test_local_pull_installs_downloaded_package(self):
         manifest, _db = None, None
@@ -338,6 +387,42 @@ class SyncServerTest(ChronoTestCase):
         self.assertEqual(pulled.status_code, 302)
         self.assertTrue(os.path.exists(os.path.join(DATA_DIR, 'manifest.json')))
 
+        # после отправки кэш списка должен показать «синхронизировано», а не «выгружено»
+        with self.client.session_transaction() as sess:
+            sess['remote_sync_items'] = [{
+                'slug': self.slug, 'name': 'Соревнование', 'state': 'exported',
+                'version': 1, 'exported_at': None, 'hidden': False}]
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(b'{"ok": true}')):
+            pushed = self.client.post('/manage/local/push', data={
+                'remote_url': 'https://hrono.cedor.ru', 'remote_user': 'cedor',
+                'remote_password': self.password})
+        self.assertEqual(pushed.status_code, 302)
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('data-state="archived"', page)
+        self.assertIn('синхронизировано', page)
+
+    def test_install_package_falls_back_when_replace_is_blocked(self):
+        manifest, db_bytes = self._export()
+        zipdata = self._zip_from(manifest, db_bytes)
+        from chrono.views.sync import install_package
+        real_replace = os.replace
+
+        def fake_replace(src, dst):
+            if str(dst).endswith('chrono.db'):
+                raise PermissionError('locked')
+            return real_replace(src, dst)
+
+        with patch('chrono.views.sync.os.replace', side_effect=fake_replace):
+            installed = install_package(zipdata)
+        self.assertEqual(installed['slug'], self.slug)
+        conn = chrono._connect(DB_PATH)
+        try:
+            count = conn.execute('SELECT COUNT(*) FROM participants').fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(count, 1)
+
     def test_remote_list_excludes_readonly_and_archived(self):
         reg = chrono._registry_load()
         entry = next(c for c in reg['competitions'] if c['slug'] == self.slug)
@@ -349,19 +434,27 @@ class SyncServerTest(ChronoTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()['items'], [])
 
-    def test_cyrillic_manage_password_uses_safe_headers(self):
-        from unittest.mock import patch
+    def test_cyrillic_competition_admin_password_uses_safe_headers(self):
         pwd = 'пароль'
+        with self.conn:
+            self.conn.execute(
+                'INSERT INTO users (username, password_hash, is_admin, role, created_at) '
+                'VALUES (?, ?, 1, ?, ?)',
+                ('кир', generate_password_hash(pwd), 'admin', '2026-12-01T00:00:00'))
         headers = {
             'X-Sync-Password-B64': base64.b64encode(pwd.encode('utf-8')).decode('ascii'),
-            'X-Sync-User-B64': base64.b64encode('cedor'.encode('utf-8')).decode('ascii'),
+            'X-Sync-User-B64': base64.b64encode('кир'.encode('utf-8')).decode('ascii'),
             'X-App-Version': VERSION,
         }
-        with patch('chrono.auth.MANAGE_PASS', pwd):
-            resp = self.client.post('/api/sync/export',
-                                    json={'slug': self.slug, 'password': pwd},
-                                    headers=headers)
+        resp = self.client.post('/api/sync/export',
+                                json={'slug': self.slug, 'password': pwd},
+                                headers=headers)
         self.assertEqual(resp.status_code, 200)
+
+    def test_competitions_list_needs_no_credentials(self):
+        resp = self.client.post('/api/sync/competitions', json={})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['ok'])
 
     def test_export_freezes_and_blocks_mutations(self):
         manifest, _db = self._export()

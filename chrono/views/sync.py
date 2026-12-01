@@ -25,12 +25,13 @@ from chrono.auth import _manage_creds, _manage_ok, _manage_password_ok
 from chrono.db import (DATA_DIR, _comp_db_path, _connect, _registry_find,
                        _registry_load, _registry_save, init_db)
 from chrono.logging_setup import _app_logger
-from chrono.sync_role import get_sync_role
+from chrono.sync_role import get_remote_url, get_sync_role
 from chrono.version import VERSION
+from werkzeug.security import check_password_hash
 
 SYNC_BACKUP_DAYS = 30
 SYNC_DIR = os.path.join(DATA_DIR, 'sync-backups')
-DEFAULT_REMOTE = 'https://hrono.cedor.ru'
+DEFAULT_REMOTE = 'https://hrono.cedor.ru'  # запасной, если реестр пуст
 
 
 # --------------------------------------------------------------------------
@@ -204,10 +205,30 @@ def _api_role_ok():
     return get_sync_role() == 'server'
 
 
+def _comp_admin_ok(entry, username, password):
+    """Администратор именно этого соревнования (пользователь в его БД)."""
+    if not username or not password:
+        return False
+    path = _comp_db_path(entry)
+    if not os.path.exists(path):
+        return False
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    try:
+        row = con.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
+        if not row:
+            return False
+        if row['role'] != 'admin' and not row['is_admin']:
+            return False
+        return check_password_hash(row['password_hash'], password)
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
+
+
 def sync_competitions():
-    """Список активных соревнований удалённого сервера."""
-    if not _api_password_ok() or not _api_user_ok():
-        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    """Список активных соревнований удалённого сервера — без авторизации."""
     if not _api_role_ok():
         return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     reg = _registry_load()
@@ -229,8 +250,6 @@ def sync_competitions():
 
 
 def sync_export():
-    if not _api_password_ok() or not _api_user_ok():
-        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_role_ok():
         return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     if not _api_version_ok():
@@ -240,6 +259,8 @@ def sync_export():
     entry = _entry(slug)
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+    if not _comp_admin_ok(entry, _header_text('X-Sync-User'), _header_text('X-Sync-Password')):
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора соревнования'}), 403
     sync = _sync(entry)
     if sync['state'] not in ('draft', 'archived'):
         return jsonify({'ok': False, 'error': 'Соревнование уже выгружено локально'}), 409
@@ -263,8 +284,6 @@ def sync_export():
 
 
 def sync_import():
-    if not _api_password_ok() or not _api_user_ok():
-        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_role_ok():
         return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     if not _api_version_ok():
@@ -278,6 +297,8 @@ def sync_import():
     entry = _entry(slug)
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+    if not _comp_admin_ok(entry, _header_text('X-Sync-User'), _header_text('X-Sync-Password')):
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора соревнования'}), 403
     sync = _sync(entry)
     if sync['state'] not in ('exported', 'draft') or not sync.get('token'):
         return jsonify({'ok': False, 'error': 'Соревнование не находится в состоянии выгрузки'}), 409
@@ -341,8 +362,6 @@ def sync_import():
 
 
 def sync_unfreeze():
-    if not _api_password_ok() or not _api_user_ok():
-        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_role_ok():
         return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     payload = request.get_json(silent=True) or {}
@@ -350,6 +369,8 @@ def sync_unfreeze():
     entry = _entry(slug)
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+    if not _comp_admin_ok(entry, _header_text('X-Sync-User'), _header_text('X-Sync-Password')):
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора соревнования'}), 403
     sync = _sync(entry)
     if sync['state'] == 'draft':
         return jsonify({'ok': True, 'state': 'draft'})
@@ -362,14 +383,16 @@ def sync_unfreeze():
 
 
 def sync_rollback():
-    if not _api_password_ok():
-        return jsonify({'ok': False, 'error': 'Неверный пароль администратора'}), 403
+    if not _api_role_ok():
+        return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     payload = request.get_json(silent=True) or {}
     slug = (payload.get('slug') or '').strip()
     name = (payload.get('backup') or '').strip()
     entry = _entry(slug)
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+    if not _comp_admin_ok(entry, _header_text('X-Sync-User'), _header_text('X-Sync-Password')):
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора соревнования'}), 403
     sync = _sync(entry)
     backups = sync.get('backups') or []
     if not name and backups:
@@ -395,8 +418,6 @@ def sync_rollback():
 
 
 def sync_status():
-    if not _api_password_ok() or not _api_user_ok():
-        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_role_ok():
         return jsonify({'ok': False, 'error': 'Этот экземпляр не является сервером'}), 403
     slug = (request.args.get('slug') or '').strip()
@@ -416,7 +437,7 @@ def sync_status():
 # Локальная страница и прокси
 # --------------------------------------------------------------------------
 def _remote_base():
-    return (request.form.get('remote_url') or DEFAULT_REMOTE).strip().rstrip('/')
+    return (request.form.get('remote_url') or get_remote_url() or DEFAULT_REMOTE).strip().rstrip('/')
 
 
 def _auth_headers(username, password):
@@ -486,6 +507,14 @@ def install_package(zipdata):
             pass
     with open(os.path.join(DATA_DIR, 'manifest.json'), 'w', encoding='utf-8') as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
+    for c in registry.get('competitions', []):
+        c.pop('sync_sent_at', None)
+        c.pop('sync_note', None)
+    # локальные настройки экземпляра не должны теряться при установке копии
+    current = dbmod._registry_load()
+    for key in ('sync_role', 'remote_url'):
+        if current.get(key):
+            registry[key] = current[key]
     dbmod._registry_save(registry)
     init_db(db_path)
     try:
@@ -497,7 +526,7 @@ def install_package(zipdata):
 
 
 def push_local(remote, username, password):
-    remote = (remote or DEFAULT_REMOTE).strip().rstrip('/')
+    remote = (remote or get_remote_url() or DEFAULT_REMOTE).strip().rstrip('/')
     mpath = os.path.join(DATA_DIR, 'manifest.json')
     if not os.path.exists(mpath):
         return False, 'Нет манифеста локальной копии'
@@ -532,7 +561,16 @@ def push_local(remote, username, password):
     manifest['synced_at'] = datetime.now().isoformat(timespec='seconds')
     with open(mpath, 'w', encoding='utf-8') as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
-    return True, 'БД принята сервером'
+    # после возврата версии на сервер локальная копия только для чтения
+    reg = dbmod._registry_load()
+    for c in reg.get('competitions', []):
+        if c.get('slug') == slug:
+            c['read_only'] = True
+            c['sync_sent_at'] = manifest['synced_at']
+            c['sync_note'] = 'Отправлено на сервер — только чтение'
+            break
+    dbmod._registry_save(reg)
+    return True, 'БД принята сервером. Локальная копия теперь только для чтения'
 
 
 def sync_pull():
@@ -597,52 +635,17 @@ def sync_preview():
         return redirect(url_for('sync_page'))
     return render_template('sync_preview.html', manifest=manifest,
                            counts=_local_counts(), current_version=VERSION,
-                           remote_url=request.form.get('remote_url') or DEFAULT_REMOTE)
+                           remote_url=request.form.get('remote_url') or get_remote_url())
 
 
 def sync_push():
+    """Совместимость со старым /sync/push."""
     if not _manage_ok():
         return redirect(url_for('manage_page'))
-    remote = _remote_base()
-    password = request.form.get('password') or ''
-    mpath = os.path.join(DATA_DIR, 'manifest.json')
-    if not os.path.exists(mpath):
-        flash('Нет манифеста локальной копии', 'error')
-        return redirect(url_for('sync_page'))
-    manifest = json.load(open(mpath, encoding='utf-8'))
-    slug = manifest.get('slug', '')
-    version = manifest.get('version', 0)
-    token = manifest.get('token', '')
-    if not slug or not password:
-        flash('Укажите пароль администратора', 'error')
-        return redirect(url_for('sync_page'))
-    from chrono import db as dbmod
-    dbdata = _db_bytes(dbmod.DB_PATH)
-    url = f"{remote}/api/sync/import?slug={urllib.parse.quote(slug)}&token={urllib.parse.quote(token)}&version={version}"
-    req = urllib.request.Request(url, data=dbdata, method='POST',
-                                 headers={'Content-Type': 'application/octet-stream',
-                                          'X-App-Version': VERSION,
-                                          **_auth_headers(request.form.get('username', ''), password)})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            result = json.loads(resp.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode('utf-8')).get('error')
-        except Exception:
-            msg = f'HTTP {e.code}'
-        flash(f'Не удалось отдать БД: {msg}', 'error')
-        return redirect(url_for('sync_page'))
-    except Exception as e:
-        flash(f'Нет связи с сервером: {e}', 'error')
-        return redirect(url_for('sync_page'))
-    if not result.get('ok'):
-        flash(result.get('error', 'Ошибка импорта'), 'error')
-    else:
-        manifest['synced_at'] = datetime.now().isoformat(timespec='seconds')
-        with open(mpath, 'w', encoding='utf-8') as f:
-            json.dump(manifest, f, ensure_ascii=False, indent=2)
-        flash('БД принята сервером', 'success')
+    ok, message = push_local(_remote_base(),
+                             request.form.get('username', ''),
+                             request.form.get('password', ''))
+    flash(message, 'success' if ok else 'error')
     return redirect(url_for('sync_page'))
 
 

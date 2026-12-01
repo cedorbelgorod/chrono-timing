@@ -79,9 +79,22 @@ def _current_comp():
     slug = session.get('comp')
     return _registry_find(slug) if slug else None
 
+def _local_sent_slug():
+    """Slug копии, которая уже отправлена на сервер (manifest.synced_at)."""
+    try:
+        with open(os.path.join(DATA_DIR, 'manifest.json'), encoding='utf-8') as f:
+            data = json.load(f)
+        return data.get('slug') if data.get('synced_at') else None
+    except Exception:
+        return None
+
+
 def _is_read_only(slug=None):
     entry = _registry_find(slug) if slug else _current_comp()
-    return bool(entry and entry.get('read_only'))
+    if entry and entry.get('read_only'):
+        return True
+    actual = slug or (entry.get('slug') if entry else None)
+    return bool(actual and actual == _local_sent_slug())
 
 def _apply_auth(auth):
     """Переносит данные входа соревнования в общие ключи сессии."""

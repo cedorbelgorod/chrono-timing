@@ -11,7 +11,7 @@
             font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
             margin: 0; background: #f4f6f8; color: #111827; padding: 26px 16px;
         }
-        .wrap { max-width: 980px; margin: 0 auto; }
+        .wrap { max-width: 1100px; margin: 0 auto; }
         h1 { font-size: 21px; font-weight: 600; margin: 0 0 4px; }
         .sub { color: #6b7280; font-size: 13px; margin-bottom: 20px; }
         .sub a { color: #2563eb; }
@@ -78,11 +78,12 @@
         /* ---------- карточки ---------- */
         .comp-list { display: flex; flex-direction: column; gap: 12px; }
         .comp {
-            border: 1px solid #e5e7eb; border-radius: 12px; padding: 13px 16px;
-            border-left: 4px solid #2563eb; position: relative;
+            border: 1px solid #e5e7eb; border-radius: 10px; padding: 11px 14px;
+            position: relative; background: #fff;
         }
-        .comp.is-archived { background: #fafafa; border-left-color: #9ca3af; }
-        .comp.is-hidden { border-left-color: #7c3aed; }
+        .comp:hover { border-color: #c7d2fe; }
+        .comp.is-archived { background: #fafafa; }
+        .comp.is-hidden { background: #fbfaff; }
         .comp[hidden] { display: none; }
         .comp-top { display: flex; gap: 12px; align-items: flex-start; }
         .comp-main { flex: 1; min-width: 0; }
@@ -114,30 +115,6 @@
         .comp-stats { font-size: 12px; color: #6b7280; margin-top: 4px; }
         .db-name { font-size: 12px; color: #9ca3af; font-style: italic; }
 
-        /* ---------- переключатели ---------- */
-        .comp-toggles { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
-        .comp-toggles form { margin: 0; }
-        .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
-        .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
-        .switch .track {
-            position: relative; width: 38px; height: 21px; border-radius: 999px;
-            background: #d1d5db; transition: background .15s; flex: 0 0 auto;
-        }
-        .switch .track::after {
-            content: ''; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px;
-            border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2);
-            transition: transform .15s;
-        }
-        .switch input:checked + .track { background: #2563eb; }
-        .switch input:checked + .track::after { transform: translateX(17px); }
-        .switch input[value=archive]:checked + .track,
-        .switch input[value=hide]:checked + .track { background: #7c3aed; }
-        .switch input:disabled + .track { opacity: .45; cursor: not-allowed; }
-        .switch .cap { font-size: 12px; font-weight: 600; color: #374151; }
-        .switch.is-off .cap { color: #9ca3af; }
-        .switch.disabled { cursor: not-allowed; }
-        .switch.disabled .cap { color: #d1d5db; }
-
         /* ---------- меню «⋮» ---------- */
         .menu { position: relative; flex: 0 0 auto; }
         .menu > summary {
@@ -151,7 +128,7 @@
         .menu-panel {
             position: absolute; right: 0; top: 40px; z-index: 30; min-width: 240px;
             background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
-            box-shadow: 0 12px 28px rgba(0,0,0,.14); padding: 6px;
+            box-shadow: 0 12px 28px rgba(0,0,0,.14); padding: 6px; min-width: 260px;
         }
         .menu-panel form { margin: 0; }
         .mi {
@@ -161,6 +138,7 @@
             text-align: left; cursor: pointer; text-decoration: none; white-space: nowrap;
         }
         .mi:hover { background: #f3f4f6; }
+        .mi:disabled { opacity: .45; cursor: not-allowed; }
         .mi-danger { color: #b91c1c; }
         .mi-danger:hover { background: #fee2e2; }
         .mi-sep { height: 1px; background: #eef2f6; margin: 5px 4px; }
@@ -207,15 +185,107 @@
         }
         .remote-form .btn { height: 38px; flex: 0 0 auto; }
         .remote-action-row { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; flex-wrap: wrap; }
+        .remote-pull-row {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+            gap: 10px; align-items: end; margin-top: 10px;
+        }
+        .remote-pull-row .remote-field { min-width: 0; }
+        .remote-pull-row .btn { height: 38px; }
+        .remote-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .remote-table th:nth-child(3), .remote-table td:nth-child(3) {
+            width: 220px; text-align: center; padding-left: 12px; padding-right: 12px;
+        }
+        .remote-table td { padding-top: 6px; padding-bottom: 6px; }
+        @media (max-width: 700px) {
+            .remote-pull-row { grid-template-columns: 1fr; }
+            .remote-pull-row .btn { width: 100%; }
+        }
+
+        /* ---------- двухколоночный layout D ---------- */
+        .topbar {
+            background: #fff; border-radius: 12px; padding: 14px 18px;
+            box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 16px;
+            display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+        }
+        .topbar-main { flex: 1; min-width: 220px; }
+        .topbar h1 { margin: 0; font-size: 18px; }
+        .topbar .sub { margin: 4px 0 0; font-size: 12px; }
+        .role-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .role-switch .role-label { font-size: 12px; color: #6b7280; font-weight: 600; margin-right: 2px; }
+        .role-switch button {
+            border: 1px solid #d1d5db; background: #fff; color: #6b7280;
+            padding: 7px 12px; font-size: 13px; font-weight: 600; border-radius: 8px;
+            cursor: pointer; font-family: inherit;
+        }
+        .role-switch button:hover { background: #f3f4f6; }
+        .role-switch button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .role-switch button.on:hover { background: #1d4ed8; }
+        .m-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+        .m-main { min-width: 0; }
+        .m-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
+        .m-side .card { margin-bottom: 0; padding: 14px 16px; }
+        .m-side h2 { margin-bottom: 10px; }
+        .side-actions a {
+            display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+            border-radius: 8px; font-size: 13px; font-weight: 600; color: #374151;
+            text-decoration: none;
+        }
+        .side-actions a:hover { background: #f3f4f6; }
+        .side-actions a.side-new { background: #2563eb; color: #fff; justify-content: center; margin-bottom: 6px; }
+        .side-actions a.side-new:hover { background: #1d4ed8; }
+        .side-role b { color: #111827; }
+        .fold { margin-bottom: 14px; }
+        .fold > summary {
+            list-style: none; cursor: pointer; user-select: none;
+            background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+            padding: 12px 16px; font-size: 14px; font-weight: 600; color: #374151;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .fold > summary::-webkit-details-marker { display: none; }
+        .fold > summary::before { content: '▸'; color: #9ca3af; }
+        .fold[open] > summary::before { content: '▾'; }
+        .fold > summary:hover { border-color: #c7d2fe; }
+        .fold > summary small { margin-left: auto; color: #9ca3af; font-weight: 500; font-size: 12px; }
+        .fold-body {
+            background: #fff; border: 1px solid #e5e7eb; border-top: 0;
+            border-radius: 0 0 10px 10px; padding: 16px;
+        }
+        .side-logout { text-align: center; }
+        .side-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+        .side-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #6b7280; font-weight: 600; }
+        .side-form input, .side-form select {
+            width: 100%; height: 34px; padding: 6px 8px; font-size: 13px;
+            border: 1px solid #d1d5db; border-radius: 7px; background: #fff; font-family: inherit;
+        }
+        .side-form .btn { width: 100%; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 7px; }
+        .side-note { font-size: 12px; color: #6b7280; margin-top: 10px; line-height: 1.45; }
+        .side-note b { color: #111827; }
+        .side-preview { margin-top: 10px; padding: 9px 10px; border: 1px solid #fde68a; border-radius: 8px; background: #fffbeb; font-size: 12px; color: #4b5563; }
+        .side-preview form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+        @media (max-width: 900px) {
+            .m-layout { grid-template-columns: 1fr; }
+            .m-side { position: static; }
+        }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <h1>Управление соревнованиями</h1>
-    <div class="sub">
-        Вы вошли как <b>{{ manage_user }}</b> ·
-        <a href="{{ url_for('index') }}">к выбору соревнования</a> ·
-        <a href="{{ url_for('penalty_reasons_page') }}">причины штрафов</a>
+    <div class="topbar">
+        <div class="topbar-main">
+            <h1>Управление соревнованиями</h1>
+            <div class="sub">
+                Вы вошли как <b>{{ manage_user }}</b> ·
+                <a href="{{ url_for('index') }}">к выбору соревнования</a> ·
+                <a href="{{ url_for('penalty_reasons_page') }}">причины штрафов</a>
+            </div>
+        </div>
+        <form class="role-switch" method="post" action="{{ url_for('manage_sync_role_save') }}">
+            <span class="role-label">Роль экземпляра</span>
+            <button type="submit" name="sync_role" value="local"
+                    class="{{ 'on' if sync_role == 'local' }}">Локальная копия</button>
+            <button type="submit" name="sync_role" value="server"
+                    class="{{ 'on' if sync_role == 'server' }}">Сервер</button>
+        </form>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -224,146 +294,12 @@
         {% endfor %}
     {% endwith %}
 
-    <section class="comp" style="border-left-color:#0e7490">
-        <div class="comp-main">
-            <div class="comp-name">🔄 Роль экземпляра</div>
-            <div class="comp-sub">Определяет, что может делать этот сервер: отдавать соревнования или забирать их.</div>
-            <form method="post" action="{{ url_for('manage_sync_role_save') }}"
-                  style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-                <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
-                    <input type="radio" name="sync_role" value="local" {{ 'checked' if sync_role == 'local' }}>
-                    <span><b>Локальная копия</b><br>
-                        <small>Забирает соревнования с сервера, не отдаёт их другим.</small></span>
-                </label>
-                <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
-                    <input type="radio" name="sync_role" value="server" {{ 'checked' if sync_role == 'server' }}>
-                    <span><b>Сервер</b><br>
-                        <small>Отдаёт соревнования локальным копиям и принимает их обратно.</small></span>
-                </label>
-                <button type="submit" class="btn btn-primary">Сохранить роль</button>
-            </form>
-        </div>
-    </section>
-
-    {% if sync_role == 'local' %}
-    <section class="comp" style="border-left-color:#0e7490">
-        <div class="comp-main">
-            <div class="comp-name">🌐 Забрать соревнование с другого сервера</div>
-            <div class="comp-sub">Укажите адрес удалённого сервера и доступ к его странице управления.</div>
-            <form method="post" action="{{ url_for('manage_remote_list') }}" class="remote-form">
-                <label class="remote-field">Адрес сервера
-                    <input type="url" name="remote_url" value="{{ remote_url }}" required>
-                </label>
-                <label class="remote-field">Логин
-                    <input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username">
-                </label>
-                <label class="remote-field">Пароль
-                    <input type="password" name="remote_password" required autocomplete="current-password">
-                </label>
-                <button type="submit" class="btn btn-primary">Получить список</button>
-                {% if local_manifest and not local_manifest.synced_at %}
-                <button type="submit" class="btn btn-ghost"
-                        formaction="{{ url_for('manage_local_preview') }}">⬆ Отдать на сервер</button>
-                {% endif %}
-            </form>
-            {% if remote_items %}
-            <div class="comp-sub" style="margin-top:12px">Активные соревнования:</div>
-            <form method="post" action="{{ url_for('manage_remote_pull') }}" id="remote-pull-form"
-                  style="margin-top:6px">
-                <input type="hidden" name="remote_url" value="{{ remote_url }}">
-                <input type="hidden" name="remote_user" value="{{ remote_user }}">
-                <table style="width:100%;border-collapse:collapse;font-size:14px">
-                    <thead><tr><th></th><th style="text-align:left">Соревнование</th><th>Статус</th></tr></thead>
-                    <tbody>
-                    {% for r in remote_items %}
-                    <tr style="border-top:1px solid #eef0f3">
-                        <td><input type="radio" name="slug" value="{{ r.slug }}"
-                                   data-state="{{ r.state }}" required></td>
-                        <td><b>{{ r.name }}</b><br><small>{{ r.slug }}</small></td>
-                        <td>{% if r.state == 'draft' %}готово к выгрузке{% elif r.state == 'exported' %}выгружено локально{% else %}синхронизировано{% endif %}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                <input type="hidden" name="reason" value="разморозка из управления">
-                <div class="remote-action-row">
-                    <label class="remote-field" style="flex:0 1 260px">Пароль удалённого сервера
-                        <input type="password" name="remote_password" required autocomplete="current-password">
-                    </label>
-                    <button type="submit" class="btn btn-primary" id="remote-action">⬇ Забрать локально</button>
-                    <span class="hint">Пароль нужен для выбранного действия.</span>
-                </div>
-                <script>
-                (function () {
-                    const form = document.getElementById('remote-pull-form');
-                    const btn = document.getElementById('remote-action');
-                    if (!form || !btn) return;
-                    const pull = '{{ url_for("manage_remote_pull") }}';
-                    const unfreeze = '{{ url_for("manage_remote_unfreeze") }}';
-                    function update() {
-                        const row = form.querySelector('input[name="slug"]:checked');
-                        if (!row) return;
-                        const exported = row.dataset.state === 'exported';
-                        if (exported) {
-                            btn.textContent = '↩ Разморозить';
-                            btn.formAction = unfreeze;
-                        } else {
-                            btn.textContent = row.dataset.state === 'archived'
-                                ? '⬇ Забрать заново' : '⬇ Забрать локально';
-                            btn.formAction = pull;
-                        }
-                    }
-                    form.addEventListener('change', update);
-                    update();
-                })();
-                </script>
-            </form>
-            {% endif %}
-            {% if local_manifest %}
-            <div class="comp-sub" style="margin-top:12px">
-                Локальная копия: <b>{{ local_manifest.name }}</b> · v{{ local_manifest.version }}
-                {% if local_manifest.synced_at %}
-                    · синхронизирована {{ local_manifest.synced_at }}
-                {% else %}
-                    · готова к отправке
-                {% endif %}
-            </div>
-            {% endif %}
-
-            {% if local_preview %}
-            <div style="margin-top:12px;padding:10px 12px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb">
-                <b>Проверка перед отправкой</b>
-                <div style="font-size:13px;color:#4b5563;margin:4px 0 8px">
-                    участников: {{ local_preview.counts.participants }} ·
-                    категорий: {{ local_preview.counts.categories }} ·
-                    стартов: {{ local_preview.counts.heats }} ·
-                    заездов: {{ local_preview.counts.races }} ·
-                    кругов: {{ local_preview.counts.laps }}
-                </div>
-                <form method="post" action="{{ url_for('manage_local_push') }}" class="remote-action-row">
-                    <input type="hidden" name="remote_url" value="{{ local_preview.remote_url }}">
-                    <input type="hidden" name="remote_user" value="{{ local_preview.remote_user }}">
-                    <label class="remote-field" style="flex:0 1 260px">Пароль удалённого сервера
-                        <input type="password" name="remote_password" required autocomplete="current-password">
-                    </label>
-                    <button type="submit" class="btn btn-primary">Подтвердить отправку</button>
-                    <a class="btn btn-ghost" href="{{ url_for('manage_page') }}">Отмена</a>
-                </form>
-            </div>
-            {% endif %}
-        </div>
-    </section>
-    {% else %}
-    <section class="comp" style="border-left-color:#0e7490">
-        <div class="comp-main">
-            <div class="comp-name">🖥 Сервер синхронизации</div>
-            <div class="comp-sub">Этот экземпляр отдаёт соревнования локальным копиям и принимает их обратно. Забирать копии на себя он не может.</div>
-        </div>
-    </section>
-    {% endif %}
+    <div class="m-layout">
+    <div class="m-main">
 
     {% macro comp_card(c) %}
     <div class="comp {{ 'is-archived' if c.archived }} {{ 'is-hidden' if c.hidden }}"
+         data-comp-card
          data-archived="{{ 1 if c.archived else 0 }}"
          data-hidden="{{ 1 if c.hidden else 0 }}"
          data-readonly="{{ 1 if c.read_only else 0 }}"
@@ -395,11 +331,7 @@
                 <div class="comp-sub">
                     <a href="{{ url_for('select_competition', slug=c.slug) }}">/c/{{ c.slug }}</a>
                     <button type="button" class="link-copy" data-copy="{{ url_for('select_competition', slug=c.slug, _external=True) }}"
-                            title="Скопировать ссылку на соревнование">⧉</button>
-                    <span>· создано {{ c.created[:10] if c.created else '—' }}</span>
-                    {% if c.db_name and c.db_name != c.name %}
-                        <span class="db-name" title="Название внутри соревнования — меняется в его настройках">· в приложении: {{ c.db_name }}</span>
-                    {% endif %}
+                            title="Скопировать ссылку">⧉</button>
                 </div>
 
                 <div class="comp-stats">
@@ -408,57 +340,6 @@
                     размер: {{ (c.size / 1024)|round(0)|int }} КБ
                 </div>
 
-                <div class="comp-toggles">
-                    <form method="post" action="{{ url_for('manage_flags') }}">
-                        <input type="hidden" name="slug" value="{{ c.slug }}">
-                        <input type="hidden" name="action" value="{{ 'unarchive' if c.archived else 'archive' }}">
-                        <label class="switch {{ 'is-off' if not c.archived }} {{ 'disabled' if c.unfinished }}"
-                               title="{{ 'Нельзя: есть незавершённые старты' if c.unfinished else 'Скрыть со страницы входа' }}">
-                            <input type="checkbox" name="flag_archive" value="archive" {{ 'checked' if c.archived }}
-                                   {{ 'disabled' if c.unfinished }}
-                                   onchange="this.form.querySelector('[name=action]').value = this.checked ? 'archive' : 'unarchive'; this.form.submit();">
-                            <span class="track"></span>
-                            <span class="cap">Архив</span>
-                        </label>
-                    </form>
-
-                    <form method="post" action="{{ url_for('manage_flags') }}">
-                        <input type="hidden" name="slug" value="{{ c.slug }}">
-                        <input type="hidden" name="action" value="{{ 'show' if c.hidden else 'hide' }}">
-                        <label class="switch {{ 'is-off' if not c.hidden }} {{ 'disabled' if c.unfinished }}"
-                               title="{{ 'Нельзя: есть незавершённые старты' if c.unfinished else 'Скрыть со страницы входа, оставив доступ по ссылке' }}">
-                            <input type="checkbox" name="flag_hidden" value="hide" {{ 'checked' if c.hidden }}
-                                   {{ 'disabled' if c.unfinished }}
-                                   onchange="this.form.querySelector('[name=action]').value = this.checked ? 'hide' : 'show'; this.form.submit();">
-                            <span class="track"></span>
-                            <span class="cap">Скрыто</span>
-                        </label>
-                    </form>
-
-                    {% if c.sync_state == 'exported' %}
-                    <form method="post" action="{{ url_for('manage_sync_unfreeze') }}">
-                        <input type="hidden" name="slug" value="{{ c.slug }}">
-                        <label class="switch is-on" title="Снять заморозку; старую локальную копию можно будет загрузить">
-                            <input type="checkbox" checked onchange="this.form.submit()">
-                            <span class="track"></span>
-                            <span class="cap">Локально</span>
-                        </label>
-                    </form>
-                    {% endif %}
-                    <form method="post" action="{{ url_for('manage_readonly') }}">
-                        <input type="hidden" name="slug" value="{{ c.slug }}">
-                        <input type="hidden" name="read_only" value="{{ '0' if c.read_only else '1' }}">
-                        {% set ro_locked = (not c.read_only) and c.unfinished %}
-                        <label class="switch {{ 'is-off' if not c.read_only }} {{ 'disabled' if ro_locked }}"
-                               title="{{ 'Нельзя: есть незавершённые старты' if ro_locked else 'Запретить изменения данных' }}">
-                            <input type="checkbox" name="flag_ro" value="ro" {{ 'checked' if c.read_only }}
-                                   {{ 'disabled' if ro_locked }}
-                                   onchange="this.form.querySelector('[name=read_only]').value = this.checked ? '1' : '0'; this.form.submit();">
-                            <span class="track"></span>
-                            <span class="cap">Только чтение</span>
-                        </label>
-                    </form>
-                </div>
             </div>
 
             <details class="menu">
@@ -467,6 +348,38 @@
                     <a class="mi" href="{{ url_for('select_competition', slug=c.slug) }}">↗ Открыть</a>
                     <button type="button" class="mi" data-panel="password">🔑 Логин и пароль</button>
                     <button type="button" class="mi" data-panel="copy">📄 Копировать</button>
+                    <div class="mi-sep"></div>
+                    <form method="post" action="{{ url_for('manage_flags') }}">
+                        <input type="hidden" name="slug" value="{{ c.slug }}">
+                        <input type="hidden" name="action" value="{{ 'unarchive' if c.archived else 'archive' }}">
+                        <button type="submit" class="mi" {{ 'disabled' if c.unfinished }}
+                                title="{{ 'Нельзя: есть незавершённые старты' if c.unfinished else '' }}">
+                            🗄 {{ 'Вернуть из архива' if c.archived else 'В архив' }}
+                        </button>
+                    </form>
+                    <form method="post" action="{{ url_for('manage_flags') }}">
+                        <input type="hidden" name="slug" value="{{ c.slug }}">
+                        <input type="hidden" name="action" value="{{ 'show' if c.hidden else 'hide' }}">
+                        <button type="submit" class="mi" {{ 'disabled' if c.unfinished }}
+                                title="{{ 'Нельзя: есть незавершённые старты' if c.unfinished else '' }}">
+                            {{ '👁 Показать' if c.hidden else '🙈 Скрыть' }}
+                        </button>
+                    </form>
+                    <form method="post" action="{{ url_for('manage_readonly') }}">
+                        <input type="hidden" name="slug" value="{{ c.slug }}">
+                        <input type="hidden" name="read_only" value="{{ '0' if c.read_only else '1' }}">
+                        {% set ro_locked = (not c.read_only) and c.unfinished %}
+                        <button type="submit" class="mi" {{ 'disabled' if ro_locked }}
+                                title="{{ 'Нельзя: есть незавершённые старты' if ro_locked else '' }}">
+                            {{ '🔓 Снять «только чтение»' if c.read_only else '🔒 Только чтение' }}
+                        </button>
+                    </form>
+                    {% if c.sync_state == 'exported' %}
+                    <form method="post" action="{{ url_for('manage_sync_unfreeze') }}">
+                        <input type="hidden" name="slug" value="{{ c.slug }}">
+                        <button type="submit" class="mi">↩ Разморозить</button>
+                    </form>
+                    {% endif %}
                     <div class="mi-sep"></div>
                     <a class="mi" href="{{ url_for('manage_export', slug=c.slug) }}">⬇ Экспорт БД</a>
                     <div class="mi-sep"></div>
@@ -532,7 +445,7 @@
     </div>
     {% endmacro %}
 
-    <div class="card">
+    <div class="card" id="comps">
         <h2>Соревнования ({{ counts.all }})</h2>
 
         <div class="summary">
@@ -559,15 +472,12 @@
         </details>
         {% endif %}
 
-        <div class="hint">
-            «Архив» и «Скрыто» убирают соревнование со страницы входа, но прямая ссылка <code>/c/…</code>
-            продолжает работать. Пока есть незавершённые старты, архивировать и скрывать нельзя.
-            «Удалить навсегда» стирает файл базы без резервной копии — при необходимости сначала сделайте «Экспорт БД».
-        </div>
+        <div class="hint">«Архив» и «Скрыто» убирают со страницы входа; удаление необратимо.</div>
     </div>
 
-    <div class="card">
-        <h2>Новое соревнование</h2>
+    <details class="fold" id="new-comp">
+        <summary>＋ Новое соревнование <small>создать базу или загрузить .db</small></summary>
+        <div class="fold-body">
         <div class="tabs">
             <button type="button" class="tab on" data-tab="new">＋ Новая база</button>
             <button type="button" class="tab" data-tab="import">📥 Из файла БД</button>
@@ -598,10 +508,7 @@
                     <button type="submit">Создать</button>
                 </div>
             </form>
-            <div class="hint">
-                Создаётся отдельный файл базы. Логин и пароль — для входа в это соревнование
-                (дальше внутри можно добавить судей). Ссылка появится в списке выше.
-            </div>
+            <div class="hint">Логин и пароль — администратор нового соревнования.</div>
         </div>
 
         <div data-tab-body="import" hidden>
@@ -618,75 +525,185 @@
                     <button type="submit">Загрузить</button>
                 </div>
             </form>
-            <div class="hint">
-                Подходит файл, выгруженный кнопкой «Экспорт БД» (или любая база «Хронометража»).
-                Создаётся новое соревнование с отдельной копией базы — загруженный файл не меняется.
+            <div class="hint">Создаётся отдельное соревнование с копией базы.</div>
+        </div>
+        </div>
+    </details>
+
+    <details class="fold" id="people">
+        <summary>👥 Участники для подстановки
+            <small>{{ people_count }} · {% if people_updated %}обновлён {{ people_updated[:16].replace('T', ' ') }}{% else %}не загружен{% endif %}</small>
+        </summary>
+        <div class="fold-body">
+            <div class="hint" style="margin:0 0 10px">Общий список участников: подсказывает ФИО, город, клуб и год рождения.</div>
+            <div class="people-row">
+                <span class="badge {{ 'badge-edit' if people_count else 'badge-ro' }}" style="margin:0">{{ people_count }} участников</span>
+                <form method="post" action="{{ url_for('manage_people_refresh') }}" style="margin:0">
+                    <button type="submit">🔄 Обновить список</button>
+                </form>
             </div>
         </div>
-    </div>
+    </details>
 
-    <div class="card">
-        <h2>Список участников для подстановки</h2>
-        <div class="hint" style="margin:0 0 12px">
-            Общий список ранее регистрировавшихся участников (<code>{{ people_url }}</code>).
-            Используется во всех соревнованиях: при вводе первых букв ФИО подсказывает участника
-            и заполняет город, клуб и год рождения.
-        </div>
-        <div class="people-row">
-            <span class="badge {{ 'badge-edit' if people_count else 'badge-ro' }}" style="margin:0">
-                {{ people_count }} участников
-            </span>
-            <span class="comp-sub" style="margin:0">
-                {% if people_updated %}обновлён {{ people_updated[:16].replace('T', ' ') }}{% else %}ещё не загружен{% endif %}
-            </span>
-            <form method="post" action="{{ url_for('manage_people_refresh') }}" style="margin:0">
-                <button type="submit">🔄 Обновить список</button>
+    <details class="fold" id="access">
+        <summary>🔑 Доступ к управлению <small>{{ manage_user }}</small></summary>
+        <div class="fold-body">
+            <div class="hint" style="margin:0 0 10px">Логин и пароль страницы управления. Пустое поле не меняется.</div>
+            <form method="post" action="{{ url_for('manage_account') }}">
+                <div class="row">
+                    <div class="field">
+                        <label for="cur-pass">Текущий пароль</label>
+                        <input type="password" id="cur-pass" name="current_password" required autocomplete="current-password">
+                    </div>
+                    <div class="field">
+                        <label for="new-user">Новый логин</label>
+                        <input type="text" id="new-user" name="new_username" maxlength="40" placeholder="{{ manage_user }}" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="new-pass">Новый пароль</label>
+                        <input type="password" id="new-pass" name="new_password" minlength="4" placeholder="необязательно" autocomplete="new-password">
+                    </div>
+                    <button type="submit">Сохранить</button>
+                </div>
             </form>
         </div>
+    </details>
     </div>
 
-    <div class="card">
-        <h2>Доступ к управлению</h2>
-        <div class="hint" style="margin:0 0 12px">
-            Сейчас вход под логином <b>{{ manage_user }}</b>. Логин и пароль этой страницы хранятся
-            в файле данных (пароль — в виде хэша). Пока файл не создан, действуют значения
-            из переменных окружения сервера.
+    <aside class="m-side">
+        <div class="card side-actions">
+            <h2>Быстрые действия</h2>
+            <a class="side-new" href="#new-comp">＋ Новое соревнование</a>
+            {% if sync_role == 'local' %}
+            <a href="#sync">🔄 Импорт/экспорт с сервера</a>
+            {% endif %}
+            <a href="#people">👥 Участники для подстановки</a>
+            <a href="#access">🔑 Доступ к управлению</a>
         </div>
-        <form method="post" action="{{ url_for('manage_account') }}">
-            <div class="row">
-                <div class="field">
-                    <label for="cur-pass">Текущий пароль</label>
-                    <input type="password" id="cur-pass" name="current_password" required
-                           autocomplete="current-password">
-                </div>
-                <div class="field">
-                    <label for="new-user">Новый логин</label>
-                    <input type="text" id="new-user" name="new_username" maxlength="40"
-                           placeholder="{{ manage_user }}" autocomplete="off">
-                </div>
-                <div class="field">
-                    <label for="new-pass">Новый пароль</label>
-                    <input type="password" id="new-pass" name="new_password" minlength="4"
-                           placeholder="необязательно" autocomplete="new-password">
-                </div>
-                <button type="submit">Сохранить</button>
+        <div class="card side-sync" id="sync">
+            {% if sync_role == 'local' %}
+            <h2>Быстрый обмен</h2>
+            <div class="hint" style="margin:-6px 0 6px">Импорт/экспорт с сервера</div>
+            <form method="post" action="{{ url_for('manage_remote_list') }}" class="side-form">
+                <label>Адрес сервера
+                    <input type="url" name="remote_url" value="{{ remote_url }}" required>
+                </label>
+                <button type="submit" class="btn">Получить список</button>
+            </form>
+
+            {% if remote_items %}
+            <form method="post" action="{{ url_for('manage_remote_pull') }}" id="remote-pull-form" class="side-form">
+                <input type="hidden" name="remote_url" value="{{ remote_url }}">
+                <input type="hidden" name="reason" value="разморозка из управления">
+                <label>Соревнование
+                    <select name="slug" id="remote-slug" required>
+                        <option value="" selected disabled>Выберите…</option>
+                        {% for r in remote_items %}
+                        <option value="{{ r.slug }}" data-state="{{ r.state }}">
+                            {{ r.name }} — {% if r.state == 'draft' %}готово к выгрузке{% elif r.state == 'exported' %}выгружено{% else %}синхронизировано{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Логин администратора
+                    <input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username">
+                </label>
+                <label>Пароль администратора
+                    <input type="password" name="remote_password" required autocomplete="current-password">
+                </label>
+                <button type="submit" class="btn btn-primary" id="remote-action" disabled>⬇ Забрать локально</button>
+            </form>
+            <script>
+            (function () {
+                const form = document.getElementById('remote-pull-form');
+                const select = document.getElementById('remote-slug');
+                const btn = document.getElementById('remote-action');
+                if (!form || !select || !btn) return;
+                const pull = '{{ url_for("manage_remote_pull") }}';
+                const unfreeze = '{{ url_for("manage_remote_unfreeze") }}';
+                function update() {
+                    const opt = select.options[select.selectedIndex];
+                    if (!opt || !opt.value) { btn.disabled = true; return; }
+                    btn.disabled = false;
+                    const state = opt.dataset.state;
+                    if (state === 'exported') {
+                        btn.textContent = '↩ Разморозить';
+                        btn.formAction = unfreeze;
+                    } else {
+                        btn.textContent = state === 'archived' ? '⬇ Забрать заново' : '⬇ Забрать локально';
+                        btn.formAction = pull;
+                    }
+                }
+                select.addEventListener('change', update);
+                update();
+            })();
+            </script>
+            {% endif %}
+
+            {% if local_manifest %}
+            <div class="side-note">
+                Локальная копия: <b>{{ local_manifest.name }}</b> · v{{ local_manifest.version }}
+                {% if local_manifest.synced_at %}
+                    · синхронизирована — только чтение
+                {% else %}
+                    · готова к отправке
+                {% endif %}
             </div>
-        </form>
-        <div class="hint">
-            Пустое поле не меняется. Чтобы вернуться к учётке из переменных окружения,
-            удалите файл <code>manage.json</code> в каталоге данных.
-        </div>
-    </div>
+            {% if not local_manifest.synced_at %}
+            <form method="post" action="{{ url_for('manage_local_preview') }}" class="side-form">
+                <input type="hidden" name="remote_url" value="{{ remote_url }}">
+                <label>Логин администратора
+                    <input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username">
+                </label>
+                <label>Пароль администратора
+                    <input type="password" name="remote_password" required autocomplete="current-password">
+                </label>
+                <button type="submit" class="btn btn-ghost">⬆ Отдать на сервер</button>
+            </form>
+            {% endif %}
+            {% endif %}
 
-    <div class="top-actions">
-        <form method="post" action="{{ url_for('manage_logout') }}">
-            <button type="submit" class="btn-cancel">Выйти</button>
-        </form>
+            {% if local_preview %}
+            <div class="side-preview">
+                <b>Проверка перед отправкой</b><br>
+                участников: {{ local_preview.counts.participants }} ·
+                категорий: {{ local_preview.counts.categories }} ·
+                стартов: {{ local_preview.counts.heats }} ·
+                заездов: {{ local_preview.counts.races }}
+                <form method="post" action="{{ url_for('manage_local_push') }}">
+                    <input type="hidden" name="remote_url" value="{{ local_preview.remote_url }}">
+                    <input type="hidden" name="remote_user" value="{{ local_preview.remote_user }}">
+                    <input type="password" name="remote_password" placeholder="Пароль администратора" required autocomplete="current-password">
+                    <button type="submit" class="btn btn-primary">Подтвердить отправку</button>
+                </form>
+            </div>
+            {% endif %}
+            {% else %}
+            <h2>🖥 Сервер синхронизации</h2>
+            <div class="hint" style="margin-top:0">Этот экземпляр отдаёт соревнования локальным копиям и принимает их обратно.</div>
+            {% endif %}
+        </div>
+
+        <div class="card side-logout">
+            <form method="post" action="{{ url_for('manage_logout') }}">
+                <button type="submit" class="btn-cancel">Выйти</button>
+            </form>
+        </div>
+    </aside>
     </div>
 </div>
 
 <script>
 (function () {
+    // ---- открывать свёрнутые секции по якорю ----
+    function openHashDetails() {
+        if (!location.hash) return;
+        var el = document.querySelector(location.hash);
+        if (el && el.tagName === 'DETAILS') el.open = true;
+    }
+    window.addEventListener('hashchange', openHashDetails);
+    openHashDetails();
+
     // ---- вкладки создания/импорта ----
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
     var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-tab-body]'));
@@ -699,7 +716,7 @@
 
     // ---- фильтры ----
     var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
-    var cards = Array.prototype.slice.call(document.querySelectorAll('.comp'));
+    var cards = Array.prototype.slice.call(document.querySelectorAll('[data-comp-card]'));
     var archive = document.getElementById('archive');
     var emptyNote = document.getElementById('empty-note');
 
