@@ -81,6 +81,25 @@ class LapTypesTest(ChronoTestCase):
         self.assertEqual(cat['lap_length'], '4,2')
         self.assertEqual(cat['hd'], '55')
 
+    def test_category_autosave_accepts_lap_id_field(self):
+        laps = self._laps()
+        self.client.post(f'/competitions/{self.cid}/laps', data={
+            'action': 'add', 'name': 'Второй', 'length_km': '5'})
+        second = next(x for x in self._laps() if x['name'] == 'Второй')
+        self.client.post(f'/competitions/{self.cid}/categories', data={
+            'name': 'Категория', 'laps_total': '2', 'lap_type_id': str(laps[0]['id'])})
+        cat = self.conn.execute(
+            "SELECT * FROM categories WHERE name = 'Категория'").fetchone()
+        resp = self.client.post(f'/competitions/{self.cid}/categories/row', data={
+            'cat_id': str(cat['id']), 'name': 'Категория', 'laps': '2',
+            'lap_id': str(second['id'])},
+            headers={'X-Requested-With': 'fetch'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['ok'])
+        cat = self._cat(cat['id'])
+        self.assertEqual(cat['lap_type_id'], second['id'])
+        self.assertEqual(cat['lap_length'], '5')
+
     def test_used_lap_cannot_be_deleted(self):
         lap = self._laps()[0]
         self.client.post(f'/competitions/{self.cid}/categories', data={

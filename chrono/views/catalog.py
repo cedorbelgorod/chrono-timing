@@ -576,7 +576,7 @@ def categories_row_save(cid):
         if not cat:
             return jsonify({'ok': False, 'error': 'Категория не найдена'}), 404
         start_year = _competition_start_year()
-        lap = _pick_lap(conn, cid, request.form.get('lap_type_id'))
+        lap = _pick_lap(conn, cid, request.form.get('lap_type_id') or request.form.get('lap_id'))
         if not lap:
             return jsonify({'ok': False, 'error': 'Сначала создайте круг'}), 400
         lap_length, hd, ms, ts = _lap_values(lap)
@@ -608,7 +608,8 @@ def categories_row_save(cid):
         hint = _age_range_hint(start_year, age_min, age_max)
         return jsonify({'ok': True, 'age_range': age_range, 'age_hint': hint,
                         'year_from': year_from, 'year_to': year_to, 'laps': laps,
-                        'lap_type_id': lap['id'], 'sort_order': sort_order})
+                        'lap_type_id': lap['id'], 'lap_name': lap['name'],
+                        'sort_order': sort_order})
     finally:
         conn.close()
 

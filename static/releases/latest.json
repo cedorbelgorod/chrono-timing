@@ -1,15 +1,15 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "date": "2026-12-01",
-  "notes": "1.4.5: круги оформлены как остальные настройки — автосохранение по строке, единые поля и статусы.",
+  "notes": "1.4.6: выбор круга в категории сохраняется сразу и сразу отображается в таблице.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.5.zip",
-    "sha256": "aa05ff81a9821fae7d73e6c8d17e40f2ce41e28d8a70f246a106c5582e6df7e6",
-    "size": 356383
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.6.zip",
+    "sha256": "ade19ec6216d841e0ba97a4cb8baa41bd573e25f6846a8d4fceaedbc6619f0b3",
+    "size": 356523
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.5.tar.gz",
-    "sha256": "0afef6a8740bbbf86e93bb085fe97999d6eba745420739d7d12515903727206a",
-    "size": 292430
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.6.tar.gz",
+    "sha256": "52c9514c022c564d1970c972937a81ce7e94bfc97357817ce9115051160afd52",
+    "size": 292583
   }
 }

@@ -122,7 +122,7 @@
                     {% endif %}
                     {% set cat_lap = (laps|selectattr('id', 'equalto', cat.lap_type_id)|list|first) if cat.lap_type_id else none %}
                     {% if cat_lap %}
-                        <div class="cat-age">Круг: {{ cat_lap.name }}</div>
+                        <div class="cat-age cat-lap-name" data-cat-lap>Круг: {{ cat_lap.name }}</div>
                     {% endif %}
                     {% if ov %}
                         <div class="cat-overlap">⚠ условия пересекаются: {{ ov|join(', ') }}</div>
@@ -499,6 +499,19 @@ body.modal-open { overflow: hidden; }
         statusEl.className = 'cats-status ' + (kind || '');
     }
 
+    function updateLap(row, data) {
+        if (!data || !data.lap_name) return;
+        var el = row.querySelector('[data-cat-lap]');
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'cat-age cat-lap-name';
+            el.setAttribute('data-cat-lap', '');
+            var cell = row.querySelector('.td-name');
+            if (cell) cell.appendChild(el);
+        }
+        el.textContent = 'Круг: ' + data.lap_name;
+    }
+
     function updateHints(row, hint) {
         const rowHint = row.querySelector('.cat-age');
         if (rowHint) rowHint.textContent = hint || '';
@@ -515,6 +528,7 @@ body.modal-open { overflow: hidden; }
             .then(data => {
                 if (!data.ok) { setStatus('⚠ ' + (data.error || 'Ошибка сохранения'), 'err'); return; }
                 updateHints(row, data.age_hint);
+                updateLap(row, data);
                 setStatus('Сохранено', 'ok');
             })
             .catch(() => setStatus('⚠ Нет связи с сервером', 'err'));
