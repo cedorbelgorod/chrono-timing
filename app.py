@@ -9,9 +9,18 @@
 import logging
 import os
 import secrets
+import sys
 from datetime import timedelta
 
 from flask import Flask
+
+# На Windows консоль/pipe может быть в cp1252 — эмодзи в print() не должны
+# ронять запуск приложения. Принудительно используем UTF-8 с заменой символов.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+    except (AttributeError, OSError):
+        pass
 
 from chrono.auth import SESSION_DAYS, require_auth_hook
 from chrono.catalog import inject_competition_hook

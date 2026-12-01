@@ -53,6 +53,7 @@ class SyncHttpIntegrationTest(unittest.TestCase):
             'CHRONO_PUBLIC_URL': cls.base,
             'CHRONO_SYNC_ROLE': 'server',
             'TZ': 'Europe/Moscow',
+            'PYTHONIOENCODING': 'cp1252',
         })
         cls.proc = subprocess.Popen(
             [sys.executable, 'app.py'], cwd=ROOT, env=env,
