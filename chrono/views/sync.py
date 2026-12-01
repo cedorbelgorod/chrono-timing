@@ -268,7 +268,7 @@ def sync_import():
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
     sync = _sync(entry)
-    if sync['state'] != 'exported':
+    if sync['state'] not in ('exported', 'draft') or not sync.get('token'):
         return jsonify({'ok': False, 'error': 'Соревнование не находится в состоянии выгрузки'}), 409
     if token != sync.get('token') or version != int(sync.get('version') or 0):
         return jsonify({'ok': False, 'error': 'Устаревший пакет: версия или токен не совпадают'}), 409
@@ -340,7 +340,8 @@ def sync_unfreeze():
     sync = _sync(entry)
     if sync['state'] == 'draft':
         return jsonify({'ok': True, 'state': 'draft'})
-    sync.update({'state': 'draft', 'token': None,
+    # токен/версию сохраняем: старую локальную копию всё ещё можно импортировать
+    sync.update({'state': 'draft',
                  'unfrozen_at': _now(), 'unfrozen_by': 'manage',
                  'unfreeze_reason': (payload.get('reason') or '')[:300]})
     _history(entry, 'unfreeze', reason=sync['unfreeze_reason'])

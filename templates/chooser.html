@@ -74,6 +74,7 @@
                             <span class="badge badge-mass">Массовый</span>
                         {% endif %}
                         {% if c.read_only %}<span class="badge badge-ro">только чтение</span>{% endif %}
+                        {% if c.sync_state == 'exported' %}<span class="badge badge-ro">забрано локально</span>{% endif %}
                         {% if c.current %}<span class="badge badge-ok">выбрано</span>{% endif %}
                     </div>
                     <div class="comp-meta">/c/{{ c.slug }}{% if c.created %} · создано {{ c.created[:10] }}{% endif %}</div>

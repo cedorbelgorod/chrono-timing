@@ -649,6 +649,25 @@ def manage_remote_unfreeze():
     return redirect(url_for('manage_page'))
 
 
+def manage_sync_unfreeze():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    slug = (request.form.get('slug') or '').strip()
+    entry = _registry_find(slug)
+    if not entry:
+        flash('Соревнование не найдено', 'error')
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    sync = sync_views._sync(entry)
+    if sync.get('state') == 'exported':
+        sync['state'] = 'draft'
+        sync['unfrozen_at'] = sync_views._now()
+        sync['unfrozen_by'] = 'manage'
+        sync_views._history(entry, 'unfreeze', reason='переключатель в управлении')
+        flash('Соревнование разморожено; старая локальная копия всё ещё может быть загружена', 'success')
+    return redirect(url_for('manage_page'))
+
+
 RULES = [
     ('/manage', 'manage_page', manage_page, ['GET']),
     ('/manage/people', 'manage_people_refresh', manage_people_refresh, ['POST']),
@@ -667,4 +686,5 @@ RULES = [
     ('/manage/remote/list', 'manage_remote_list', manage_remote_list, ['POST']),
     ('/manage/remote/pull', 'manage_remote_pull', manage_remote_pull, ['POST']),
     ('/manage/remote/unfreeze', 'manage_remote_unfreeze', manage_remote_unfreeze, ['POST']),
+    ('/manage/sync-unfreeze', 'manage_sync_unfreeze', manage_sync_unfreeze, ['POST']),
 ]

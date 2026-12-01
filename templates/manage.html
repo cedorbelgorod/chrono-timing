@@ -379,6 +379,16 @@
                         </label>
                     </form>
 
+                    {% if c.sync_state == 'exported' %}
+                    <form method="post" action="{{ url_for('manage_sync_unfreeze') }}">
+                        <input type="hidden" name="slug" value="{{ c.slug }}">
+                        <label class="switch is-on" title="Снять заморозку; старую локальную копию можно будет загрузить">
+                            <input type="checkbox" checked onchange="this.form.submit()">
+                            <span class="track"></span>
+                            <span class="cap">Локально</span>
+                        </label>
+                    </form>
+                    {% endif %}
                     <form method="post" action="{{ url_for('manage_readonly') }}">
                         <input type="hidden" name="slug" value="{{ c.slug }}">
                         <input type="hidden" name="read_only" value="{{ '0' if c.read_only else '1' }}">

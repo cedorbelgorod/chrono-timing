@@ -189,6 +189,16 @@ class SyncServerTest(ChronoTestCase):
         offline = self.client.post('/api/offline/sync', json={'events': []})
         self.assertEqual(offline.status_code, 423)
 
+    def test_manage_unfreeze_toggle_is_available(self):
+        self._export()
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('Локально', page)
+        self.client.post('/manage/sync-unfreeze', data={'slug': self.slug})
+        self.assertEqual(_registry_find(self.slug)['sync']['state'], 'draft')
+        self.assertTrue(_registry_find(self.slug)['sync'].get('token'))
+
     def test_archived_competition_is_editable_and_visible(self):
         manifest, db_bytes = self._export()
         self._import(manifest, db_bytes)
@@ -333,6 +343,11 @@ class SyncServerTest(ChronoTestCase):
 
         reg = self.public_client().get(f'/reg/{self.slug}/form')
         self.assertEqual(reg.status_code, 403)
+        # соревнование остаётся видимым на сервере и доступно для чтения
+        index = self.public_client().get('/').get_data(as_text=True)
+        self.assertIn(self.comp['entry']['name'], index)
+        read = self.client.get(f"/competitions/{self.comp['id']}")
+        self.assertEqual(read.status_code, 200)
 
     def test_import_replaces_and_archives(self):
         manifest, db_bytes = self._export()
@@ -369,7 +384,7 @@ class SyncServerTest(ChronoTestCase):
         self.assertNotEqual(new_manifest['token'], manifest['token'])
         self.assertEqual(_registry_find(self.slug)['sync']['state'], 'exported')
 
-    def test_unfreeze_invalidates_old_package_and_allows_new_export(self):
+    def test_unfreeze_keeps_old_package_importable_and_allows_new_export(self):
         manifest, db_bytes = self._export()
         resp = self.client.post('/api/sync/unfreeze',
                                 json={'slug': self.slug, 'password': self.password},
@@ -377,8 +392,10 @@ class SyncServerTest(ChronoTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(_registry_find(self.slug)['sync']['state'], 'draft')
 
+        # принудительная разморозка сохраняет токен: старую копию можно прислать
         old = self._import(manifest, db_bytes)
-        self.assertEqual(old.status_code, 409)
+        self.assertEqual(old.status_code, 200)
+        self.assertEqual(_registry_find(self.slug)['sync']['state'], 'archived')
 
         new_manifest, _new_db = self._export()
         self.assertEqual(new_manifest['version'], 2)
