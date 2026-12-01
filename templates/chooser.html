@@ -35,6 +35,7 @@
         .badge-ok { background: #dcfce7; color: #166534; }
         .badge-itt { background: #ede9fe; color: #5b21b6; }
         .badge-mass { background: #e0f2fe; color: #075985; }
+        .badge-local { background: #dcfce7; color: #166534; }
         .btn {
             display: inline-block; text-decoration: none; font-size: 14px; font-weight: 600;
             padding: 9px 16px; border-radius: 9px; background: #2563eb; color: #fff;
@@ -75,6 +76,7 @@
                         {% endif %}
                         {% if c.read_only %}<span class="badge badge-ro">только чтение</span>{% endif %}
                         {% if c.sync_state == 'exported' %}<span class="badge badge-ro">забрано локально</span>{% endif %}
+                        {% if c.remote_copy %}<span class="badge badge-local">с удалённого сервера</span>{% endif %}
                         {% if c.current %}<span class="badge badge-ok">выбрано</span>{% endif %}
                     </div>
                     <div class="comp-meta">/c/{{ c.slug }}{% if c.created %} · создано {{ c.created[:10] }}{% endif %}</div>

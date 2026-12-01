@@ -1,15 +1,15 @@
 {
-  "version": "1.2.8",
+  "version": "1.2.9",
   "date": "2026-12-01",
-  "notes": "1.2.8: вся синхронизация на странице управления; выгруженное соревнование доступно для чтения, переключатель разморозки, импорт старой локальной копии после разморозки.",
+  "notes": "1.2.9: на странице выбора локальная копия помечается «с удалённого сервера» и её версией.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.8.zip",
-    "sha256": "b64901e5a5fec6199cd71f65c0ad528bbffba65f1b62f1ee125f7ed9103440a0",
-    "size": 350333
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.9.zip",
+    "sha256": "a7c4e477a42b44aac0170b6fb40c99bef5c93821cedb5c69a56b402f15809b9e",
+    "size": 350532
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.8.tar.gz",
-    "sha256": "19cd684b3da086888002b12a9dfa74ed9b6b1c034ea33b54ccd453f46749e925",
-    "size": 287746
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.9.tar.gz",
+    "sha256": "e17b82338611f0192ed8c9e242f65bc7eca1eabc119eb0f9dfe0e6eac764ff62",
+    "size": 287926
   }
 }

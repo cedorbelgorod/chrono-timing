@@ -2,9 +2,12 @@
 """Маршруты входа и выбора соревнования."""
 
 
+import json
+import os
+
 from flask import flash, redirect, render_template, request, session, url_for
 
-from chrono.db import (_ensure_registry, _registry_find)
+from chrono.db import (DATA_DIR, _ensure_registry, _registry_find)
 from chrono.auth import (_apply_auth, _current_comp, _safe_next, _verify_user)
 from chrono.logging_setup import (_app_logger)
 
@@ -74,6 +77,12 @@ def index():
     reg = _ensure_registry()
     auth = session.get('auth') or {}
     current = session.get('comp')
+    local_manifest = None
+    try:
+        with open(os.path.join(DATA_DIR, 'manifest.json'), encoding='utf-8') as f:
+            local_manifest = json.load(f)
+    except Exception:
+        pass
     items = []
     for c in reg.get('competitions', []):
         # архивные, скрытые и выгруженные локально не показываем
@@ -84,6 +93,8 @@ def index():
         item['authorized'] = c.get('slug') in auth
         item['current'] = (c.get('slug') == current)
         item['sync_state'] = (c.get('sync') or {}).get('state', 'draft')
+        item['remote_copy'] = bool(local_manifest and local_manifest.get('slug') == c.get('slug'))
+        item['remote_version'] = local_manifest.get('version') if item['remote_copy'] else None
         items.append(item)
     return render_template('chooser.html', competitions=items, current=current,
                            embed=('manual' if (embed and switch) else embed))

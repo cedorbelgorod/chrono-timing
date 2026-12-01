@@ -270,6 +270,8 @@ class SyncServerTest(ChronoTestCase):
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM participants').fetchone()[0], 1)
         finally:
             conn.close()
+        page = self.client.get('/').get_data(as_text=True)
+        self.assertIn('с удалённого сервера', page)
         preview = self.client.post('/sync/preview', data={
             'remote_url': 'https://hrono.cedor.ru'})
         self.assertEqual(preview.status_code, 200)
