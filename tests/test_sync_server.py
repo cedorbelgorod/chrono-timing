@@ -174,6 +174,16 @@ class SyncServerTest(ChronoTestCase):
         entry = _registry_find(self.slug)
         self.assertEqual(entry['sync']['state'], 'archived')
 
+        # после успешного импорта сервер снова доступен для правок
+        add = self.client.post(
+            f"/competitions/{self.comp['id']}/participants/add",
+            data={'full_name': 'После импорта', 'gender': 'M'})
+        self.assertEqual(add.status_code, 302)
+        count = self.conn.execute(
+            'SELECT COUNT(*) FROM participants WHERE competition_id = ?',
+            (self.comp['id'],)).fetchone()[0]
+        self.assertEqual(count, 2)
+
         second = self._import(manifest, db_bytes)
         self.assertEqual(second.status_code, 409)
 

@@ -149,7 +149,7 @@ def require_auth_hook():
                             'registration_save', 'registration_autocat'):
         reg_slug = (request.view_args or {}).get('slug') or session.get('comp')
         entry = _registry_find(reg_slug) if reg_slug else None
-        if entry and (entry.get('sync') or {}).get('state', 'draft') != 'draft':
+        if entry and (entry.get('sync') or {}).get('state') == 'exported':
             return ('Регистрация закрыта: соревнование выгружено для локальной работы. '
                     'Регистрируйте участников на месте.', 403)
 
@@ -200,7 +200,7 @@ def require_auth_hook():
         'sync_unfreeze_local', 'sync_rollback_local',
         'sync_competitions', 'sync_competitions', 'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     } or (request.endpoint or '').startswith('manage_'))
-    if sync_state != 'draft' and request.method == 'POST' and not sync_allowed:
+    if sync_state == 'exported' and request.method == 'POST' and not sync_allowed:
         if request.endpoint in ('offline_sync', 'offline_time'):
             return _offline_error(423, 'sync_frozen')
         flash('Соревнование выгружено для локальной работы — изменения на сервере запрещены', 'error')
