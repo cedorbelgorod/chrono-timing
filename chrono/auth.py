@@ -41,7 +41,7 @@ PUBLIC_ENDPOINTS = {
     'finish_screen', 'finish_screen_data',
     'login', 'logout', 'app_download', 'app_page', 'competitions_api',
     'downloads_page', 'update_check', 'release_file', 'startlist_public',
-    'sync_page', 'sync_pull', 'sync_push', 'sync_status_local',
+    'sync_page', 'sync_pull', 'sync_preview', 'sync_push', 'sync_status_local',
     'sync_unfreeze_local', 'sync_rollback_local',
     'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     'public_hub', 'public_results', 'public_results_details', 'public_results_export',
@@ -194,7 +194,7 @@ def require_auth_hook():
     entry = _registry_find(slug)
     sync_state = (entry.get('sync') or {}).get('state', 'draft') if entry else 'draft'
     sync_allowed = (request.endpoint in {
-        'sync_page', 'sync_pull', 'sync_push', 'sync_status_local',
+        'sync_page', 'sync_pull', 'sync_preview', 'sync_push', 'sync_status_local',
         'sync_unfreeze_local', 'sync_rollback_local',
         'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     } or (request.endpoint or '').startswith('manage_'))

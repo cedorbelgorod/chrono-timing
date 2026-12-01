@@ -61,12 +61,9 @@
 <section class="card" style="border-left:4px solid #2563eb">
     <h3>Вернуть на сервер</h3>
     <p class="hint">Кнопка работает только при доступном сервере. Сервер проверит версию и пароль.</p>
-    <form method="post" action="{{ url_for('sync_push') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <form method="post" action="{{ url_for('sync_preview') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
         <label style="flex:1 1 280px">Адрес сервера
             <input type="url" name="remote_url" value="{{ remote_url }}" required style="width:100%">
-        </label>
-        <label style="flex:0 1 220px">Пароль администратора
-            <input type="password" name="password" required autocomplete="current-password" style="width:100%">
         </label>
         <button type="submit" class="btn btn-primary">⬆ Отдать на сервер</button>
     </form>

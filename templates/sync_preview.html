@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Проверка перед отправкой — Хронометраж{% endblock %}
+{% block content %}
+<h2>Проверка перед отправкой</h2>
+
+<div class="card" style="border-left:4px solid #f59e0b">
+    <h3>{{ manifest.name }}</h3>
+    <p>Локальная версия <b>{{ manifest.version }}</b> · приложение {{ manifest.app_version }}</p>
+    <p>В локальной базе:</p>
+    <ul class="steps">
+        <li>участников: <b>{{ counts.participants }}</b></li>
+        <li>категорий: <b>{{ counts.categories }}</b></li>
+        <li>стартов: <b>{{ counts.heats }}</b></li>
+        <li>заездов: <b>{{ counts.races }}</b></li>
+        <li>кругов/отметок: <b>{{ counts.laps }}</b></li>
+    </ul>
+    <p class="hint">После подтверждения сервер заменит свою БД этой копией, сделав резервную копию. Отменить можно только откатом.</p>
+</div>
+
+<form method="post" action="{{ url_for('sync_push') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <input type="hidden" name="remote_url" value="{{ remote_url }}">
+    <label style="flex:0 1 260px">Пароль администратора сервера
+        <input type="password" name="password" required autocomplete="current-password" style="width:100%">
+    </label>
+    <button type="submit" class="btn btn-primary">Подтвердить отправку</button>
+    <a class="btn btn-ghost" href="{{ url_for('sync_page') }}">Отмена</a>
+</form>
+{% endblock %}

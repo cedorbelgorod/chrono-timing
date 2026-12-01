@@ -89,6 +89,11 @@ class SyncServerTest(ChronoTestCase):
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM participants').fetchone()[0], 1)
         finally:
             conn.close()
+        preview = self.client.post('/sync/preview', data={
+            'remote_url': 'https://hrono.cedor.ru'})
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn('Проверка перед отправкой', preview.get_data(as_text=True))
+        self.assertIn('участников', preview.get_data(as_text=True))
 
     def test_export_freezes_and_blocks_mutations(self):
         manifest, _db = self._export()

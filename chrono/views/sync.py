@@ -466,6 +466,40 @@ def sync_pull():
     return redirect(url_for('sync_page'))
 
 
+def _local_counts():
+    from chrono import db as dbmod
+    con = sqlite3.connect(dbmod.DB_PATH)
+    try:
+        out = {}
+        for key, table in (('participants', 'participants'), ('categories', 'categories'),
+                           ('heats', 'heats'), ('races', 'races'), ('laps', 'laps')):
+            try:
+                out[key] = con.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+            except sqlite3.Error:
+                out[key] = 0
+        return out
+    finally:
+        con.close()
+
+
+def sync_preview():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    manifest = None
+    mpath = os.path.join(DATA_DIR, 'manifest.json')
+    if os.path.exists(mpath):
+        try:
+            manifest = json.load(open(mpath, encoding='utf-8'))
+        except Exception:
+            manifest = None
+    if not manifest:
+        flash('Нет локальной копии для отправки', 'error')
+        return redirect(url_for('sync_page'))
+    return render_template('sync_preview.html', manifest=manifest,
+                           counts=_local_counts(), current_version=VERSION,
+                           remote_url=request.form.get('remote_url') or DEFAULT_REMOTE)
+
+
 def sync_push():
     if not _manage_ok():
         return redirect(url_for('manage_page'))
@@ -554,6 +588,7 @@ def sync_rollback_local():
 RULES = [
     ('/sync', 'sync_page', sync_page, ['GET']),
     ('/sync/pull', 'sync_pull', sync_pull, ['POST']),
+    ('/sync/preview', 'sync_preview', sync_preview, ['POST']),
     ('/sync/push', 'sync_push', sync_push, ['POST']),
     ('/sync/status', 'sync_status_local', sync_status_local, ['POST']),
     ('/sync/unfreeze', 'sync_unfreeze_local', sync_unfreeze_local, ['POST']),
