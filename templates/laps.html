@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Круги — {{ competition.name }}{% endblock %}
+{% block content %}
+{% set comp_nav_active = 'laps' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Круги <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Параметры трассы. Категория выбирает круг и количество.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
+
+<section class="card">
+    <div class="card-head"><h3>Новый круг</h3></div>
+    <div class="card-body">
+        <form method="post" class="lap-add">
+            <input type="hidden" name="action" value="add">
+            <label>Название<input type="text" name="name" placeholder="Круг 1" required></label>
+            <label>Длина, км<input type="text" name="length_km" placeholder="2,3" inputmode="decimal"></label>
+            <label>HD<input type="text" name="hd" placeholder="40"></label>
+            <label>МС<input type="text" name="ms" placeholder="25"></label>
+            <label>ТС<input type="text" name="ts" placeholder="70"></label>
+            <button type="submit" class="btn btn-primary">Добавить</button>
+        </form>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head"><h3>Круги соревнования</h3></div>
+    <div class="card-body">
+        {% if laps %}
+        <div class="lap-list">
+            {% for lap in laps %}
+            <form method="post" class="lap-row">
+                <input type="hidden" name="action" value="update">
+                <input type="hidden" name="lap_id" value="{{ lap.id }}">
+                <label>Название<input type="text" name="name" value="{{ lap.name }}" required></label>
+                <label>Длина, км<input type="text" name="length_km" value="{{ lap.length_km or '' }}"></label>
+                <label>HD<input type="text" name="hd" value="{{ lap.hd or '' }}"></label>
+                <label>МС<input type="text" name="ms" value="{{ lap.ms or '' }}"></label>
+                <label>ТС<input type="text" name="ts" value="{{ lap.ts or '' }}"></label>
+                <span class="lap-used">категорий: {{ lap.used }}</span>
+                <button type="submit" class="btn btn-sm btn-primary">Сохранить</button>
+                <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger"
+                        formnovalidate>Удалить</button>
+            </form>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty">Кругов пока нет.</div>
+        {% endif %}
+    </div>
+</section>
+
+<style>
+.lap-add, .lap-row {
+    display: grid; gap: 10px; align-items: end;
+    grid-template-columns: 1.4fr 0.8fr 0.6fr 0.6fr 0.6fr auto auto;
+}
+.lap-add { grid-template-columns: 1.4fr 0.8fr 0.6fr 0.6fr 0.6fr auto; }
+.lap-add label, .lap-row label {
+    display: flex; flex-direction: column; gap: 3px;
+    font-size: 12px; font-weight: 600; color: var(--text-3);
+}
+.lap-add input, .lap-row input {
+    width: 100%; height: 34px; padding: 6px 8px; font-size: 13px;
+}
+.lap-list { display: flex; flex-direction: column; gap: 8px; }
+.lap-row { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.lap-used { font-size: 12px; color: var(--text-4); white-space: nowrap; }
+@media (max-width: 900px) {
+    .lap-add, .lap-row { grid-template-columns: 1fr 1fr; }
+    .lap-add .btn, .lap-row .btn { width: 100%; }
+}
+</style>
+{% endblock %}

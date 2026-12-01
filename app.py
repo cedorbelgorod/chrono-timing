@@ -36,7 +36,7 @@ from chrono.views import (  # noqa: E402
     auth as auth_views, auto as auto_views, catalog as catalog_views,
     manage as manage_views, manual as manual_views, public as public_views,
     offline as offline_views, penalties as penalties_views,
-    races as races_views, registration as registration_views,
+    laps as laps_views, races as races_views, registration as registration_views,
     results as results_views, sync as sync_views, update as update_views,
     users as users_views,
 )
@@ -103,7 +103,7 @@ def _inject_competition():
 # Имена эндпоинтов сохраняем прежними — на них завязаны url_for() в шаблонах.
 
 _VIEW_MODULES = (
-    auth_views, manage_views, users_views, registration_views, catalog_views,
+    auth_views, manage_views, users_views, registration_views, catalog_views, laps_views,
     races_views, results_views, auto_views, manual_views, public_views, penalties_views,
     offline_views, update_views, sync_views,
 )

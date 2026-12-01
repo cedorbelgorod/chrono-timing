@@ -2,6 +2,7 @@
 <nav class="comp-nav" aria-label="Раздел соревнования">
     <a href="{{ url_for('competitions_list') }}" class="{{ 'on' if comp_nav_active == 'settings' }}">Настройки</a>
     <a href="{{ url_for('categories_list', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'categories' }}">Категории</a>
+    <a href="{{ url_for('laps_list', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'laps' }}">Круги</a>
     <a href="{{ url_for('participants_list', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'participants' }}">Участники</a>
     <a href="{{ url_for('numbers_page', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'numbers' }}">Номера</a>
     <a href="{{ url_for('bib_tags_page', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'tags' }}">Метки</a>

@@ -1,15 +1,15 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "date": "2026-12-01",
-  "notes": "1.4.3: единый каркас страниц раздела «Соревнование» — подменю, компактные заголовки, свёрнутые подсказки и настройки.",
+  "notes": "1.4.4: круги соревнования — длина, перепад и профиль трассы; категория выбирает круг и количество кругов.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.3.zip",
-    "sha256": "fc3e2c8f26946c35cbb25c7d6e4fda98f01faf9fd284f5ce181524a2d74c4f1f",
-    "size": 351521
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.4.zip",
+    "sha256": "4ae1365d8e807708a9111391a76d8338c2749e13fe4be9ef951beeec9904846f",
+    "size": 355348
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.3.tar.gz",
-    "sha256": "43c2f2ba822fe42dcb63cc8bdd70cc552e9e46a2e00e4e8950f916dc9ddeed6b",
-    "size": 288867
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.4.tar.gz",
+    "sha256": "def945e5c2f54464aaca6f08f646b6887ba4a5d81bd877d5a1b6110d975b0226",
+    "size": 291587
   }
 }

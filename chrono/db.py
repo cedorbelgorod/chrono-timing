@@ -163,6 +163,8 @@ def _migrate_schema(conn):
     cat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(categories)').fetchall()}
     if 'age_range' not in cat_cols:
         conn.execute('ALTER TABLE categories ADD COLUMN age_range TEXT')
+    if 'lap_type_id' not in cat_cols:
+        conn.execute('ALTER TABLE categories ADD COLUMN lap_type_id INTEGER')
     heat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heats)').fetchall()}
     if 'start_dir' not in heat_cols:
         conn.execute("ALTER TABLE heats ADD COLUMN start_dir TEXT NOT NULL DEFAULT 'asc'")
@@ -219,6 +221,47 @@ def _migrate_age_ranges(conn):
                      (_format_age_range(age_min, age_max), r['id']))
 
 
+def _migrate_lap_types(conn):
+    """Один общий круг на соревнование + привязка старых категорий."""
+    try:
+        comp = conn.execute('SELECT id FROM competitions ORDER BY id LIMIT 1').fetchone()
+        if not comp:
+            return
+        cid = comp['id']
+        laps = conn.execute(
+            'SELECT id FROM lap_types WHERE competition_id = ? ORDER BY sort_order, id',
+            (cid,)).fetchall()
+        if not laps:
+            prototype = conn.execute(
+                'SELECT lap_length, hd, ms, ts FROM categories '
+                'WHERE competition_id = ? AND ('
+                'COALESCE(lap_length, \'\') <> \'\' OR COALESCE(hd, \'\') <> \'\' '
+                'OR COALESCE(ms, \'\') <> \'\' OR COALESCE(ts, \'\') <> \'\') '
+                'ORDER BY sort_order, id LIMIT 1', (cid,)).fetchone()
+            conn.execute(
+                'INSERT INTO lap_types (competition_id, name, length_km, hd, ms, ts, sort_order) '
+                'VALUES (?, ?, ?, ?, ?, ?, 0)',
+                (cid, 'Круг 1', *(prototype if prototype else (None, None, None, None))))
+            laps = conn.execute(
+                'SELECT id FROM lap_types WHERE competition_id = ? ORDER BY sort_order, id',
+                (cid,)).fetchall()
+        default_id = laps[0]['id']
+        conn.execute(
+            'UPDATE categories SET lap_type_id = ? WHERE competition_id = ? '
+            'AND lap_type_id IS NULL', (default_id, cid))
+        lap = conn.execute('SELECT * FROM lap_types WHERE id = ?', (default_id,)).fetchone()
+        if lap:
+            conn.execute(
+                'UPDATE categories SET lap_length = ?, hd = ?, ms = ?, ts = ? '
+                'WHERE competition_id = ? AND lap_type_id = ?',
+                (lap['length_km'], lap['hd'], lap['ms'], lap['ts'], cid, default_id))
+    except Exception:
+        try:
+            log.exception('Миграция кругов не удалась')
+        except Exception:
+            pass
+
+
 def _connect(path):
     conn = sqlite3.connect(path, timeout=10.0)
     conn.row_factory = sqlite3.Row
@@ -260,11 +303,23 @@ def init_db(path=None):
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
                 format TEXT NOT NULL DEFAULT 'mass'
             );
+            CREATE TABLE IF NOT EXISTS lap_types (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                length_km TEXT,
+                hd TEXT, ms TEXT, ts TEXT,
+                sort_order INTEGER,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                UNIQUE (competition_id, name)
+            );
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, name TEXT NOT NULL,
                 laps_total INTEGER NOT NULL DEFAULT 1, gender TEXT, year_from INTEGER, year_to INTEGER,
                 sort_order INTEGER, lap_length TEXT, route_length TEXT, hd TEXT, ms TEXT, ts TEXT,
+                lap_type_id INTEGER,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                FOREIGN KEY (lap_type_id) REFERENCES lap_types(id) ON DELETE SET NULL,
                 UNIQUE (competition_id, name)
             );
             CREATE TABLE IF NOT EXISTS participants (
@@ -367,6 +422,7 @@ def init_db(path=None):
             conn.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', (k, v))
 
         _migrate_age_ranges(conn)
+        _migrate_lap_types(conn)
 
         if not conn.execute('SELECT 1 FROM users LIMIT 1').fetchone():
             conn.execute(
@@ -393,6 +449,9 @@ def init_db(path=None):
         conn.commit()
         _reload_settings_cache_from_db(conn, path or DB_PATH)
         _get_competition(conn)   # в базе всегда есть одно соревнование
+        # после создания соревнования гарантируем хотя бы один круг
+        _migrate_lap_types(conn)
+        conn.commit()
     finally:
         conn.close()
 

@@ -305,13 +305,42 @@ def competition_links(cid):
         conn.close()
 
 
+def _comp_laps(conn, cid):
+    return conn.execute(
+        'SELECT * FROM lap_types WHERE competition_id = ? ORDER BY sort_order, id',
+        (cid,)).fetchall()
+
+
+def _pick_lap(conn, cid, raw_id):
+    laps = _comp_laps(conn, cid)
+    if not laps:
+        return None
+    try:
+        lap_id = int(raw_id)
+    except (TypeError, ValueError):
+        lap_id = 0
+    for lap in laps:
+        if lap['id'] == lap_id:
+            return lap
+    return laps[0]
+
+
+def _lap_values(lap):
+    if not lap:
+        return None, None, None, None
+    return lap['length_km'], lap['hd'], lap['ms'], lap['ts']
+
+
 def categories_list(cid):
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
         if not comp: return 'Не найдено', 404
         start_year = _competition_start_year()
-        form = {'name': '', 'laps_total': '1', 'gender': [], 'age_range': ''}
+        comp_laps = _comp_laps(conn, cid)
+        default_lap = comp_laps[0] if comp_laps else None
+        form = {'name': '', 'laps_total': '1', 'gender': [], 'age_range': '',
+                'lap_type_id': default_lap['id'] if default_lap else ''}
         form_error = None
         error_field = None
         if request.method == 'POST':
@@ -320,8 +349,10 @@ def categories_list(cid):
                 'laps_total': (request.form.get('laps_total') or '').strip() or '1',
                 'gender': request.form.getlist('gender'),
                 'age_range': (request.form.get('age_range') or '').strip(),
+                'lap_type_id': request.form.get('lap_type_id') or (default_lap['id'] if default_lap else ''),
             }
             name = form['name']
+            lap = _pick_lap(conn, cid, form['lap_type_id'])
             try:
                 laps = int(form['laps_total'])
             except ValueError:
@@ -338,10 +369,13 @@ def categories_list(cid):
                 year_from, year_to = _age_range_years(start_year, age_min, age_max)
                 try:
                     with conn:
+                        lap_length, hd, ms, ts = _lap_values(lap)
                         cur = conn.execute(
                             'INSERT INTO categories (competition_id, name, laps_total, gender, age_range, '
-                            'year_from, year_to) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            (cid, name, laps, gender, form['age_range'], year_from, year_to))
+                            'year_from, year_to, lap_type_id, lap_length, hd, ms, ts) '
+                            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                            (cid, name, laps, gender, form['age_range'], year_from, year_to,
+                             lap['id'] if lap else None, lap_length, hd, ms, ts))
                         # порядок сортировки по умолчанию = ID категории
                         conn.execute('UPDATE categories SET sort_order = id WHERE id = ?', (cur.lastrowid,))
                     flash('Добавлено', 'success')
@@ -357,6 +391,9 @@ def categories_list(cid):
             'WHERE competition_id = ? AND category_id IS NOT NULL '
             'GROUP BY category_id', (cid,))}
         return render_template('categories.html', competition=comp, categories=categories,
+                               count_laps=conn.execute(
+                                   'SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)).fetchone()[0],
+                               laps=comp_laps,
                                overlaps=_category_overlaps(categories), counts=counts,
                                start_year=start_year,
                                age_hints={c['id']: _category_age_hint(c, start_year) for c in categories},
@@ -508,10 +545,14 @@ def categories_import_confirm(cid):
                 age_min, age_max, _age_err = _parse_age_range(age_range)
                 year_from, year_to = _age_range_years(start_year, age_min, age_max)
                 try:
+                    lap = _pick_lap(conn, cid, None)
+                    lap_length, hd, ms, ts = _lap_values(lap)
                     cur = conn.execute(
                         'INSERT INTO categories (competition_id, name, laps_total, gender, age_range, '
-                        'year_from, year_to) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                        (cid, name, max(1, laps), gender, age_range, year_from, year_to))
+                        'year_from, year_to, lap_type_id, lap_length, hd, ms, ts) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        (cid, name, max(1, laps), gender, age_range, year_from, year_to,
+                         lap['id'] if lap else None, lap_length, hd, ms, ts))
                     conn.execute('UPDATE categories SET sort_order = id WHERE id = ?', (cur.lastrowid,))
                     added += 1
                 except sqlite3.IntegrityError:
@@ -535,6 +576,10 @@ def categories_row_save(cid):
         if not cat:
             return jsonify({'ok': False, 'error': 'Категория не найдена'}), 404
         start_year = _competition_start_year()
+        lap = _pick_lap(conn, cid, request.form.get('lap_type_id'))
+        if not lap:
+            return jsonify({'ok': False, 'error': 'Сначала создайте круг'}), 400
+        lap_length, hd, ms, ts = _lap_values(lap)
         name = (request.form.get('name') or '').strip()
         laps_raw = (request.form.get('laps') or '').strip()
         laps = int(laps_raw) if laps_raw.isdigit() else None
@@ -553,20 +598,17 @@ def categories_row_save(cid):
         try:
             with conn:
                 conn.execute(
-                    'UPDATE categories SET name = ?, laps_total = ?, lap_length = ?, hd = ?, ms = ?, '
-                    'ts = ?, gender = ?, age_range = ?, year_from = ?, year_to = ?, sort_order = ? '
-                    'WHERE id = ?',
-                    (name, laps, (request.form.get('lap_length') or '').strip() or None,
-                     (request.form.get('hd') or '').strip() or None,
-                     (request.form.get('ms') or '').strip() or None,
-                     (request.form.get('ts') or '').strip() or None,
+                    'UPDATE categories SET name = ?, laps_total = ?, lap_type_id = ?, '
+                    'lap_length = ?, hd = ?, ms = ?, ts = ?, gender = ?, age_range = ?, '
+                    'year_from = ?, year_to = ?, sort_order = ? WHERE id = ?',
+                    (name, laps, lap['id'], lap_length, hd, ms, ts,
                      gender, age_range, year_from, year_to, sort_order, cat_id))
         except sqlite3.IntegrityError:
             return jsonify({'ok': False, 'error': f'«{name}» уже есть'})
         hint = _age_range_hint(start_year, age_min, age_max)
         return jsonify({'ok': True, 'age_range': age_range, 'age_hint': hint,
                         'year_from': year_from, 'year_to': year_to, 'laps': laps,
-                        'sort_order': sort_order})
+                        'lap_type_id': lap['id'], 'sort_order': sort_order})
     finally:
         conn.close()
 
@@ -588,10 +630,7 @@ def categories_save_all(cid):
                     'name': (request.form.get(f'cat_{cat_id}_name') or '').strip(),
                     'sort_order': (request.form.get(f'cat_{cat_id}_sort') or '').strip(),
                     'laps': (request.form.get(f'cat_{cat_id}_laps') or '').strip(),
-                    'lap_length': (request.form.get(f'cat_{cat_id}_lap_length') or '').strip(),
-                    'hd': (request.form.get(f'cat_{cat_id}_hd') or '').strip(),
-                    'ms': (request.form.get(f'cat_{cat_id}_ms') or '').strip(),
-                    'ts': (request.form.get(f'cat_{cat_id}_ts') or '').strip(),
+                    'lap_type_id': (request.form.get(f'cat_{cat_id}_lap_id') or '').strip(),
                     'gender': _join_genders(request.form.getlist(f'cat_{cat_id}_gender')),
                     'age_range': (request.form.get(f'cat_{cat_id}_age_range') or '').strip(),
                 }
@@ -600,16 +639,13 @@ def categories_save_all(cid):
                 # порядок сортировки: пусто → как ID категории
                 sort_order = int(raw['sort_order']) if raw['sort_order'].lstrip('-').isdigit() else cat['id']
                 laps = int(raw['laps']) if raw['laps'].lstrip('-').isdigit() else None
-                lap_length = raw['lap_length'] or None
-                hd = raw['hd'] or None
-                ms = raw['ms'] or None
-                ts = raw['ts'] or None
+                lap = _pick_lap(conn, cid, raw['lap_type_id'] or (cat['lap_type_id'] or ''))
+                lap_length, hd, ms, ts = _lap_values(lap)
                 gender = raw['gender']
                 age_min, age_max, age_err = _parse_age_range(raw['age_range'])
                 year_from, year_to = _age_range_years(start_year, age_min, age_max)
                 if (name == cat['name'] and sort_order == (cat['sort_order'] if cat['sort_order'] is not None else cat['id'])
-                        and laps == cat['laps_total'] and lap_length == cat['lap_length']
-                        and hd == cat['hd'] and ms == cat['ms'] and ts == cat['ts']
+                        and laps == cat['laps_total'] and (lap['id'] if lap else None) == cat['lap_type_id']
                         and gender == cat['gender'] and raw['age_range'] == (cat['age_range'] or '')
                         and year_from == cat['year_from'] and year_to == cat['year_to']): continue
 
@@ -621,13 +657,15 @@ def categories_save_all(cid):
                     _fail(f'«{cat["name"]}»: пустое название', 'name'); continue
                 if laps is None or laps < 1:
                     _fail(f'«{name}»: кругов должно быть не меньше 1', 'laps'); continue
+                if not lap:
+                    _fail(f'«{name}»: сначала создайте круг', 'lap_id'); continue
                 if age_err:
                     _fail(f'«{name}»: {age_err.lower()}', 'age_range'); continue
                 try:
-                    conn.execute('UPDATE categories SET name = ?, laps_total = ?, lap_length = ?, '
-                                 'hd = ?, ms = ?, ts = ?, gender = ?, age_range = ?, '
+                    conn.execute('UPDATE categories SET name = ?, laps_total = ?, lap_type_id = ?, '
+                                 'lap_length = ?, hd = ?, ms = ?, ts = ?, gender = ?, age_range = ?, '
                                  'year_from = ?, year_to = ?, sort_order = ? WHERE id = ?',
-                                 (name, laps, lap_length, hd, ms, ts, gender, raw['age_range'],
+                                 (name, laps, lap['id'], lap_length, hd, ms, ts, gender, raw['age_range'],
                                   year_from, year_to, sort_order, cat_id))
                     updated += 1
                 except sqlite3.IntegrityError:
@@ -642,6 +680,7 @@ def categories_save_all(cid):
                 'WHERE competition_id = ? AND category_id IS NOT NULL '
                 'GROUP BY category_id', (cid,))}
             return render_template('categories.html', competition=comp, categories=categories,
+                                   laps=_comp_laps(conn, cid),
                                    overlaps=_category_overlaps(categories), counts=counts,
                                    start_year=start_year,
                                    age_hints={c['id']: _category_age_hint(c, start_year) for c in categories},
@@ -1580,7 +1619,14 @@ def participants_import_confirm(cid):
                                 category_id = c_db['id']
                             else:
                                 try:
-                                    category_id = conn.execute('INSERT INTO categories (competition_id, name, laps_total) VALUES (?, ?, ?)', (cid, cat_name_form, 1)).lastrowid
+                                    lap = _pick_lap(conn, cid, None)
+                                    lap_length, hd, ms, ts = _lap_values(lap)
+                                    category_id = conn.execute(
+                                        'INSERT INTO categories (competition_id, name, laps_total, '
+                                        'lap_type_id, lap_length, hd, ms, ts) '
+                                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                                        (cid, cat_name_form, 1, lap['id'] if lap else None,
+                                         lap_length, hd, ms, ts)).lastrowid
                                     conn.execute('UPDATE categories SET sort_order = id WHERE id = ?', (category_id,))
                                 except sqlite3.IntegrityError:
                                     c_db = conn.execute('SELECT id FROM categories WHERE competition_id = ? AND name = ?', (cid, cat_name_form)).fetchone()

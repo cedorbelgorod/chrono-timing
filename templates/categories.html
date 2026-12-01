@@ -25,6 +25,11 @@
            class="{{ 'input-error' if error_field == 'name' else '' }}">
     <input type="number" name="laps_total" placeholder="Кругов" value="{{ form.laps_total }}" min="1" required style="width:100px"
            class="{{ 'input-error' if error_field == 'laps_total' else '' }}">
+    <select name="lap_type_id" required style="min-width:150px" title="Какой круг едет категория">
+        {% for lap in laps %}
+        <option value="{{ lap.id }}" {{ 'selected' if form.lap_type_id|string == lap.id|string }}>{{ lap.name }}</option>
+        {% endfor %}
+    </select>
     <span class="g-pick">
         <label class="g"><input type="checkbox" name="gender" value="M" {% if 'M' in form.gender %}checked{% endif %}> М</label>
         <label class="g"><input type="checkbox" name="gender" value="F" {% if 'F' in form.gender %}checked{% endif %}> Ж</label>
@@ -115,6 +120,10 @@
                     {% if age_hint %}
                         <div class="cat-age">{{ age_hint }}</div>
                     {% endif %}
+                    {% set cat_lap = (laps|selectattr('id', 'equalto', cat.lap_type_id)|list|first) if cat.lap_type_id else none %}
+                    {% if cat_lap %}
+                        <div class="cat-age">Круг: {{ cat_lap.name }}</div>
+                    {% endif %}
                     {% if ov %}
                         <div class="cat-overlap">⚠ условия пересекаются: {{ ov|join(', ') }}</div>
                     {% endif %}
@@ -187,21 +196,15 @@
                         {% set modal_hint = age_hints.get(cat.id) %}
                         {% if modal_hint %}<span class="cat-age">{{ modal_hint }}</span>{% endif %}
                     </label>
-                    <label class="fld"><span>Круг, км</span>
-                        <input type="text" name="cat_{{ cat.id }}_lap_length"
-                               value="{{ s.lap_length if s else (cat.lap_length or '') }}" placeholder="2,3">
-                    </label>
-                    <label class="fld"><span>HD</span>
-                        <input type="text" name="cat_{{ cat.id }}_hd"
-                               value="{{ s.hd if s else (cat.hd or '') }}">
-                    </label>
-                    <label class="fld"><span>МС</span>
-                        <input type="text" name="cat_{{ cat.id }}_ms"
-                               value="{{ s.ms if s else (cat.ms or '') }}">
-                    </label>
-                    <label class="fld"><span>ТС</span>
-                        <input type="text" name="cat_{{ cat.id }}_ts"
-                               value="{{ s.ts if s else (cat.ts or '') }}">
+                    <label class="fld wide"><span>Круг</span>
+                        <select name="cat_{{ cat.id }}_lap_id" required>
+                            {% for lap in laps %}
+                            <option value="{{ lap.id }}"
+                                    {{ 'selected' if (s.lap_type_id if s else cat.lap_type_id)|string == lap.id|string }}>
+                                {{ lap.name }}{% if lap.length_km %} · {{ lap.length_km }} км{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
                     </label>
                 </div>
                 <div class="cat-modal-foot">
@@ -469,9 +472,9 @@ body.modal-open { overflow: hidden; }
     const timers = new Map();
 
     function rowInputs(row) {
-        const list = [...row.querySelectorAll('input')];
+        const list = [...row.querySelectorAll('input, select')];
         const modal = document.querySelector('.cat-modal[data-for="' + row.dataset.id + '"]');
-        if (modal) list.push(...modal.querySelectorAll('input'));
+        if (modal) list.push(...modal.querySelectorAll('input, select'));
         return list;
     }
 
