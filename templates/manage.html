@@ -277,9 +277,9 @@
                     function update() {
                         const row = form.querySelector('input[name="slug"]:checked');
                         if (!row) return;
-                        const exported = row.dataset.state === 'exported';
-                        btn.textContent = exported ? '↩ Разморозить' : '⬇ Забрать локально';
-                        btn.formAction = exported ? unfreeze : pull;
+                        const canUnfreeze = row.dataset.state === 'exported' || row.dataset.state === 'archived';
+                        btn.textContent = canUnfreeze ? '↩ Разморозить' : '⬇ Забрать локально';
+                        btn.formAction = canUnfreeze ? unfreeze : pull;
                     }
                     form.addEventListener('change', update);
                     update();

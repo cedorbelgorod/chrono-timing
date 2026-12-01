@@ -1,15 +1,15 @@
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "date": "2026-12-01",
-  "notes": "1.2.4: единое оформление полей на странице управления — адрес, логин и пароль одной ширины и высоты; аккуратный ряд действий.",
+  "notes": "1.2.5: в списке соревнований можно разморозить и уже синхронизированное соревнование, затем забрать новую копию.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.4.zip",
-    "sha256": "673fccff0a7d7721c412f68d95c62adc0ed9dc365dc6454ef5cd45c28d143f25",
-    "size": 349315
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.5.zip",
+    "sha256": "895ca01fab59d8e865361ddc0c7871e68037f748b25b8e4fd5d4d501cf78f068",
+    "size": 349326
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.4.tar.gz",
-    "sha256": "f4d1ecd3b9a670dd7679f841a364672423d7283dc3c2bbd883a486eee6ce890b",
-    "size": 286699
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.5.tar.gz",
+    "sha256": "aef930c5ba16418c101961c498a6feb0f7507803b9757d0308a30a09d6e2f9e1",
+    "size": 286703
   }
 }
