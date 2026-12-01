@@ -95,6 +95,31 @@ class SyncServerTest(ChronoTestCase):
         self.assertIn('Проверка перед отправкой', preview.get_data(as_text=True))
         self.assertIn('участников', preview.get_data(as_text=True))
 
+    def test_manage_remote_list_and_pull(self):
+        exported = self.client.post('/api/sync/export',
+                                    json={'slug': self.slug, 'password': self.password},
+                                    headers=self.headers)
+        self.assertEqual(exported.status_code, 200)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        items = {'ok': True, 'items': [{'slug': self.slug, 'name': 'Соревнование',
+                                        'state': 'draft', 'version': 0,
+                                        'exported_at': None, 'hidden': False}]}
+        with patch('chrono.views.sync._remote_json', return_value=items):
+            listed = self.client.post('/manage/remote/list', data={
+                'remote_url': 'https://hrono.cedor.ru',
+                'remote_user': 'cedor', 'remote_password': self.password})
+        self.assertEqual(listed.status_code, 302)
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('Забрать локально', page)
+
+        with patch('chrono.views.sync.remote_export', return_value=exported.data):
+            pulled = self.client.post('/manage/remote/pull', data={
+                'remote_url': 'https://hrono.cedor.ru', 'remote_user': 'cedor',
+                'remote_password': self.password, 'slug': self.slug})
+        self.assertEqual(pulled.status_code, 302)
+        self.assertTrue(os.path.exists(os.path.join(DATA_DIR, 'manifest.json')))
+
     def test_export_freezes_and_blocks_mutations(self):
         manifest, _db = self._export()
         self.assertEqual(manifest['version'], 1)

@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from flask import (flash, jsonify, redirect, render_template, request, send_file,
                    session, url_for)
 
-from chrono.auth import _manage_ok, _manage_password_ok
+from chrono.auth import _manage_creds, _manage_ok, _manage_password_ok
 from chrono.db import (DATA_DIR, _comp_db_path, _connect, _registry_find,
                        _registry_load, _registry_save, init_db)
 from chrono.logging_setup import _app_logger
@@ -176,14 +176,41 @@ def _api_password_ok():
     return _manage_password_ok(request.headers.get('X-Sync-Password', ''))
 
 
+def _api_user_ok():
+    user = request.headers.get('X-Sync-User', '')
+    # старые клиенты могут не передавать логин — тогда достаточно пароля
+    return not user or user == _manage_creds()[0]
+
+
 def _api_version_ok():
     version = request.headers.get('X-App-Version')
     return not version or version == VERSION
 
 
+def sync_competitions():
+    """Список активных соревнований удалённого сервера."""
+    if not _api_password_ok() or not _api_user_ok():
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
+    reg = _registry_load()
+    items = []
+    for c in reg.get('competitions', []):
+        if c.get('archived'):
+            continue
+        sync = c.get('sync') or {}
+        items.append({
+            'slug': c.get('slug'), 'name': c.get('name', ''),
+            'state': sync.get('state', 'draft'),
+            'version': sync.get('version', 0),
+            'exported_at': sync.get('exported_at'),
+            'hidden': bool(c.get('hidden')),
+        })
+    return jsonify({'ok': True, 'items': items,
+                    'server_version': VERSION})
+
+
 def sync_export():
-    if not _api_password_ok():
-        return jsonify({'ok': False, 'error': 'Неверный пароль администратора'}), 403
+    if not _api_password_ok() or not _api_user_ok():
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_version_ok():
         return jsonify({'ok': False, 'error': 'Версия приложения не совпадает с сервером'}), 409
     payload = request.get_json(silent=True) or {}
@@ -214,8 +241,8 @@ def sync_export():
 
 
 def sync_import():
-    if not _api_password_ok():
-        return jsonify({'ok': False, 'error': 'Неверный пароль администратора'}), 403
+    if not _api_password_ok() or not _api_user_ok():
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     if not _api_version_ok():
         return jsonify({'ok': False, 'error': 'Версия приложения не совпадает с сервером'}), 409
     slug = (request.args.get('slug') or '').strip()
@@ -290,8 +317,8 @@ def sync_import():
 
 
 def sync_unfreeze():
-    if not _api_password_ok():
-        return jsonify({'ok': False, 'error': 'Неверный пароль администратора'}), 403
+    if not _api_password_ok() or not _api_user_ok():
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     payload = request.get_json(silent=True) or {}
     slug = (payload.get('slug') or '').strip()
     entry = _entry(slug)
@@ -341,8 +368,8 @@ def sync_rollback():
 
 
 def sync_status():
-    if not _api_password_ok():
-        return jsonify({'ok': False, 'error': 'Неверный пароль администратора'}), 403
+    if not _api_password_ok() or not _api_user_ok():
+        return jsonify({'ok': False, 'error': 'Неверный логин или пароль администратора'}), 403
     slug = (request.args.get('slug') or '').strip()
     entry = _entry(slug)
     if not entry:
@@ -365,9 +392,11 @@ def _remote_base():
 
 def _remote_json(url, payload):
     data = json.dumps(payload).encode('utf-8')
-    req = urllib.request.Request(url, data=data, method='POST',
-                                 headers={'Content-Type': 'application/json',
-                                          'X-Sync-Password': payload.get('password', '')})
+    headers = {'Content-Type': 'application/json',
+               'X-Sync-Password': payload.get('password', '')}
+    if payload.get('username'):
+        headers['X-Sync-User'] = payload['username']
+    req = urllib.request.Request(url, data=data, method='POST', headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode('utf-8'))
 
@@ -388,48 +417,28 @@ def sync_page():
                            current_version=VERSION)
 
 
-def sync_pull():
-    if not _manage_ok():
-        return redirect(url_for('manage_page'))
-    remote = _remote_base()
-    slug = (request.form.get('slug') or '').strip()
-    password = request.form.get('password') or ''
-    if not slug or not password:
-        flash('Укажите соревнование и пароль администратора', 'error')
-        return redirect(url_for('sync_page'))
+def remote_export(remote, slug, username, password):
     payload = json.dumps({'slug': slug, 'password': password}).encode('utf-8')
     req = urllib.request.Request(remote + '/api/sync/export', data=payload,
                                  method='POST',
                                  headers={'Content-Type': 'application/json',
                                           'X-Sync-Password': password,
+                                          'X-Sync-User': username,
                                           'X-App-Version': VERSION})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            zipdata = resp.read()
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode('utf-8')).get('error')
-        except Exception:
-            msg = f'HTTP {e.code}'
-        flash(f'Не удалось забрать БД: {msg}', 'error')
-        return redirect(url_for('sync_page'))
-    except Exception as e:
-        flash(f'Нет связи с сервером: {e}', 'error')
-        return redirect(url_for('sync_page'))
-    try:
-        with zipfile.ZipFile(io.BytesIO(zipdata)) as z:
-            names = set(z.namelist())
-            if 'competition.db' not in names or 'manifest.json' not in names:
-                raise ValueError('в пакете нет competition.db/manifest.json')
-            db_bytes = z.read('competition.db')
-            manifest = json.loads(z.read('manifest.json').decode('utf-8'))
-            registry = json.loads(z.read('competitions.json').decode('utf-8'))
-            if manifest.get('app_version') != VERSION:
-                raise ValueError('версия приложения в пакете не совпадает с локальной')
-    except Exception as e:
-        flash(f'Пакет повреждён: {e}', 'error')
-        return redirect(url_for('sync_page'))
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read()
 
+
+def install_package(zipdata):
+    with zipfile.ZipFile(io.BytesIO(zipdata)) as z:
+        names = set(z.namelist())
+        if 'competition.db' not in names or 'manifest.json' not in names:
+            raise ValueError('в пакете нет competition.db/manifest.json')
+        db_bytes = z.read('competition.db')
+        manifest = json.loads(z.read('manifest.json').decode('utf-8'))
+        registry = json.loads(z.read('competitions.json').decode('utf-8'))
+    if manifest.get('app_version') != VERSION:
+        raise ValueError('версия приложения в пакете не совпадает с локальной')
     from chrono import db as dbmod
     db_path = dbmod.DB_PATH
     os.makedirs(os.path.dirname(db_path) or '.', exist_ok=True)
@@ -439,7 +448,6 @@ def sync_pull():
     try:
         os.replace(tmp, db_path)
     except PermissionError:
-        # Windows: локальная БД может быть открыта текущим процессом
         src = sqlite3.connect(tmp)
         dst = sqlite3.connect(db_path)
         try:
@@ -461,6 +469,35 @@ def sync_pull():
         _settings_cache.clear()
     except Exception:
         pass
+    return manifest
+
+
+def sync_pull():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    remote = _remote_base()
+    slug = (request.form.get('slug') or '').strip()
+    password = request.form.get('password') or ''
+    if not slug or not password:
+        flash('Укажите соревнование и пароль администратора', 'error')
+        return redirect(url_for('sync_page'))
+    try:
+        zipdata = remote_export(remote, slug, request.form.get('username', ''), password)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = f'HTTP {e.code}'
+        flash(f'Не удалось забрать БД: {msg}', 'error')
+        return redirect(url_for('sync_page'))
+    except Exception as e:
+        flash(f'Нет связи с сервером: {e}', 'error')
+        return redirect(url_for('sync_page'))
+    try:
+        manifest = install_package(zipdata)
+    except Exception as e:
+        flash(f'Пакет повреждён: {e}', 'error')
+        return redirect(url_for('sync_page'))
     session['comp'] = slug
     flash(f'Локальная копия загружена: {manifest.get("name", slug)} v{manifest.get("version")}', 'success')
     return redirect(url_for('sync_page'))
@@ -523,6 +560,7 @@ def sync_push():
     req = urllib.request.Request(url, data=dbdata, method='POST',
                                  headers={'Content-Type': 'application/octet-stream',
                                           'X-Sync-Password': password,
+                                          'X-Sync-User': request.form.get('username', ''),
                                           'X-App-Version': VERSION})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -588,11 +626,12 @@ def sync_rollback_local():
 RULES = [
     ('/sync', 'sync_page', sync_page, ['GET']),
     ('/sync/pull', 'sync_pull', sync_pull, ['POST']),
-    ('/sync/preview', 'sync_preview', sync_preview, ['POST']),
+    ('/sync/preview', 'sync_preview', sync_preview, ['GET', 'POST']),
     ('/sync/push', 'sync_push', sync_push, ['POST']),
     ('/sync/status', 'sync_status_local', sync_status_local, ['POST']),
     ('/sync/unfreeze', 'sync_unfreeze_local', sync_unfreeze_local, ['POST']),
     ('/sync/rollback', 'sync_rollback_local', sync_rollback_local, ['POST']),
+    ('/api/sync/competitions', 'sync_competitions', sync_competitions, ['POST']),
     ('/api/sync/export', 'sync_export', sync_export, ['POST']),
     ('/api/sync/import', 'sync_import', sync_import, ['POST']),
     ('/api/sync/unfreeze', 'sync_unfreeze', sync_unfreeze, ['POST']),

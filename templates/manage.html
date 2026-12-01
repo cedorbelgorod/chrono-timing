@@ -211,6 +211,61 @@
         {% endfor %}
     {% endwith %}
 
+    <section class="comp" style="border-left-color:#0e7490">
+        <div class="comp-main">
+            <div class="comp-name">🌐 Забрать соревнование с другого сервера</div>
+            <div class="comp-sub">Укажите адрес удалённого сервера и доступ к его странице управления.</div>
+            <form method="post" action="{{ url_for('manage_remote_list') }}"
+                  style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+                <label>Адрес сервера<br><input type="url" name="remote_url" value="{{ remote_url }}" required style="min-width:240px"></label>
+                <label>Логин<br><input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username"></label>
+                <label>Пароль<br><input type="password" name="remote_password" required autocomplete="current-password"></label>
+                <button type="submit" class="btn btn-primary">Получить список</button>
+            </form>
+            {% if remote_items %}
+            <div class="comp-sub" style="margin-top:12px">Активные соревнования:</div>
+            <form method="post" action="{{ url_for('manage_remote_pull') }}" id="remote-pull-form"
+                  style="margin-top:6px">
+                <input type="hidden" name="remote_url" value="{{ remote_url }}">
+                <input type="hidden" name="remote_user" value="{{ remote_user }}">
+                <table style="width:100%;border-collapse:collapse;font-size:14px">
+                    <thead><tr><th></th><th style="text-align:left">Соревнование</th><th>Статус</th><th></th></tr></thead>
+                    <tbody>
+                    {% for r in remote_items %}
+                    <tr style="border-top:1px solid #eef0f3">
+                        <td><input type="radio" name="slug" value="{{ r.slug }}" required></td>
+                        <td><b>{{ r.name }}</b><br><small>{{ r.slug }}</small></td>
+                        <td>{% if r.state == 'draft' %}готово к выгрузке{% elif r.state == 'exported' %}выгружено локально{% else %}синхронизировано{% endif %}</td>
+                        <td>
+                            {% if r.state == 'draft' %}
+                            <button type="submit" class="btn btn-primary btn-sm">Забрать локально</button>
+                            {% elif r.state == 'exported' %}
+                            <button type="submit" class="btn btn-ghost btn-sm"
+                                    formaction="{{ url_for('manage_remote_unfreeze') }}"
+                                    name="reason" value="разморозка из управления">Разморозить</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;flex-wrap:wrap">
+                    <label>Пароль удалённого сервера<br>
+                        <input type="password" name="remote_password" required autocomplete="current-password">
+                    </label>
+                    <span class="hint">Пароль нужен для выбранного действия.</span>
+                </div>
+            </form>
+            {% endif %}
+            {% if local_manifest %}
+            <div class="comp-sub" style="margin-top:12px">
+                Локальная копия: <b>{{ local_manifest.name }}</b> · v{{ local_manifest.version }} ·
+                <a href="{{ url_for('sync_preview') }}">отправить обратно на сервер →</a>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
     {% macro comp_card(c) %}
     <div class="comp {{ 'is-archived' if c.archived }} {{ 'is-hidden' if c.hidden }}"
          data-archived="{{ 1 if c.archived else 0 }}"

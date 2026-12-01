@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 import secrets
+import urllib.error
 from datetime import datetime
 
 from flask import flash, redirect, render_template, request, send_file, session, url_for
@@ -66,11 +67,23 @@ def manage_page():
         'unfinished': sum(1 for c in items if c.get('unfinished')),
     }
     people_count, people_updated = _people_stats()
+    local_manifest = None
+    manifest_path = os.path.join(DATA_DIR, 'manifest.json')
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding='utf-8') as f:
+                local_manifest = json.load(f)
+        except Exception:
+            local_manifest = None
     return render_template('manage.html', competitions=items,
                            active_items=active_items, archived_items=archived_items,
                            counts=counts, manage_user=_manage_creds()[0],
                            people_count=people_count, people_updated=people_updated,
-                           people_url=PEOPLE_URL)
+                           people_url=PEOPLE_URL,
+                           remote_items=session.get('remote_sync_items'),
+                           remote_url=session.get('remote_sync_url', 'https://hrono.cedor.ru'),
+                           remote_user=session.get('remote_sync_user', ''),
+                           local_manifest=local_manifest)
 
 
 def manage_people_refresh():
@@ -545,6 +558,97 @@ def manage_readonly():
     return redirect(url_for('manage_page'))
 
 
+def manage_remote_list():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
+    user = (request.form.get('remote_user') or '').strip()
+    password = request.form.get('remote_password') or ''
+    if not user or not password:
+        flash('Укажите логин и пароль страницы управления удалённого сервера', 'error')
+        return redirect(url_for('manage_page'))
+    try:
+        data = sync_views._remote_json(remote + '/api/sync/competitions',
+                                       {'username': user, 'password': password})
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = f'HTTP {e.code}'
+        flash(f'Не удалось получить список: {msg}', 'error')
+        return redirect(url_for('manage_page'))
+    except Exception as e:
+        flash(f'Нет связи с сервером: {e}', 'error')
+        return redirect(url_for('manage_page'))
+    if not data.get('ok'):
+        flash(data.get('error', 'Ошибка сервера'), 'error')
+        return redirect(url_for('manage_page'))
+    session['remote_sync_items'] = data.get('items', [])
+    session['remote_sync_url'] = remote
+    session['remote_sync_user'] = user
+    flash(f'Получено активных соревнований: {len(data.get("items", []))}', 'success')
+    return redirect(url_for('manage_page'))
+
+
+def manage_remote_pull():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
+    user = (request.form.get('remote_user') or '').strip()
+    password = request.form.get('remote_password') or ''
+    slug = (request.form.get('slug') or '').strip()
+    if not slug or not user or not password:
+        flash('Не выбрано соревнование или нет доступа', 'error')
+        return redirect(url_for('manage_page'))
+    try:
+        zipdata = sync_views.remote_export(remote, slug, user, password)
+        manifest = sync_views.install_package(zipdata)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = f'HTTP {e.code}'
+        flash(f'Не удалось забрать БД: {msg}', 'error')
+        return redirect(url_for('manage_page'))
+    except Exception as e:
+        flash(f'Не удалось установить локальную копию: {e}', 'error')
+        return redirect(url_for('manage_page'))
+    session['comp'] = slug
+    session.pop('remote_sync_items', None)
+    flash(f'Локальная копия: {manifest.get("name", slug)} v{manifest.get("version")}', 'success')
+    return redirect(url_for('manage_page'))
+
+
+def manage_remote_unfreeze():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    remote = (request.form.get('remote_url') or 'https://hrono.cedor.ru').strip().rstrip('/')
+    user = (request.form.get('remote_user') or '').strip()
+    password = (request.form.get('remote_password') or '').strip()
+    slug = (request.form.get('slug') or '').strip()
+    if not slug or not user or not password:
+        flash('Укажите соревнование и доступ', 'error')
+        return redirect(url_for('manage_page'))
+    try:
+        data = sync_views._remote_json(remote + '/api/sync/unfreeze', {
+            'slug': slug, 'username': user, 'password': password,
+            'reason': request.form.get('reason', '')})
+        flash('Соревнование разморожено на сервере' if data.get('ok')
+              else data.get('error', 'Ошибка'), 'success' if data.get('ok') else 'error')
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = f'HTTP {e.code}'
+        flash(f'Не удалось разморозить: {msg}', 'error')
+    except Exception as e:
+        flash(f'Нет связи с сервером: {e}', 'error')
+    return redirect(url_for('manage_page'))
+
+
 RULES = [
     ('/manage', 'manage_page', manage_page, ['GET']),
     ('/manage/people', 'manage_people_refresh', manage_people_refresh, ['POST']),
@@ -560,4 +664,7 @@ RULES = [
     ('/manage/import', 'manage_import', manage_import, ['POST']),
     ('/manage/copy', 'manage_copy', manage_copy, ['POST']),
     ('/manage/readonly', 'manage_readonly', manage_readonly, ['POST']),
+    ('/manage/remote/list', 'manage_remote_list', manage_remote_list, ['POST']),
+    ('/manage/remote/pull', 'manage_remote_pull', manage_remote_pull, ['POST']),
+    ('/manage/remote/unfreeze', 'manage_remote_unfreeze', manage_remote_unfreeze, ['POST']),
 ]
