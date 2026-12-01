@@ -1,15 +1,15 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.7",
   "date": "2026-12-01",
-  "notes": "1.2.5: в списке соревнований можно разморозить и уже синхронизированное соревнование, затем забрать новую копию.",
+  "notes": "1.2.7: повторный забор синхронизированного соревнования без разморозки — «Забрать заново»; локальная копия после отправки помечается синхронизированной.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.5.zip",
-    "sha256": "895ca01fab59d8e865361ddc0c7871e68037f748b25b8e4fd5d4d501cf78f068",
-    "size": 349326
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.7.zip",
+    "sha256": "fa88458c18067d27972952c47fd4cabd66171ead4a9c4a038856015b21676c1b",
+    "size": 349403
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.5.tar.gz",
-    "sha256": "aef930c5ba16418c101961c498a6feb0f7507803b9757d0308a30a09d6e2f9e1",
-    "size": 286703
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.7.tar.gz",
+    "sha256": "3228f5d2d8bbc35c9414435245d29958e844187f87475de9ccb1117fa9ed1686",
+    "size": 286787
   }
 }

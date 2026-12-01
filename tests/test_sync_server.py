@@ -9,7 +9,22 @@ from unittest.mock import patch
 
 from tests.support import ChronoTestCase, chrono
 from chrono.db import DATA_DIR, DB_PATH, _registry_find
+from chrono.views.sync import _db_bytes
 from chrono.version import VERSION
+
+
+class FakeResponse:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.data
 
 
 class SyncServerTest(ChronoTestCase):
@@ -40,6 +55,173 @@ class SyncServerTest(ChronoTestCase):
             data=db_bytes, content_type='application/octet-stream',
             headers=self.headers)
 
+    def test_export_package_manifest_matches_db(self):
+        manifest, db = self._export()
+        self.assertEqual(manifest['app_version'], VERSION)
+        self.assertEqual(manifest['sha256'], __import__('hashlib').sha256(db).hexdigest())
+        self.assertEqual(manifest['slug'], self.slug)
+
+    def test_full_local_cycle_edit_then_import(self):
+        manifest, db_bytes = self._export()
+        zipdata = self._zip_from(manifest, db_bytes)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(zipdata)):
+            pulled = self.client.post('/sync/pull', data={
+                'remote_url': 'https://hrono.cedor.ru',
+                'slug': self.slug, 'password': self.password})
+        self.assertEqual(pulled.status_code, 302)
+        # правим локальную БД, как на ноутбуке
+        conn = chrono._connect(DB_PATH)
+        try:
+            with conn:
+                conn.execute(
+                    'INSERT INTO participants (competition_id, number, full_name, gender, category_id) '
+                    'VALUES (?, 2, ?, "M", 1)', (self.comp['id'], 'Локальный'))
+            local_db = _db_bytes(DB_PATH)
+        finally:
+            conn.close()
+        imported = self._import(manifest, local_db)
+        self.assertEqual(imported.status_code, 200, imported.get_data(as_text=True))
+        conn = chrono._connect(DB_PATH)
+        try:
+            count = conn.execute('SELECT COUNT(*) FROM participants').fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(count, 2)
+
+    def test_local_pull_rejects_wrong_app_version(self):
+        manifest, db_bytes = self._export()
+        bad = dict(manifest)
+        bad['app_version'] = '0.0.0'
+        zipdata = self._zip_from(bad, db_bytes)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(zipdata)):
+            resp = self.client.post('/sync/pull', data={
+                'remote_url': 'https://hrono.cedor.ru',
+                'slug': self.slug, 'password': self.password},
+                follow_redirects=True)
+        self.assertIn('версия приложения', resp.get_data(as_text=True))
+
+    def test_local_push_sends_token_and_db(self):
+        manifest, db_bytes = self._export()
+        zipdata = self._zip_from(manifest, db_bytes)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(zipdata)):
+            self.client.post('/sync/pull', data={
+                'remote_url': 'https://hrono.cedor.ru',
+                'slug': self.slug, 'password': self.password})
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured['url'] = req.full_url
+            captured['headers'] = dict(req.header_items())
+            captured['body'] = req.data
+            return FakeResponse(b'{"ok": true}')
+
+        with patch('chrono.views.sync.urllib.request.urlopen', side_effect=fake_urlopen):
+            resp = self.client.post('/sync/push', data={
+                'remote_url': 'https://hrono.cedor.ru', 'password': self.password})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/api/sync/import', captured['url'])
+        self.assertIn('token=' + manifest['token'], captured['url'])
+        self.assertGreater(len(captured['body']), 1024)
+        self.assertTrue(any(k.lower() == 'x-sync-password-b64' for k in captured['headers']))
+
+    def test_sync_push_uses_wal_safe_database_copy(self):
+        manifest, db_bytes = self._export()
+        zipdata = self._zip_from(manifest, db_bytes)
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        with patch('chrono.views.sync.urllib.request.urlopen',
+                   return_value=FakeResponse(zipdata)):
+            self.client.post('/sync/pull', data={
+                'remote_url': 'https://hrono.cedor.ru',
+                'slug': self.slug, 'password': self.password})
+        conn = chrono._connect(DB_PATH)
+        try:
+            with conn:
+                conn.execute(
+                    'INSERT INTO participants (competition_id, number, full_name, gender, category_id) '
+                    'VALUES (?, 2, ?, "M", 1)', (self.comp['id'], 'WAL-Участник'))
+        finally:
+            conn.close()
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured['body'] = req.data
+            return FakeResponse(b'{"ok": true}')
+
+        with patch('chrono.views.sync.urllib.request.urlopen', side_effect=fake_urlopen):
+            self.client.post('/sync/push', data={
+                'remote_url': 'https://hrono.cedor.ru', 'password': self.password})
+        import sqlite3, tempfile
+        fd, path = tempfile.mkstemp(suffix='.db')
+        os.close(fd)
+        try:
+            with open(path, 'wb') as f:
+                f.write(captured['body'])
+            con = sqlite3.connect(path)
+            try:
+                names = [r[0] for r in con.execute('SELECT full_name FROM participants ORDER BY id')]
+            finally:
+                con.close()
+        finally:
+            os.remove(path)
+        self.assertIn('WAL-Участник', names)
+
+    def test_freeze_blocks_category_heat_manual_and_offline(self):
+        self._export()
+        cid = self.comp['id']
+        add_cat = self.client.post(
+            f'/competitions/{cid}/categories', data={'name': 'Новая', 'laps_total': '1'})
+        self.assertIn(add_cat.status_code, (302, 403))
+        self.assertEqual(self.conn.execute(
+            'SELECT COUNT(*) FROM categories WHERE competition_id = ?', (cid,)).fetchone()[0], 1)
+        manual = self.client.post('/manual/action', data={
+            'competition_id': str(cid), 'number': '1', 'json': '1'})
+        self.assertEqual(manual.status_code, 302)
+        offline = self.client.post('/api/offline/sync', json={'events': []})
+        self.assertEqual(offline.status_code, 423)
+
+    def test_archived_competition_is_editable_and_visible(self):
+        manifest, db_bytes = self._export()
+        self._import(manifest, db_bytes)
+        index = self.public_client().get('/').get_data(as_text=True)
+        self.assertIn(self.comp['entry']['name'], index)
+        direct = self.client.get(f'/c/{self.slug}')
+        self.assertEqual(direct.status_code, 302)
+        add = self.client.post(
+            f"/competitions/{self.comp['id']}/participants/add",
+            data={'full_name': 'После импорта 2', 'gender': 'M'})
+        self.assertEqual(add.status_code, 302)
+
+    def test_import_rejects_corrupt_db(self):
+        manifest, _db = self._export()
+        bad = self.client.post(
+            f"/api/sync/import?slug={self.slug}&token={manifest['token']}&version=1",
+            data=b'not a database', content_type='application/octet-stream',
+            headers=self.headers)
+        self.assertEqual(bad.status_code, 400)
+
+    def _zip_from(self, manifest, db_bytes):
+        reg = chrono._registry_load()
+        entry = next(c for c in reg['competitions'] if c['slug'] == self.slug)
+        entry = dict(entry)
+        entry['db'] = 'chrono.db'
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            z.writestr('competition.db', db_bytes)
+            z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False))
+            z.writestr('competitions.json', json.dumps(
+                {'competitions': [entry]}, ensure_ascii=False))
+        return buf.getvalue()
+
     def test_sync_page_requires_manage_login(self):
         anon = self.public_client()
         resp = anon.get('/sync')
@@ -59,19 +241,6 @@ class SyncServerTest(ChronoTestCase):
                                 headers=self.headers)
         self.assertEqual(resp.status_code, 200)
         zipdata = resp.data
-
-        class FakeResponse:
-            def __init__(self, data):
-                self.data = data
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-            def read(self):
-                return self.data
 
         self.client.post('/manage/login',
                          data={'username': 'cedor', 'password': 'cedor'})
@@ -186,6 +355,19 @@ class SyncServerTest(ChronoTestCase):
 
         second = self._import(manifest, db_bytes)
         self.assertEqual(second.status_code, 409)
+
+    def test_repeat_pull_from_archived_creates_new_export(self):
+        manifest, db_bytes = self._export()
+        self._import(manifest, db_bytes)
+        again = self.client.post('/api/sync/export',
+                                 json={'slug': self.slug, 'password': self.password},
+                                 headers=self.headers)
+        self.assertEqual(again.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(again.data)) as z:
+            new_manifest = json.loads(z.read('manifest.json').decode('utf-8'))
+        self.assertEqual(new_manifest['version'], 2)
+        self.assertNotEqual(new_manifest['token'], manifest['token'])
+        self.assertEqual(_registry_find(self.slug)['sync']['state'], 'exported')
 
     def test_unfreeze_invalidates_old_package_and_allows_new_export(self):
         manifest, db_bytes = self._export()

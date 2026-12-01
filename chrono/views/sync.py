@@ -232,8 +232,8 @@ def sync_export():
     if not entry:
         return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
     sync = _sync(entry)
-    if sync['state'] != 'draft':
-        return jsonify({'ok': False, 'error': 'Соревнование уже выгружено или завершено'}), 409
+    if sync['state'] not in ('draft', 'archived'):
+        return jsonify({'ok': False, 'error': 'Соревнование уже выгружено локально'}), 409
     path = _comp_db_path(entry)
     if not os.path.exists(path):
         return jsonify({'ok': False, 'error': 'База не найдена'}), 404
@@ -573,8 +573,7 @@ def sync_push():
         flash('Укажите пароль администратора', 'error')
         return redirect(url_for('sync_page'))
     from chrono import db as dbmod
-    with open(dbmod.DB_PATH, 'rb') as f:
-        dbdata = f.read()
+    dbdata = _db_bytes(dbmod.DB_PATH)
     url = f"{remote}/api/sync/import?slug={urllib.parse.quote(slug)}&token={urllib.parse.quote(token)}&version={version}"
     req = urllib.request.Request(url, data=dbdata, method='POST',
                                  headers={'Content-Type': 'application/octet-stream',
@@ -596,6 +595,9 @@ def sync_push():
     if not result.get('ok'):
         flash(result.get('error', 'Ошибка импорта'), 'error')
     else:
+        manifest['synced_at'] = datetime.now().isoformat(timespec='seconds')
+        with open(mpath, 'w', encoding='utf-8') as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
         flash('БД принята сервером', 'success')
     return redirect(url_for('sync_page'))
 

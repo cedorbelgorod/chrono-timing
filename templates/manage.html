@@ -277,9 +277,15 @@
                     function update() {
                         const row = form.querySelector('input[name="slug"]:checked');
                         if (!row) return;
-                        const canUnfreeze = row.dataset.state === 'exported' || row.dataset.state === 'archived';
-                        btn.textContent = canUnfreeze ? '↩ Разморозить' : '⬇ Забрать локально';
-                        btn.formAction = canUnfreeze ? unfreeze : pull;
+                        const exported = row.dataset.state === 'exported';
+                        if (exported) {
+                            btn.textContent = '↩ Разморозить';
+                            btn.formAction = unfreeze;
+                        } else {
+                            btn.textContent = row.dataset.state === 'archived'
+                                ? '⬇ Забрать заново' : '⬇ Забрать локально';
+                            btn.formAction = pull;
+                        }
                     }
                     form.addEventListener('change', update);
                     update();
@@ -289,8 +295,12 @@
             {% endif %}
             {% if local_manifest %}
             <div class="comp-sub" style="margin-top:12px">
-                Локальная копия: <b>{{ local_manifest.name }}</b> · v{{ local_manifest.version }} ·
-                <a href="{{ url_for('sync_preview') }}">отправить обратно на сервер →</a>
+                Локальная копия: <b>{{ local_manifest.name }}</b> · v{{ local_manifest.version }}
+                {% if local_manifest.synced_at %}
+                    · синхронизирована {{ local_manifest.synced_at }}
+                {% else %}
+                    · <a href="{{ url_for('sync_preview') }}">отправить обратно на сервер →</a>
+                {% endif %}
             </div>
             {% endif %}
         </div>
