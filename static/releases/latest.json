@@ -1,15 +1,15 @@
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "date": "2026-12-01",
-  "notes": "1.2.2: в списке соревнований одна кнопка действия для выбранной строки — «Забрать локально» или «Разморозить»; исключены соревнования «только чтение».",
+  "notes": "1.2.3: пароль и логин синхронизации передаются в заголовках UTF-8/base64 — поддержка кириллицы в пароле /manage.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.2.zip",
-    "sha256": "7f9db193d0bd1f8984d70931debf5b3bb9af54fe68ed417f68f8191150995104",
-    "size": 348966
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.2.3.zip",
+    "sha256": "e48daa1d715a7ad4982b9b2034a7ff48ca444c80e87c2956457adfd9942e931e",
+    "size": 349141
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.2.tar.gz",
-    "sha256": "6331d25b6e202a2bd4b928a6827aea59a655b610677864cac0c5d30b94c2e578",
-    "size": 286258
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.2.3.tar.gz",
+    "sha256": "bfc0d524067b988ca8deff513bb1fb26d9031b2303935b1d67181dd0fcbbbcc3",
+    "size": 286480
   }
 }

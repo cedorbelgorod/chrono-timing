@@ -4,6 +4,7 @@
 Серверная сторона: выгрузка пакета, приём обратно, разморозка и откат.
 Локальная сторона (тот же код на ноутбуке): страница /sync и прокси-запросы.
 """
+import base64
 import hashlib
 import io
 import json
@@ -172,12 +173,23 @@ def _package(entry, db_bytes, version, token):
 # --------------------------------------------------------------------------
 # Серверный API (вызывается локальным приложением)
 # --------------------------------------------------------------------------
+def _header_text(name):
+    """Заголовок в UTF-8 через base64 (пароль/логин могут быть кириллицей)."""
+    raw = request.headers.get(name + '-B64', '')
+    if raw:
+        try:
+            return base64.b64decode(raw).decode('utf-8')
+        except Exception:
+            return ''
+    return request.headers.get(name, '')
+
+
 def _api_password_ok():
-    return _manage_password_ok(request.headers.get('X-Sync-Password', ''))
+    return _manage_password_ok(_header_text('X-Sync-Password'))
 
 
 def _api_user_ok():
-    user = request.headers.get('X-Sync-User', '')
+    user = _header_text('X-Sync-User')
     # старые клиенты могут не передавать логин — тогда достаточно пароля
     return not user or user == _manage_creds()[0]
 
@@ -391,12 +403,19 @@ def _remote_base():
     return (request.form.get('remote_url') or DEFAULT_REMOTE).strip().rstrip('/')
 
 
+def _auth_headers(username, password):
+    headers = {}
+    if password:
+        headers['X-Sync-Password-B64'] = base64.b64encode(password.encode('utf-8')).decode('ascii')
+    if username:
+        headers['X-Sync-User-B64'] = base64.b64encode(username.encode('utf-8')).decode('ascii')
+    return headers
+
+
 def _remote_json(url, payload):
     data = json.dumps(payload).encode('utf-8')
-    headers = {'Content-Type': 'application/json',
-               'X-Sync-Password': payload.get('password', '')}
-    if payload.get('username'):
-        headers['X-Sync-User'] = payload['username']
+    headers = {'Content-Type': 'application/json'}
+    headers.update(_auth_headers(payload.get('username', ''), payload.get('password', '')))
     req = urllib.request.Request(url, data=data, method='POST', headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode('utf-8'))
@@ -423,9 +442,8 @@ def remote_export(remote, slug, username, password):
     req = urllib.request.Request(remote + '/api/sync/export', data=payload,
                                  method='POST',
                                  headers={'Content-Type': 'application/json',
-                                          'X-Sync-Password': password,
-                                          'X-Sync-User': username,
-                                          'X-App-Version': VERSION})
+                                          'X-App-Version': VERSION,
+                                          **_auth_headers(username, password)})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read()
 
@@ -560,9 +578,8 @@ def sync_push():
     url = f"{remote}/api/sync/import?slug={urllib.parse.quote(slug)}&token={urllib.parse.quote(token)}&version={version}"
     req = urllib.request.Request(url, data=dbdata, method='POST',
                                  headers={'Content-Type': 'application/octet-stream',
-                                          'X-Sync-Password': password,
-                                          'X-Sync-User': request.form.get('username', ''),
-                                          'X-App-Version': VERSION})
+                                          'X-App-Version': VERSION,
+                                          **_auth_headers(request.form.get('username', ''), password)})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             result = json.loads(resp.read().decode('utf-8'))

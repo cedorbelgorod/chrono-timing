@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Серверная синхронизация: выгрузка, заморозка, импорт, разморозка, откат."""
+import base64
 import io
 import json
 import os
@@ -131,6 +132,20 @@ class SyncServerTest(ChronoTestCase):
                                 headers=self.headers)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()['items'], [])
+
+    def test_cyrillic_manage_password_uses_safe_headers(self):
+        from unittest.mock import patch
+        pwd = 'пароль'
+        headers = {
+            'X-Sync-Password-B64': base64.b64encode(pwd.encode('utf-8')).decode('ascii'),
+            'X-Sync-User-B64': base64.b64encode('cedor'.encode('utf-8')).decode('ascii'),
+            'X-App-Version': VERSION,
+        }
+        with patch('chrono.auth.MANAGE_PASS', pwd):
+            resp = self.client.post('/api/sync/export',
+                                    json={'slug': self.slug, 'password': pwd},
+                                    headers=headers)
+        self.assertEqual(resp.status_code, 200)
 
     def test_export_freezes_and_blocks_mutations(self):
         manifest, _db = self._export()
