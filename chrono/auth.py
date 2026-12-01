@@ -41,8 +41,7 @@ PUBLIC_ENDPOINTS = {
     'finish_screen', 'finish_screen_data',
     'login', 'logout', 'app_download', 'app_page', 'competitions_api',
     'downloads_page', 'update_check', 'release_file', 'startlist_public',
-    'sync_page', 'sync_pull', 'sync_preview', 'sync_push', 'sync_status_local',
-    'sync_unfreeze_local', 'sync_rollback_local',
+    'sync_page', 'sync_pull', 'sync_preview', 'sync_push',
     'sync_competitions', 'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     'public_hub', 'public_results', 'public_results_details', 'public_results_export',
     'public_live', 'public_live_data', 'public_startlist',
@@ -50,6 +49,7 @@ PUBLIC_ENDPOINTS = {
     'manage_page', 'manage_login', 'manage_logout', 'manage_create',
     'manage_remote_list', 'manage_remote_pull', 'manage_remote_unfreeze',
     'manage_sync_unfreeze',
+    'manage_local_preview', 'manage_local_push',
     'manage_delete', 'manage_readonly', 'manage_people_refresh',
     'manage_rename', 'manage_flags', 'manage_export', 'manage_import', 'manage_copy',
     'manage_password', 'manage_account',
@@ -95,6 +95,7 @@ READONLY_ALLOWED = {
     'manage_page', 'manage_login', 'manage_logout', 'manage_create',
     'manage_remote_list', 'manage_remote_pull', 'manage_remote_unfreeze',
     'manage_sync_unfreeze',
+    'manage_local_preview', 'manage_local_push',
     'manage_delete', 'manage_readonly',
 }
 
@@ -198,7 +199,7 @@ def require_auth_hook():
     entry = _registry_find(slug)
     sync_state = (entry.get('sync') or {}).get('state', 'draft') if entry else 'draft'
     sync_allowed = (request.endpoint in {
-        'sync_page', 'sync_pull', 'sync_preview', 'sync_push', 'sync_status_local',
+        'sync_page', 'sync_pull', 'sync_preview', 'sync_push',
         'sync_unfreeze_local', 'sync_rollback_local',
         'sync_competitions', 'sync_competitions', 'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
     } or (request.endpoint or '').startswith('manage_'))

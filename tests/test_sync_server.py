@@ -240,9 +240,9 @@ class SyncServerTest(ChronoTestCase):
 
         login = anon.post('/manage/login', data={'username': 'cedor', 'password': 'cedor'})
         self.assertIn(login.status_code, (200, 302))
-        page = anon.get('/sync')
+        page = anon.get('/manage')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('Забрать БД локально', page.get_data(as_text=True))
+        self.assertIn('Забрать соревнование с другого сервера', page.get_data(as_text=True))
 
     def test_local_pull_installs_downloaded_package(self):
         manifest, _db = None, None

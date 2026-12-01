@@ -239,6 +239,10 @@
                     <input type="password" name="remote_password" required autocomplete="current-password">
                 </label>
                 <button type="submit" class="btn btn-primary">Получить список</button>
+                {% if local_manifest and not local_manifest.synced_at %}
+                <button type="submit" class="btn btn-ghost"
+                        formaction="{{ url_for('manage_local_preview') }}">⬆ Отдать на сервер</button>
+                {% endif %}
             </form>
             {% if remote_items %}
             <div class="comp-sub" style="margin-top:12px">Активные соревнования:</div>
@@ -299,8 +303,30 @@
                 {% if local_manifest.synced_at %}
                     · синхронизирована {{ local_manifest.synced_at }}
                 {% else %}
-                    · <a href="{{ url_for('sync_preview') }}">отправить обратно на сервер →</a>
+                    · готова к отправке
                 {% endif %}
+            </div>
+            {% endif %}
+
+            {% if local_preview %}
+            <div style="margin-top:12px;padding:10px 12px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb">
+                <b>Проверка перед отправкой</b>
+                <div style="font-size:13px;color:#4b5563;margin:4px 0 8px">
+                    участников: {{ local_preview.counts.participants }} ·
+                    категорий: {{ local_preview.counts.categories }} ·
+                    стартов: {{ local_preview.counts.heats }} ·
+                    заездов: {{ local_preview.counts.races }} ·
+                    кругов: {{ local_preview.counts.laps }}
+                </div>
+                <form method="post" action="{{ url_for('manage_local_push') }}" class="remote-action-row">
+                    <input type="hidden" name="remote_url" value="{{ local_preview.remote_url }}">
+                    <input type="hidden" name="remote_user" value="{{ local_preview.remote_user }}">
+                    <label class="remote-field" style="flex:0 1 260px">Пароль удалённого сервера
+                        <input type="password" name="remote_password" required autocomplete="current-password">
+                    </label>
+                    <button type="submit" class="btn btn-primary">Подтвердить отправку</button>
+                    <a class="btn btn-ghost" href="{{ url_for('manage_page') }}">Отмена</a>
+                </form>
             </div>
             {% endif %}
         </div>

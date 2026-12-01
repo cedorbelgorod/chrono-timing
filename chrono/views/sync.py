@@ -423,19 +423,8 @@ def _remote_json(url, payload):
 
 
 def sync_page():
-    if not _manage_ok():
-        return redirect(url_for('manage_page'))
-    manifest = None
-    mpath = os.path.join(DATA_DIR, 'manifest.json')
-    if os.path.exists(mpath):
-        try:
-            manifest = json.load(open(mpath, encoding='utf-8'))
-        except Exception:
-            manifest = None
-    return render_template('sync.html', manifest=manifest,
-                           remote_url=session.pop('sync_remote_url', DEFAULT_REMOTE),
-                           remote_status=session.pop('sync_last_status', None),
-                           current_version=VERSION)
+    """Старая страница /sync; вся синхронизация теперь в /manage."""
+    return redirect(url_for('manage_page'))
 
 
 def remote_export(remote, slug, username, password):
@@ -490,6 +479,45 @@ def install_package(zipdata):
     except Exception:
         pass
     return manifest
+
+
+def push_local(remote, username, password):
+    remote = (remote or DEFAULT_REMOTE).strip().rstrip('/')
+    mpath = os.path.join(DATA_DIR, 'manifest.json')
+    if not os.path.exists(mpath):
+        return False, 'Нет манифеста локальной копии'
+    manifest = json.load(open(mpath, encoding='utf-8'))
+    slug = manifest.get('slug', '')
+    version = manifest.get('version', 0)
+    token = manifest.get('token', '')
+    if not slug or not password:
+        return False, 'Укажите пароль администратора'
+    from chrono import db as dbmod
+    dbdata = _db_bytes(dbmod.DB_PATH)
+    url = (f"{remote}/api/sync/import?slug={urllib.parse.quote(slug)}"
+           f"&token={urllib.parse.quote(token)}&version={version}")
+    req = urllib.request.Request(
+        url, data=dbdata, method='POST',
+        headers={'Content-Type': 'application/octet-stream',
+                 'X-App-Version': VERSION,
+                 **_auth_headers(username, password)})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            result = json.loads(resp.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = f'HTTP {e.code}'
+        return False, f'Не удалось отдать БД: {msg}'
+    except Exception as e:
+        return False, f'Нет связи с сервером: {e}'
+    if not result.get('ok'):
+        return False, result.get('error', 'Ошибка импорта')
+    manifest['synced_at'] = datetime.now().isoformat(timespec='seconds')
+    with open(mpath, 'w', encoding='utf-8') as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    return True, 'БД принята сервером'
 
 
 def sync_pull():
@@ -646,12 +674,10 @@ def sync_rollback_local():
 
 RULES = [
     ('/sync', 'sync_page', sync_page, ['GET']),
+    # старые локальные маршруты оставлены для совместимости; в интерфейсе их нет
     ('/sync/pull', 'sync_pull', sync_pull, ['POST']),
     ('/sync/preview', 'sync_preview', sync_preview, ['GET', 'POST']),
     ('/sync/push', 'sync_push', sync_push, ['POST']),
-    ('/sync/status', 'sync_status_local', sync_status_local, ['POST']),
-    ('/sync/unfreeze', 'sync_unfreeze_local', sync_unfreeze_local, ['POST']),
-    ('/sync/rollback', 'sync_rollback_local', sync_rollback_local, ['POST']),
     ('/api/sync/competitions', 'sync_competitions', sync_competitions, ['POST']),
     ('/api/sync/export', 'sync_export', sync_export, ['POST']),
     ('/api/sync/import', 'sync_import', sync_import, ['POST']),

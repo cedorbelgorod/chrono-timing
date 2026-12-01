@@ -83,7 +83,8 @@ def manage_page():
                            remote_items=session.get('remote_sync_items'),
                            remote_url=session.get('remote_sync_url', 'https://hrono.cedor.ru'),
                            remote_user=session.get('remote_sync_user', ''),
-                           local_manifest=local_manifest)
+                           local_manifest=local_manifest,
+                           local_preview=session.pop('local_push_preview', None))
 
 
 def manage_people_refresh():
@@ -649,6 +650,35 @@ def manage_remote_unfreeze():
     return redirect(url_for('manage_page'))
 
 
+def manage_local_preview():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    manifest_path = os.path.join(DATA_DIR, 'manifest.json')
+    if not os.path.exists(manifest_path):
+        flash('Нет локальной копии для отправки', 'error')
+        return redirect(url_for('manage_page'))
+    session['local_push_preview'] = {
+        'counts': sync_views._local_counts(),
+        'remote_url': request.form.get('remote_url') or 'https://hrono.cedor.ru',
+        'remote_user': request.form.get('remote_user') or '',
+    }
+    return redirect(url_for('manage_page'))
+
+
+def manage_local_push():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    from chrono.views import sync as sync_views
+    ok, message = sync_views.push_local(
+        request.form.get('remote_url') or 'https://hrono.cedor.ru',
+        request.form.get('remote_user') or '',
+        request.form.get('remote_password') or '')
+    flash(message, 'success' if ok else 'error')
+    session.pop('local_push_preview', None)
+    return redirect(url_for('manage_page'))
+
+
 def manage_sync_unfreeze():
     if not _manage_ok():
         return redirect(url_for('manage_page'))
@@ -687,4 +717,6 @@ RULES = [
     ('/manage/remote/pull', 'manage_remote_pull', manage_remote_pull, ['POST']),
     ('/manage/remote/unfreeze', 'manage_remote_unfreeze', manage_remote_unfreeze, ['POST']),
     ('/manage/sync-unfreeze', 'manage_sync_unfreeze', manage_sync_unfreeze, ['POST']),
+    ('/manage/local/preview', 'manage_local_preview', manage_local_preview, ['POST']),
+    ('/manage/local/push', 'manage_local_push', manage_local_push, ['POST']),
 ]
