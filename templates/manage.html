@@ -224,6 +224,27 @@
         {% endfor %}
     {% endwith %}
 
+    <section class="comp" style="border-left-color:#0e7490">
+        <div class="comp-main">
+            <div class="comp-name">🔄 Роль экземпляра</div>
+            <div class="comp-sub">Определяет, что может делать этот сервер: отдавать соревнования или забирать их.</div>
+            <form method="post" action="{{ url_for('manage_sync_role_save') }}"
+                  style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+                <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
+                    <input type="radio" name="sync_role" value="local" {{ 'checked' if sync_role == 'local' }}>
+                    <span><b>Локальная копия</b><br>
+                        <small>Забирает соревнования с сервера, не отдаёт их другим.</small></span>
+                </label>
+                <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
+                    <input type="radio" name="sync_role" value="server" {{ 'checked' if sync_role == 'server' }}>
+                    <span><b>Сервер</b><br>
+                        <small>Отдаёт соревнования локальным копиям и принимает их обратно.</small></span>
+                </label>
+                <button type="submit" class="btn btn-primary">Сохранить роль</button>
+            </form>
+        </div>
+    </section>
+
     {% if sync_role == 'local' %}
     <section class="comp" style="border-left-color:#0e7490">
         <div class="comp-main">

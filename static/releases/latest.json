@@ -1,15 +1,15 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "date": "2026-12-01",
-  "notes": "1.3.0: роль экземпляра — сервер или локальная копия; по умолчанию локальная. Сервер отдаёт соревнования и принимает обратно, локальная копия забирает их с сервера.",
+  "notes": "1.3.1: роль экземпляра перенесена в «Управление соревнованиями»; в настройках соревнования её больше нет.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.3.0.zip",
-    "sha256": "11e169dce355cdc13aa860ef5580fa7804489fae26a53e5272ce7d7c1e9c03df",
-    "size": 351866
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.3.1.zip",
+    "sha256": "811162a72215a7c016b96c8203b1a521a232ef05402798fc9954a8147cfc7adb",
+    "size": 351614
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.3.0.tar.gz",
-    "sha256": "40026226711d96121114d1e9595b5d9fe9bcd57fbec4c16f02390abaabe9e7e4",
-    "size": 289138
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.3.1.tar.gz",
+    "sha256": "8d15743771a982b2a658e6175c9f1c6d7c9794f1f40e1c0494ed9f8c667f88ee",
+    "size": 288959
   }
 }

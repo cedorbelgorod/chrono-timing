@@ -22,7 +22,7 @@ from chrono.auth import (
 )
 from chrono.logging_setup import (_app_logger)
 from chrono.people import (PEOPLE_URL, _people_refresh, _people_stats)
-from chrono.sync_role import get_sync_role
+from chrono.sync_role import get_sync_role, set_sync_role
 
 
 def manage_page():
@@ -652,6 +652,15 @@ def manage_remote_unfreeze():
     return redirect(url_for('manage_page'))
 
 
+def manage_sync_role_save():
+    if not _manage_ok():
+        return redirect(url_for('manage_page'))
+    role = set_sync_role((request.form.get('sync_role') or '').strip())
+    flash('Роль экземпляра: ' + ('сервер' if role == 'server' else 'локальная копия'),
+          'success')
+    return redirect(url_for('manage_page'))
+
+
 def manage_local_preview():
     if not _manage_ok() or get_sync_role() != 'local':
         return redirect(url_for('manage_page'))
@@ -721,4 +730,5 @@ RULES = [
     ('/manage/sync-unfreeze', 'manage_sync_unfreeze', manage_sync_unfreeze, ['POST']),
     ('/manage/local/preview', 'manage_local_preview', manage_local_preview, ['POST']),
     ('/manage/local/push', 'manage_local_push', manage_local_push, ['POST']),
+    ('/manage/sync-role', 'manage_sync_role_save', manage_sync_role_save, ['POST']),
 ]

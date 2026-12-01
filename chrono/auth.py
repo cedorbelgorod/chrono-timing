@@ -49,7 +49,7 @@ PUBLIC_ENDPOINTS = {
     'manage_page', 'manage_login', 'manage_logout', 'manage_create',
     'manage_remote_list', 'manage_remote_pull', 'manage_remote_unfreeze',
     'manage_sync_unfreeze',
-    'manage_local_preview', 'manage_local_push',
+    'manage_local_preview', 'manage_local_push', 'manage_sync_role_save',
     'manage_delete', 'manage_readonly', 'manage_people_refresh',
     'manage_rename', 'manage_flags', 'manage_export', 'manage_import', 'manage_copy',
     'manage_password', 'manage_account',
@@ -95,7 +95,7 @@ READONLY_ALLOWED = {
     'manage_page', 'manage_login', 'manage_logout', 'manage_create',
     'manage_remote_list', 'manage_remote_pull', 'manage_remote_unfreeze',
     'manage_sync_unfreeze',
-    'manage_local_preview', 'manage_local_push',
+    'manage_local_preview', 'manage_local_push', 'manage_sync_role_save',
     'manage_delete', 'manage_readonly',
 }
 

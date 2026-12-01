@@ -3,25 +3,6 @@
 {% block content %}
 <h2>Соревнование</h2>
 
-<section class="card" style="border-left:4px solid #0e7490">
-    <h3 style="margin-top:0">Синхронизация</h3>
-    <p class="hint" style="margin-top:0">Роль этого экземпляра. По умолчанию — локальная копия.</p>
-    <form method="post" action="{{ url_for('competition_sync_role_save') }}"
-          style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
-        <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
-            <input type="radio" name="sync_role" value="local" {{ 'checked' if sync_role == 'local' }}>
-            <span><b>Локальная копия</b><br>
-                <small>Может забирать соревнования с сервера. Не может отдавать их другим.</small></span>
-        </label>
-        <label style="display:flex;gap:8px;align-items:flex-start;max-width:360px">
-            <input type="radio" name="sync_role" value="server" {{ 'checked' if sync_role == 'server' }}>
-            <span><b>Сервер</b><br>
-                <small>Отдаёт соревнования локальным копиям и принимает их обратно. Не забирает копии на себя.</small></span>
-        </label>
-        <button type="submit" class="btn btn-primary">Сохранить роль</button>
-    </form>
-</section>
-
 <section class="card set-card">
     <div class="set-row">
         <div class="set-label">Основное</div>

@@ -57,14 +57,17 @@ class SyncServerTest(ChronoTestCase):
             data=db_bytes, content_type='application/octet-stream',
             headers=self.headers)
 
-    def test_role_setting_on_settings_page(self):
-        page = self.client.get('/competitions').get_data(as_text=True)
+    def test_role_setting_on_manage_page(self):
+        self.client.post('/manage/login',
+                         data={'username': 'cedor', 'password': 'cedor'})
+        page = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('Роль экземпляра', page)
         self.assertIn('Локальная копия', page)
         self.assertIn('Сервер', page)
-        resp = self.client.post('/competition/sync-role', data={'sync_role': 'local'})
+        resp = self.client.post('/manage/sync-role', data={'sync_role': 'local'})
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(get_sync_role(), 'local')
-        self.client.post('/competition/sync-role', data={'sync_role': 'server'})
+        self.client.post('/manage/sync-role', data={'sync_role': 'server'})
         self.assertEqual(get_sync_role(), 'server')
 
     def test_local_role_cannot_serve_exports(self):
