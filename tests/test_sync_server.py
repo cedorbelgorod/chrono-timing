@@ -17,7 +17,8 @@ class SyncServerTest(ChronoTestCase):
         self.login_admin()
         self.slug = self.comp['slug']
         self.password = 'cedor'
-        self.headers = {'X-Sync-Password': self.password, 'X-App-Version': VERSION}
+        self.headers = {'X-Sync-Password': self.password, 'X-Sync-User': 'cedor',
+                        'X-App-Version': VERSION}
         self.add_category('Синхронизация', 1, 1)
         self.add_participant(1, 'Первый', 1)
 
@@ -119,6 +120,17 @@ class SyncServerTest(ChronoTestCase):
                 'remote_password': self.password, 'slug': self.slug})
         self.assertEqual(pulled.status_code, 302)
         self.assertTrue(os.path.exists(os.path.join(DATA_DIR, 'manifest.json')))
+
+    def test_remote_list_excludes_readonly_and_archived(self):
+        reg = chrono._registry_load()
+        entry = next(c for c in reg['competitions'] if c['slug'] == self.slug)
+        entry['read_only'] = True
+        chrono._registry_save(reg)
+        resp = self.client.post('/api/sync/competitions',
+                                json={'username': 'cedor', 'password': self.password},
+                                headers=self.headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()['items'], [])
 
     def test_export_freezes_and_blocks_mutations(self):
         manifest, _db = self._export()

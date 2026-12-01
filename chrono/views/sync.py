@@ -194,7 +194,8 @@ def sync_competitions():
     reg = _registry_load()
     items = []
     for c in reg.get('competitions', []):
-        if c.get('archived'):
+        # в список для локальной работы не попадают архив и «только чтение»
+        if c.get('archived') or c.get('read_only'):
             continue
         sync = c.get('sync') or {}
         items.append({
