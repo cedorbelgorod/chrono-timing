@@ -1,15 +1,15 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "date": "2026-12-01",
-  "notes": "1.4.7: круги идут перед категориями; строки кругов автосохраняются, удаление — иконкой как в категориях.",
+  "notes": "1.4.8: круги оформлены общей таблицей, как категории: шапка, строки, автосохранение и иконка удаления.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.7.zip",
-    "sha256": "d20182dde2e57be264ba02636370ceb7892028c9d4287f708518c2f87af72b1e",
-    "size": 356756
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.4.8.zip",
+    "sha256": "71621064e0d104c874fd21565d07b416fe359b06368ea2c024c5da04e36c77af",
+    "size": 357083
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.7.tar.gz",
-    "sha256": "7e59d8a2090eaf1e4dbac2828378ad21439d8009655426fa5bcc261b5fc9c729",
-    "size": 292818
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.4.8.tar.gz",
+    "sha256": "faef697c1141ce761af9280d4c1175e4392c16d61e1aef3ba7cbded736494340",
+    "size": 293192
   }
 }

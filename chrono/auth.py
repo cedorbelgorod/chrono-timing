@@ -53,7 +53,7 @@ PUBLIC_ENDPOINTS = {
     'manage_delete', 'manage_readonly', 'manage_people_refresh',
     'manage_rename', 'manage_flags', 'manage_export', 'manage_import', 'manage_copy',
     'manage_password', 'manage_account',
-    'laps_list', 'laps_row_save',
+    'laps_list', 'laps_row_save', 'laps_delete',
     'reg_intro', 'reg_form', 'reg_done', 'api_people',
     'reg_list', 'reg_list_xlsx', 'reg_step',
 }

@@ -10,93 +10,90 @@
 </div>
 {% include '_competition_nav.html' %}
 
-<section class="card">
-    <div class="card-head"><h3>Новый круг</h3></div>
-    <div class="card-body">
-        <form method="post" class="lap-add">
+<form method="post" class="toolbar lap-add">
             <input type="hidden" name="action" value="add">
-            <label>Название<input type="text" name="name" placeholder="Круг 1" required></label>
-            <label>Длина, км<input type="text" name="length_km" placeholder="2,3" inputmode="decimal"></label>
-            <label>HD<input type="text" name="hd" placeholder="40"></label>
-            <label>МС<input type="text" name="ms" placeholder="25"></label>
-            <label>ТС<input type="text" name="ts" placeholder="70"></label>
-            <button type="submit" class="btn btn-primary">Добавить</button>
+            <input class="lap-name" type="text" name="name" placeholder="Название круга" required>
+            <input class="lap-num" type="text" name="length_km" placeholder="Длина, км" inputmode="decimal">
+            <input class="lap-num" type="text" name="hd" placeholder="HD">
+            <input class="lap-num" type="text" name="ms" placeholder="МС">
+            <input class="lap-num" type="text" name="ts" placeholder="ТС">
+            <button type="submit">Добавить</button>
         </form>
-    </div>
-</section>
 
-<section class="card">
-    <div class="card-head"><h3>Круги соревнования</h3></div>
-    <div class="card-body">
+<div class="table-tools">
+    <span class="save-status" id="lap-status"></span>
+</div>
+
         {% if laps %}
-        <div class="lap-list">
+        <table class="data-table" id="laps-table">
+            <thead>
+                <tr>
+                    <th>Круг</th>
+                    <th>Длина, км</th>
+                    <th>HD</th>
+                    <th>МС</th>
+                    <th>ТС</th>
+                    <th>Категорий</th>
+                    <th aria-label="Действия"></th>
+                </tr>
+            </thead>
+            <tbody>
             {% for lap in laps %}
-            <form method="post" class="lap-row" data-lap-row
-                  data-save-url="{{ url_for('laps_row_save', cid=competition.id) }}">
-                <input type="hidden" name="action" value="update">
-                <input type="hidden" name="lap_id" value="{{ lap.id }}">
-                <label>Название<input type="text" name="name" value="{{ lap.name }}" required></label>
-                <label>Длина, км<input type="text" name="length_km" value="{{ lap.length_km or '' }}"></label>
-                <label>HD<input type="text" name="hd" value="{{ lap.hd or '' }}"></label>
-                <label>МС<input type="text" name="ms" value="{{ lap.ms or '' }}"></label>
-                <label>ТС<input type="text" name="ts" value="{{ lap.ts or '' }}"></label>
-                <span class="lap-used">категорий: <b>{{ lap.used }}</b></span>
-                <span class="lap-status save-status"></span>
-                <button type="button" class="icon-btn trash del-btn"
-                        data-confirm="Удалить круг «{{ lap.name }}»?"
-                        title="Удалить круг">🗑</button>
-            </form>
+                <tr data-lap-id="{{ lap.id }}"
+                    data-save-url="{{ url_for('laps_row_save', cid=competition.id) }}">
+                    <td><input class="row-input name-input" type="text" name="name" value="{{ lap.name }}" required></td>
+                    <td><input class="row-input num-input" type="text" name="length_km" value="{{ lap.length_km or '' }}"></td>
+                    <td><input class="row-input num-input" type="text" name="hd" value="{{ lap.hd or '' }}"></td>
+                    <td><input class="row-input num-input" type="text" name="ms" value="{{ lap.ms or '' }}"></td>
+                    <td><input class="row-input num-input" type="text" name="ts" value="{{ lap.ts or '' }}"></td>
+                    <td class="num-cell"><span class="count-badge">{{ lap.used }}</span></td>
+                    <td class="td-act">
+                        <button type="button" class="icon-btn trash del-btn"
+                                data-del-url="{{ url_for('laps_delete', cid=competition.id, lap_id=lap.id) }}"
+                                data-confirm="Удалить круг «{{ lap.name }}»?"
+                                title="Удалить круг">🗑</button>
+                    </td>
+                </tr>
             {% endfor %}
-        </div>
-        {% else %}
-        <div class="empty">Кругов пока нет.</div>
-        {% endif %}
-    </div>
-</section>
+            </tbody>
+        </table>
+{% else %}
+<div class="empty">Кругов пока нет.</div>
+{% endif %}
 
 <style>
-.lap-add, .lap-row {
-    display: grid; gap: 10px; align-items: end;
-    grid-template-columns: minmax(160px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto;
-}
-.lap-row { grid-template-columns: minmax(150px, 1.4fr) 0.7fr 0.55fr 0.55fr 0.55fr auto auto auto; }
-.lap-add label, .lap-row label {
-    display: flex; flex-direction: column; gap: 3px;
-    font-size: 12px; font-weight: 600; color: var(--text-3);
-}
-.lap-add input, .lap-row input {
-    width: 100%; height: 34px; padding: 6px 8px; font-size: 13px;
-}
-.lap-list { display: flex; flex-direction: column; gap: 8px; }
-.lap-row { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.lap-used { font-size: 12px; color: var(--text-4); white-space: nowrap; align-self: center; }
-.lap-status { align-self: center; white-space: nowrap; }
-@media (max-width: 1000px) {
-    .lap-add, .lap-row { grid-template-columns: 1fr 1fr; }
-    .lap-add .btn, .lap-row .btn { width: 100%; }
-    .lap-used, .lap-status { grid-column: 1 / -1; }
-}
+.lap-add { margin-bottom: 4px; }
+.lap-add .lap-name { min-width: 220px; }
+.lap-add input { padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 14px; }
+.lap-add .lap-num { width: 110px; }
+#laps-table .name-input { width: 100%; font-size: 15px; font-weight: 600; }
+#laps-table .num-input { width: 90px; text-align: center; }
+#laps-table .td-act { width: 1px; }
 </style>
 
 <script>
 (function () {
-    const rows = document.querySelectorAll('[data-lap-row]');
-    rows.forEach(function (form) {
-        const status = form.querySelector('.lap-status');
-        const url = form.dataset.saveUrl;
-        let timer = null;
+    const status = document.getElementById('lap-status');
+    let timer = null;
 
-        function setStatus(text, kind) {
-            if (!status) return;
-            status.textContent = text;
-            status.className = 'lap-status save-status ' + (kind || '');
-        }
+    function setStatus(text, kind) {
+        if (!status) return;
+        status.textContent = text;
+        status.className = 'save-status ' + (kind || '');
+    }
+
+    const rows = document.querySelectorAll('#laps-table tbody tr');
+    rows.forEach(function (row) {
+        const url = row.dataset.saveUrl;
 
         async function save() {
             clearTimeout(timer);
             timer = null;
-            const data = new FormData(form);
-            data.set('action', 'update');
+            const data = new FormData();
+            data.append('lap_id', row.dataset.lapId);
+            row.querySelectorAll('input[name]').forEach(function (el) {
+                data.append(el.name, el.value);
+            });
             setStatus('Сохраняем…', '');
             try {
                 const resp = await fetch(url, {
@@ -114,7 +111,7 @@
             }
         }
 
-        form.querySelectorAll('input').forEach(function (el) {
+        row.querySelectorAll('input').forEach(function (el) {
             el.addEventListener('change', save);
             el.addEventListener('input', function () {
                 clearTimeout(timer);
@@ -122,19 +119,22 @@
             });
         });
 
-        form.addEventListener('submit', function (e) {
-            e.preventDefault();
-            save();
-        });
-
-        const del = form.querySelector('.del-btn');
+        const del = row.querySelector('.del-btn');
         if (del) {
             del.addEventListener('click', async function () {
                 const ok = await window.uiConfirm(del.dataset.confirm || 'Удалить круг?',
                                                   { okText: 'Удалить', danger: true });
                 if (!ok) return;
-                form.querySelector('input[name="action"]').value = 'delete';
-                form.submit();
+                try {
+                    const resp = await fetch(del.dataset.delUrl, {
+                        method: 'POST', cache: 'no-store',
+                        headers: { 'X-Requested-With': 'fetch' }
+                    });
+                    if (resp.ok || resp.redirected) location.reload();
+                    else setStatus('⚠ Не удалось удалить', 'err');
+                } catch (err) {
+                    setStatus('⚠ Нет связи с сервером', 'err');
+                }
             });
         }
     });

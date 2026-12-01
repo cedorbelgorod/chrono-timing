@@ -113,7 +113,30 @@ def laps_row_save(cid):
         conn.close()
 
 
+def laps_delete(cid, lap_id):
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        lap = conn.execute('SELECT * FROM lap_types WHERE id = ? AND competition_id = ?',
+                           (lap_id, cid)).fetchone() if comp else None
+        if not lap:
+            flash('Круг не найден', 'error')
+            return redirect(url_for('laps_list', cid=cid))
+        used = conn.execute(
+            'SELECT COUNT(*) FROM categories WHERE lap_type_id = ?', (lap_id,)).fetchone()[0]
+        if used:
+            flash('Нельзя удалить круг: он выбран в категориях', 'error')
+        else:
+            with conn:
+                conn.execute('DELETE FROM lap_types WHERE id = ? AND competition_id = ?', (lap_id, cid))
+            flash('Круг удалён', 'success')
+        return redirect(url_for('laps_list', cid=cid))
+    finally:
+        conn.close()
+
+
 RULES = [
     ('/competitions/<int:cid>/laps', 'laps_list', laps_list, ['GET', 'POST']),
     ('/competitions/<int:cid>/laps/row', 'laps_row_save', laps_row_save, ['POST']),
+    ('/competitions/<int:cid>/laps/<int:lap_id>/delete', 'laps_delete', laps_delete, ['POST']),
 ]
