@@ -46,6 +46,17 @@ class SyncServerTest(ChronoTestCase):
         self.add_category('Синхронизация', 1, 1)
         self.add_participant(1, 'Первый', 1)
 
+    def _count_participants(self):
+        # после замены файла БД старое соединение видит прежний inode,
+        # поэтому для проверки данных открываем новое соединение
+        conn = chrono._connect(self.comp['path'])
+        try:
+            return conn.execute(
+                'SELECT COUNT(*) FROM participants WHERE competition_id = ?',
+                (self.comp['id'],)).fetchone()[0]
+        finally:
+            conn.close()
+
     def _export(self):
         resp = self.client.post('/api/sync/export',
                                 json={'slug': self.slug, 'password': self.password},
@@ -493,10 +504,7 @@ class SyncServerTest(ChronoTestCase):
             f"/competitions/{self.comp['id']}/participants/add",
             data={'full_name': 'После импорта', 'gender': 'M'})
         self.assertEqual(add.status_code, 302)
-        count = self.conn.execute(
-            'SELECT COUNT(*) FROM participants WHERE competition_id = ?',
-            (self.comp['id'],)).fetchone()[0]
-        self.assertEqual(count, 2)
+        self.assertEqual(self._count_participants(), 2)
 
         second = self._import(manifest, db_bytes)
         self.assertEqual(second.status_code, 409)
@@ -541,9 +549,7 @@ class SyncServerTest(ChronoTestCase):
                                 headers=self.headers)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(_registry_find(self.slug)['sync']['state'], 'draft')
-        self.assertTrue(self.conn.execute(
-            'SELECT COUNT(*) FROM participants WHERE competition_id = ?',
-            (self.comp['id'],)).fetchone()[0] >= 1)
+        self.assertTrue(self._count_participants() >= 1)
 
     def test_bad_password_and_version_rejected(self):
         bad = {'X-Sync-Password': 'wrong', 'X-App-Version': VERSION}
