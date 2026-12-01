@@ -194,6 +194,19 @@
         .archive > summary:hover { color: #374151; }
         .archive .comp-list { margin-top: 6px; }
         .empty-note { text-align: center; color: #9ca3af; font-size: 13px; padding: 18px; }
+        .remote-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
+        .remote-field {
+            display: flex; flex-direction: column; gap: 4px;
+            flex: 1 1 200px; min-width: 180px;
+            font-size: 12px; font-weight: 600; color: #4b5563;
+        }
+        .remote-field input {
+            width: 100%; box-sizing: border-box; height: 38px;
+            padding: 7px 10px; font-size: 14px;
+            border: 1px solid #d1d5db; border-radius: 6px; background: #fff;
+        }
+        .remote-form .btn { height: 38px; flex: 0 0 auto; }
+        .remote-action-row { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; flex-wrap: wrap; }
     </style>
 </head>
 <body>
@@ -215,11 +228,16 @@
         <div class="comp-main">
             <div class="comp-name">🌐 Забрать соревнование с другого сервера</div>
             <div class="comp-sub">Укажите адрес удалённого сервера и доступ к его странице управления.</div>
-            <form method="post" action="{{ url_for('manage_remote_list') }}"
-                  style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-                <label>Адрес сервера<br><input type="url" name="remote_url" value="{{ remote_url }}" required style="min-width:240px"></label>
-                <label>Логин<br><input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username"></label>
-                <label>Пароль<br><input type="password" name="remote_password" required autocomplete="current-password"></label>
+            <form method="post" action="{{ url_for('manage_remote_list') }}" class="remote-form">
+                <label class="remote-field">Адрес сервера
+                    <input type="url" name="remote_url" value="{{ remote_url }}" required>
+                </label>
+                <label class="remote-field">Логин
+                    <input type="text" name="remote_user" value="{{ remote_user }}" required autocomplete="username">
+                </label>
+                <label class="remote-field">Пароль
+                    <input type="password" name="remote_password" required autocomplete="current-password">
+                </label>
                 <button type="submit" class="btn btn-primary">Получить список</button>
             </form>
             {% if remote_items %}
@@ -242,8 +260,8 @@
                     </tbody>
                 </table>
                 <input type="hidden" name="reason" value="разморозка из управления">
-                <div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px;flex-wrap:wrap">
-                    <label>Пароль удалённого сервера<br>
+                <div class="remote-action-row">
+                    <label class="remote-field" style="flex:0 1 260px">Пароль удалённого сервера
                         <input type="password" name="remote_password" required autocomplete="current-password">
                     </label>
                     <button type="submit" class="btn btn-primary" id="remote-action">⬇ Забрать локально</button>
