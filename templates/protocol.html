@@ -42,6 +42,9 @@
     <a class="btn btn-secondary" href="{{ url_for('protocol_pdf') }}">⬇ Скачать PDF</a>
     <span class="hint-print">Данные ниже попадают в шапку и подвал протокола; техданные трассы — в «Категориях»</span>
 </div>
+<div class="proto-mobile-hint no-print">
+    На телефоне удобнее <a href="{{ url_for('protocol_pdf') }}">открыть протокол в PDF</a> — бланк не обрезается.
+</div>
 
 <details class="proto-data no-print" {{ '' if protocol_filled else 'open' }}>
     <summary>📝 Данные для протокола {{ '· заполнены' if protocol_filled else '· не заполнены' }}</summary>
@@ -359,6 +362,16 @@
     .proto-table, .proto-sign, .proto-head2, .proto-foot2 { min-width: 980px; }
     .proto-actions { position: sticky; left: 0; }
     .proto-data { min-width: 0; }
+}
+
+.proto-mobile-hint { display: none; }
+@media (max-width: 900px) {
+    .proto-mobile-hint {
+        display: block; margin: 0 0 10px; padding: 9px 12px;
+        border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe;
+        color: #1e3a8a; font-size: 13px; line-height: 1.4;
+    }
+    .proto-mobile-hint a { color: #1d4ed8; font-weight: 700; }
 }
 </style>
 {% endblock %}

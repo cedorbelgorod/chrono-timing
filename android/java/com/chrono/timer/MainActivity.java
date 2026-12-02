@@ -461,10 +461,14 @@ public class MainActivity extends Activity {
         final String pass = passInput == null ? "" : passInput.getText().toString();
         final boolean save = savePassBox != null && savePassBox.isChecked();
         if (server.isEmpty() || user.isEmpty()) {
-            setSetupStatus("Заполните сервер и логин");
+            setSetupStatus("Введите сервер и логин");
+            if (connectButton != null) connectButton.setText("Подключиться");
             return;
         }
-        if (connectButton != null) connectButton.setEnabled(false);
+        if (connectButton != null) {
+            connectButton.setEnabled(false);
+            connectButton.setText("Подключение…");
+        }
         setSetupStatus("Проверяю сервер…");
         new Thread(new Runnable() {
             public void run() {
@@ -490,8 +494,12 @@ public class MainActivity extends Activity {
     }
 
     private void failConnect(String message) {
-        if (connectButton != null) connectButton.setEnabled(true);
-        setSetupStatus(message == null ? "Не удалось подключиться" : message);
+        if (connectButton != null) {
+            connectButton.setEnabled(true);
+            connectButton.setText("Повторить подключение");
+        }
+        setSetupStatus((message == null ? "Не удалось подключиться" : message)
+                + " Проверьте адрес сервера и сеть, затем нажмите «Повторить подключение».");
     }
 
     private void chooseCompetition(final AppAuth.Probe probe, final String user,

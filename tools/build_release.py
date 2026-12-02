@@ -30,7 +30,7 @@ FILES = [
     'start.bat', 'README.md', 'DOCKER.md', 'pytest.ini', 'pyproject.toml',
 ]
 
-NOTES = ('1.7.17: ручной экран — статус, очередь, выбор точки и пустая отсечка.')
+NOTES = ('1.7.18: табло, мобильный протокол и сообщения судьям.')
 
 
 def iter_files():

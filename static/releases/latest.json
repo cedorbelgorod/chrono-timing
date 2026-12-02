@@ -1,15 +1,15 @@
 {
-  "version": "1.7.17",
+  "version": "1.7.18",
   "date": "2026-12-02",
-  "notes": "1.7.17: ручной экран — статус, очередь, выбор точки и пустая отсечка.",
+  "notes": "1.7.18: табло, мобильный протокол и сообщения судьям.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.17.zip",
-    "sha256": "07f0e646655580c50797c30c6bf297453fbb391ff847b22e8c23f78b8acabd0f",
-    "size": 380773
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.18.zip",
+    "sha256": "2ecbad329bb63af4a8955086fec3ca76b680a360c273405770c7a91f6316444b",
+    "size": 380929
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.17.tar.gz",
-    "sha256": "dc9bb876103b3ca9d619ec123d24841f918f6c66ada09baa7edcd21c32080bf5",
-    "size": 314590
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.18.tar.gz",
+    "sha256": "60613bf8a613a2cee698cafed1c1a67932207e9acdc8ee91035132d1e8939828",
+    "size": 314747
   }
 }
