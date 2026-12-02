@@ -185,9 +185,12 @@
         });
         const endLabels = [];
         rows.forEach(r => {
-            let end = r.vals.findIndex(v => v == null);
-            if (end < 0) end = r.vals.length;
-            const pts = r.vals.slice(0, end).map((v, i) => [xs(defs[i]), ys(v), v]);
+            // Пропущенная отсечка не должна обрывать всю линию:
+            // строим точки по всем непустым значениям, пропуски просто не рисуем.
+            const pts = [];
+            r.vals.forEach((v, i) => {
+                if (v != null) pts.push([xs(defs[i]), ys(v), v]);
+            });
             if (pts.length < 2) return;
             svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}));
             pts.forEach(([x,y,v], i) => {

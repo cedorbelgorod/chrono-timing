@@ -47,7 +47,7 @@
                     {% endif %}
                     <button type="button" id="offline-toggle" class="m-offline-toggle" hidden
                             title="Офлайн-очередь и ошибки">
-                        <span id="offline-icon">📴</span><span id="offline-badge" class="m-offline-badge"></span>
+                        <span id="offline-icon">⏳</span><span id="offline-badge" class="m-offline-badge"></span><span id="offline-caption" class="m-offline-caption" hidden>очередь</span>
                     </button>
                 </div>
             </div>
@@ -64,6 +64,9 @@
                 <a href="{{ url_for('manual_page', point=cp.id) }}">{{ cp.name }}</a>
                 {% endfor %}
             </div>
+            {% if not restricted %}
+            <a class="m-point-choose-skip" href="{{ url_for('manual_page', point='finish') }}">Позже — останусь на финише</a>
+            {% endif %}
         </div>
         {% endif %}
         {% if checkpoints %}
@@ -141,12 +144,14 @@
 }
 .m-status-line {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     align-items: center;
     flex-wrap: nowrap;
     min-width: 0;
     flex: 1 1 auto;
 }
+.m-live-dot { margin-right: 4px; }
+.m-status-right { gap: 8px; }
 .m-status-right {
     margin-left: auto;
     display: flex;
@@ -177,6 +182,7 @@
 }
 .m-offline-toggle.has-error { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
 .m-offline-badge { font-size: 12px; min-width: 14px; text-align: center; }
+.m-offline-caption { font-size: 10px; font-weight: 700; opacity: .9; }
 .m-offline-panel {
     width: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 8px;
     background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
@@ -209,6 +215,10 @@
 .m-point-choose-list a {
     display: block; padding: 14px 18px; border-radius: 10px; background: #fff;
     color: #1e3a8a; text-decoration: none; font-size: 17px; font-weight: 700;
+}
+.m-point-choose-skip {
+    margin-top: 12px; color: #dbeafe; font-size: 13px; text-decoration: underline;
+    text-underline-offset: 3px;
 }
 .m-point-line { display: flex; justify-content: flex-start; padding: 2px 4px 6px; }
 .m-point-chip {
@@ -631,9 +641,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!toggle) return;
         toggle.hidden = !has;
         const icon = document.getElementById('offline-icon');
-        if (icon) icon.textContent = error ? '⚠️' : '📴';
+        if (icon) icon.textContent = error ? '⚠️' : (queued ? '⏳' : '📴');
         const badge = document.getElementById('offline-badge');
         if (badge) badge.textContent = queued ? String(queued) : (conflicts ? '!' : '');
+        const caption = document.getElementById('offline-caption');
+        if (caption) {
+            caption.hidden = !(queued || conflicts);
+            caption.textContent = conflicts ? 'конфликт' : 'очередь';
+        }
+        toggle.title = queued
+            ? ('Не отправлено: ' + queued + '. Нажмите, чтобы открыть очередь.')
+            : (conflicts ? 'Есть конфликты синхронизации. Нажмите, чтобы открыть.' : 'Офлайн-очередь и ошибки');
+        toggle.setAttribute('aria-label', toggle.title);
         toggle.classList.toggle('has-error', !!(error || conflicts));
         const panel = document.getElementById('offline-panel');
         if (!has) offlineExpanded = false;

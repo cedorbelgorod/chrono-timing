@@ -10,9 +10,14 @@
 
 {% if not active_races %}
     <div class="m-empty-small" style="margin-top:12px">
+        {% if selected_point %}
+        Нет активных участников на точке «{{ selected_point.name }}».<br>
+        Проверьте, что отсечка добавлена в старт.
+        {% else %}
         Нет активных участников на дистанции.<br>
         <a href="{{ url_for('races_page', cid=competition.id) if competition else '#' }}"
            class="m-link">Перейти к стартам →</a>
+        {% endif %}
     </div>
 {% else %}
     {# ===== СПИСОК АКТИВНЫХ (по ближайшему пересечению линии) ===== #}

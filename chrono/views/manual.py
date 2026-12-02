@@ -294,7 +294,7 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
                             full_name=race['full_name'], user_login=judge,
                             detail=f'{spent:.1f} с < {min_lap} с')
             return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
-                    'message': f'слишком быстро (< {min_lap} с). Отменено',
+                    'message': f'слишком быстро: менее {min_lap} с. Отметка отменена',
                     'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
 
         is_last_lap = (laps_done + 1) == race['laps_total']
@@ -314,7 +314,7 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
         except sqlite3.IntegrityError:
             # два судьи одновременно нажали одну и ту же отметку: второй — конфликт
             return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
-                    'message': 'отметка уже применена другим судьёй',
+                    'message': 'Дубль: отметка уже применена другим судьёй',
                     'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
         if is_last_lap:
             session['last_action'] = {'type': 'finish', 'id': race['id'], 'lap_id': lap_id,
@@ -470,7 +470,7 @@ def _manual_checkpoint_record(conn, cid, number_int, checkpoint_id, now, judge, 
                         full_name=race['full_name'], user_login=judge,
                         detail=f'{spent:.1f} с < {min_lap} с')
         return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
-                'message': f'слишком быстро (< {min_lap} с). Отменено', 'time': now_ts,
+                'message': f'слишком быстро: менее {min_lap} с. Отметка отменена', 'time': now_ts,
                 'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
 
     is_finish_lap = lap == total
@@ -488,7 +488,7 @@ def _manual_checkpoint_record(conn, cid, number_int, checkpoint_id, now, judge, 
                         detail=f"Отсечка «{checkpoint['name']}», круг {lap}/{total}")
     except sqlite3.IntegrityError:
         return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
-                'message': 'отметка уже применена', 'time': now_ts,
+                'message': 'Дубль: отметка уже применена', 'time': now_ts,
                 'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
 
     action = f"Отсечка «{checkpoint['name']}» · круг {lap}/{total}"
