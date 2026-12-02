@@ -54,6 +54,7 @@ class CheckpointsTest(ChronoTestCase):
     def test_checkpoints_reorder(self):
         cp1 = self._add_cp('Мост', '30', 10)
         cp2 = self._add_cp('Холм', '70', 20)
+        hid, rid = self._race()
         html = self.client.get('/checkpoints').get_data(as_text=True)
         self.assertIn('drag-handle', html)
         resp = self.client.post('/checkpoints/reorder', data={'order': f"{cp2['id']},{cp1['id']}"})

@@ -84,9 +84,6 @@ def checkpoints_reorder():
         comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
         if not comp:
             return {'ok': False, 'error': 'Соревнование не найдено'}, 400
-        if conn.execute("SELECT 1 FROM heats WHERE competition_id = ? AND status = 'running' LIMIT 1",
-                        (comp['id'],)).fetchone():
-            return {'ok': False, 'error': 'Нельзя менять порядок во время старта'}, 400
         try:
             with conn:
                 reorder_checkpoints(conn, comp['id'], (request.form.get('order') or '').split(','))

@@ -1,15 +1,15 @@
 {
-  "version": "1.7.7",
+  "version": "1.7.8",
   "date": "2026-12-02",
-  "notes": "1.7.7: на кнопке отсечки показывается её название, номер круга или ФИН.",
+  "notes": "1.7.8: отсечки сортируются перетаскиванием по колонке «Сортировка»; порядок сохраняется и во время старта.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.7.zip",
-    "sha256": "40e54af533184f4de4825780377bf19c5a8d383794c29cdf2e0f8c4930d11d5e",
-    "size": 378406
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.8.zip",
+    "sha256": "ba66000a786e1f457790480644ac810791719576b1dcd924da4e2ad359843748",
+    "size": 378394
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.7.tar.gz",
-    "sha256": "378dbbd0576a61bc0e244421c2c71a3504e105ac709a5f409e7153e156f45ac7",
-    "size": 312129
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.8.tar.gz",
+    "sha256": "441c9f2f5040a766ed1f581f6b76a2778ca0acb829bc01c00ff2a42651f85a60",
+    "size": 312131
   }
 }
