@@ -4,12 +4,12 @@
   "notes": "1.7.18: табло, мобильный протокол и сообщения судьям.",
   "windows": {
     "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.18.zip",
-    "sha256": "2ecbad329bb63af4a8955086fec3ca76b680a360c273405770c7a91f6316444b",
+    "sha256": "a8574e1888ba3180eb6ebb234b4eb0f2ed688981f4e3ef58a89e6ab43ead9796",
     "size": 380929
   },
   "docker": {
     "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.18.tar.gz",
-    "sha256": "60613bf8a613a2cee698cafed1c1a67932207e9acdc8ee91035132d1e8939828",
+    "sha256": "532616d1ca0b23fad11deb9d81893b085771621a9d79eaee6651a36e235d610e",
     "size": 314747
   }
 }
