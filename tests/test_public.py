@@ -111,6 +111,27 @@ class PublicHubTest(ChronoTestCase):
         self.assertIn('Первый Участник', resp.get_data(as_text=True))
         self.assertEqual(resp.headers.get('X-Heat-Status'), 'running')
 
+    def test_race_chart_on_private_and_public_results(self):
+        hid, p1, p2 = self.itt_heat(laps=(2, 2))
+        self.board('begin')
+        self.board('start')
+        self.lap(1)
+        slug = self.comp['slug']
+        cid = self.comp['id']
+        private = self.client.get(f'/results?target=heat:{hid}').get_data(as_text=True)
+        self.assertIn('График гонки', private)
+        self.assertIn('RACE_CHART_DATA', private)
+        self.assertIn('race-chart.js', private)
+        anon = self.public_client()
+        public = anon.get(f'/p/{slug}/results?target=heat:{hid}').get_data(as_text=True)
+        self.assertIn('График гонки', public)
+        self.assertIn('RACE_CHART_DATA', public)
+        chart = anon.get(f'/p/{slug}/results/chart?target=heat:{hid}').get_json()
+        self.assertTrue(chart['categories'])
+        self.assertTrue(chart['categories'][0]['rows'])
+        self.assertIn('split', chart['categories'][0]['rows'][0])
+        self.assertEqual(self.client.get(f'/results/chart?cid={cid}&target=heat:{hid}').status_code, 200)
+
     def test_public_results_page_uses_public_refresh_and_export(self):
         hid, p1, p2 = self.itt_heat(laps=(2, 2))
         self.board('begin')

@@ -78,6 +78,49 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
                 info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 
+def _build_chart_data(details, info):
+    """Данные для графика гонки: накопленные времена по кругам."""
+    categories = []
+    for block in details or []:
+        rows = []
+        for item in block.get('rows') or []:
+            race = item.get('race') or {}
+            laps = race.get('laps') or []
+            split = []
+            for lap in laps:
+                sec = lap.get('elapsed_seconds')
+                if sec is None:
+                    break
+                split.append(round(float(sec), 3))
+            if not split:
+                continue
+            status = race.get('status') or ''
+            finish = None
+            if status == 'ok':
+                st = race.get('sort_time')
+                if st is not None and st != float('inf'):
+                    finish = round(float(st), 3)
+            if finish is None:
+                finish = split[-1]
+            rows.append({
+                'number': str(race.get('number') or ''),
+                'name': race.get('full_name') or '',
+                'status': status,
+                'split': split,
+                'finish': finish,
+            })
+        if rows:
+            cat = block.get('category') or {}
+            categories.append({
+                'name': cat.get('name') or 'Без категории',
+                'laps': int(block.get('laps_total') or max(len(r['split']) for r in rows)),
+                'rows': rows,
+            })
+    heat = (info or {}).get('heat') or {}
+    title = heat.get('name') or (f"Старт №{heat.get('heat_number')}" if heat.get('heat_number') else 'Старт')
+    return {'title': title, 'mode': (info or {}).get('mode', ''), 'categories': categories}
+
+
 def _results_response(conn, cid, target, include_auto, public_view=False, public_slug=None):
     """Страница результатов для указанной базы (используется и публично)."""
     # без выбора показываем последний старт — публичная страница должна быть сразу осмысленной
@@ -94,7 +137,8 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            qr_svg=_qr_svg(public_url), public_url=public_url,
                            public_view=public_view, public_slug=public_slug,
-                           has_penalties=has_penalties(conn, cid))
+                           has_penalties=has_penalties(conn, cid),
+                           chart_data=_build_chart_data(details, info))
 
 def _read_log_tail(path, lines=40):
     """Последние строки лог-файла (без чтения всего файла)."""

@@ -11,8 +11,9 @@ from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
 from chrono.penalties import has_penalties
 from chrono.results_helpers import (
-    _build_dashboard_heats, _finish_screen_data_response, _finish_screen_response, _hub_data,
-    _prepare_results_data, _public_competition, _results_response,
+    _build_chart_data, _build_dashboard_heats, _finish_screen_data_response,
+    _finish_screen_response, _hub_data, _prepare_results_data, _public_competition,
+    _results_response,
 )
 from chrono.views.results import _results_export_response
 
@@ -154,6 +155,26 @@ def public_results_details(slug):
         conn.close()
 
 
+def public_results_chart(slug):
+    """Публичный JSON для автообновления графика гонки."""
+    entry = _public_competition(slug)
+    if not entry:
+        return jsonify({'categories': [], 'title': ''}), 404
+    path = _comp_db_path(entry)
+    conn = _connect(path)
+    try:
+        _reload_settings_cache_from_db(conn, path)
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        target = request.args.get('target', '').strip()
+        include_auto = request.args.get('include_auto', '1') == '1'
+        if not comp or not target:
+            return jsonify({'categories': [], 'title': ''})
+        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
+        return jsonify(_build_chart_data(details, info))
+    finally:
+        conn.close()
+
+
 def public_results_export(slug):
     """Экспорт результатов в Excel с публичной страницы."""
     entry = _public_competition(slug)
@@ -230,6 +251,7 @@ RULES = [
     ('/p/<slug>', 'public_hub', public_hub, ['GET']),
     ('/p/<slug>/results', 'public_results', public_results, ['GET']),
     ('/p/<slug>/results/details', 'public_results_details', public_results_details, ['GET']),
+    ('/p/<slug>/results/chart', 'public_results_chart', public_results_chart, ['GET']),
     ('/p/<slug>/results/export', 'public_results_export', public_results_export, ['GET']),
     ('/p/<slug>/live', 'public_live', public_live, ['GET']),
     ('/p/<slug>/live/data', 'public_live_data', public_live_data, ['GET']),

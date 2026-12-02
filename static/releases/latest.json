@@ -1,15 +1,15 @@
 {
-  "version": "1.5.0",
-  "date": "2026-12-01",
-  "notes": "1.5.0: круги добавлены в «Готовность к старту»; готовность считается по заполненной длине круга.",
+  "version": "1.6.0",
+  "date": "2026-12-02",
+  "notes": "1.6.0: график гонки на странице результатов и в публичных результатах — отставание, время кругов и финиш.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.5.0.zip",
-    "sha256": "43109e9a3d1b38da6b4840839ba6d62a3e70d00b1fdb7d12f8ef856eabacaebf",
-    "size": 356988
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.6.0.zip",
+    "sha256": "1724ae03134f713f3c5237af438e200d349ba6557f22ea6ae522071fb064938a",
+    "size": 364018
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.5.0.tar.gz",
-    "sha256": "d51f762bcee1bcfa19a97f79d15746e625a348eb88423b3ae8b8e4c409b18e0c",
-    "size": 293119
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.6.0.tar.gz",
+    "sha256": "b8ee7a946523e049d97b93233f755e0e910be9ffe4250c68f078f3042d0b87ec",
+    "size": 299543
   }
 }

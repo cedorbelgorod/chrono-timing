@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Результаты — Хронометраж{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='race-chart.css') }}">
+{% endblock %}
 {% block content %}
 <h2>
     Результаты стартов
@@ -65,6 +68,37 @@
 {% elif not target %}
     <div class="empty">Выберите старт или категорию для детализации.</div>
 {% else %}
+
+    {% if chart_data and chart_data.categories %}
+    <section class="card race-chart-card" id="race-chart">
+        <div class="card-head">
+            <h3>График гонки</h3>
+            <div class="rc-controls">
+                {% if chart_data.categories|length > 1 %}
+                <select id="race-chart-mode" aria-label="Просмотр"></select>
+                {% endif %}
+                <label class="rc-check"><input type="checkbox" id="race-chart-robust" checked> Убирать выбросы</label>
+            </div>
+            <div class="rc-tabs">
+                <button type="button" class="rc-tab on" data-tab="gap">Отставание</button>
+                <button type="button" class="rc-tab" data-tab="laps">Время кругов</button>
+                <button type="button" class="rc-tab" data-tab="finish">Финиш</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="rc-meta" id="race-chart-meta"></div>
+            <div class="rc-legend" id="race-chart-legend"></div>
+            <svg id="race-chart-svg" viewBox="0 0 980 420" role="img"
+                 aria-label="График результатов гонки"></svg>
+            <div class="rc-note" id="race-chart-note"></div>
+            <div class="rc-outliers" id="race-chart-outliers"></div>
+        </div>
+    </section>
+    <script>window.RACE_CHART_DATA = {{ chart_data|tojson }};
+    window.RACE_CHART_API = {{ (url_for('public_results_chart', slug=public_slug) if public_view else url_for('results_chart'))|tojson }};
+    window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target, 'include_auto': '1' if include_auto else '0'}|tojson }};</script>
+    <script src="{{ url_for('static', filename='race-chart.js') }}"></script>
+    {% endif %}
 
     {% if qr_svg %}
         <div class="qr-card">

@@ -43,7 +43,7 @@ PUBLIC_ENDPOINTS = {
     'downloads_page', 'update_check', 'release_file', 'startlist_public',
     'sync_page', 'sync_pull', 'sync_preview', 'sync_push',
     'sync_competitions', 'sync_export', 'sync_import', 'sync_unfreeze', 'sync_rollback', 'sync_status',
-    'public_hub', 'public_results', 'public_results_details', 'public_results_export',
+    'public_hub', 'public_results', 'public_results_details', 'public_results_chart', 'public_results_export',
     'public_live', 'public_live_data', 'public_startlist',
     'index', 'select_competition', 'manual_select',
     'manage_page', 'manage_login', 'manage_logout', 'manage_create',

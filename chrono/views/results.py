@@ -5,7 +5,7 @@ import io
 import re
 from datetime import datetime
 
-from flask import flash, make_response, redirect, render_template, request, send_file, url_for
+from flask import flash, jsonify, make_response, redirect, render_template, request, send_file, url_for
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
@@ -17,8 +17,8 @@ from chrono.timing import (_build_results_detail)
 from chrono.catalog import (_to_float)
 from chrono.penalties import has_penalties
 from chrono.results_helpers import (
-    _build_protocol, _fetch_weather, _geocode_city, _prepare_results_data, _results_response,
-    _save_proto_settings,
+    _build_chart_data, _build_protocol, _fetch_weather, _geocode_city, _prepare_results_data,
+    _results_response, _save_proto_settings,
 )
 
 
@@ -47,6 +47,21 @@ def results_details():
             resp.headers['X-Heat-Status'] = heat['status']
         return resp
     finally: conn.close()
+
+
+def results_chart():
+    """JSON для автообновления графика гонки."""
+    cid = request.args.get('cid', type=int)
+    target = request.args.get('target', '').strip()
+    include_auto = request.args.get('include_auto', '1') == '1'
+    if not cid or not target:
+        return jsonify({'categories': [], 'title': ''})
+    conn = get_db()
+    try:
+        _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
+        return jsonify(_build_chart_data(details, info))
+    finally:
+        conn.close()
 
 
 def _results_export_response(conn, cid, target, include_auto):
@@ -318,6 +333,7 @@ def summary_page():
 RULES = [
     ('/results', 'results_page', results_page, ['GET']),
     ('/results/details', 'results_details', results_details, ['GET']),
+    ('/results/chart', 'results_chart', results_chart, ['GET']),
     ('/results/export', 'results_export', results_export, ['GET']),
     ('/logs', 'logs_page', logs_page, ['GET']),
     ('/competition/weather/fetch', 'weather_fetch', weather_fetch, ['POST']),

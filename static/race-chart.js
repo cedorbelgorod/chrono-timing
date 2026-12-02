@@ -1,0 +1,296 @@
+(function () {
+    const root = document.getElementById('race-chart');
+    let data = window.RACE_CHART_DATA;
+    if (!root || !data || !data.categories || !data.categories.length) return;
+
+    const COLORS = ['#2563eb','#dc2626','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5','#0d9488','#9333ea'];
+    const SHADES = [0, 0.28, -0.22, 0.45, -0.35, 0.15, -0.12, 0.55, -0.45, 0.35, -0.3];
+    const svg = document.getElementById('race-chart-svg');
+    const meta = document.getElementById('race-chart-meta');
+    const legend = document.getElementById('race-chart-legend');
+    const note = document.getElementById('race-chart-note');
+    const outlierBox = document.getElementById('race-chart-outliers');
+    const modeSel = document.getElementById('race-chart-mode');
+    const robustChk = document.getElementById('race-chart-robust');
+
+    let mode = data.categories.length > 1 ? 'all' : '0';
+    let tab = 'gap';
+    let robust = true;
+
+    function hexToRgb(h) { h = h.replace('#', ''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+    function mix(hex, target, amount) {
+        const a = hexToRgb(hex), b = hexToRgb(target);
+        return '#' + a.map((v,i) => Math.round(v + (b[i]-v)*amount).toString(16).padStart(2,'0')).join('');
+    }
+    function shade(hex, amount) { return amount >= 0 ? mix(hex, '#ffffff', amount) : mix(hex, '#000000', -amount); }
+    function fmt(s) {
+        if (s == null) return '—';
+        const m = Math.floor(s / 60), sec = Math.round(s % 60);
+        return m + ':' + String(sec).padStart(2, '0');
+    }
+    function shortName(n) {
+        const parts = (n || '').replace(/\(.*?\)/g, '').replace(/\s[МЖ]\s*$/,'').trim().split(/\s+/);
+        return parts[0] + (parts[1] ? ' ' + parts[1][0] + '.' : '');
+    }
+    function svgEl(tag, attrs, text) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.entries(attrs || {}).forEach(([k,v]) => el.setAttribute(k, v));
+        if (text !== undefined) el.textContent = text;
+        return el;
+    }
+    function cats() { return mode === 'all' ? data.categories : [data.categories[+mode]]; }
+    function allRows() {
+        const out = [];
+        cats().forEach(c => c.rows.forEach(r => out.push({...r, cat: c.name, laps: c.laps})));
+        return out;
+    }
+    function maxLaps() { return Math.max(...cats().map(c => c.laps)); }
+    function gapLabels(n) {
+        return ['Старт', ...Array.from({length:n}, (_,i) => (i === n-1 && mode !== 'all') ? 'Финиш' : 'Круг ' + (i+1))];
+    }
+    function lapLabels(n) { return Array.from({length:n}, (_,i) => 'Круг ' + (i+1)); }
+    function rowsColor(rows) {
+        return rows.map(r => {
+            const ci = Math.max(0, data.categories.findIndex(c => c.name === r.cat));
+            const base = COLORS[ci % COLORS.length];
+            const cat = data.categories[ci];
+            const pIdx = cat ? Math.max(0, cat.rows.findIndex(x => x.number === r.number && x.name === r.name)) : 0;
+            return {...r, color: shade(base, SHADES[pIdx % SHADES.length])};
+        });
+    }
+    function renderLegend(rows) {
+        legend.innerHTML = '';
+        if (mode === 'all') {
+            data.categories.forEach((c, i) => {
+                const sp = document.createElement('span');
+                sp.innerHTML = '<i class="rc-dot" style="background:' + COLORS[i % COLORS.length] + '"></i> ' + c.name;
+                legend.appendChild(sp);
+            });
+            const hint = document.createElement('span');
+            hint.style.marginLeft = 'auto';
+            hint.style.color = '#9ca3af';
+            hint.textContent = 'цвет категории, оттенки — участники';
+            legend.appendChild(hint);
+            return;
+        }
+        rows.forEach(r => {
+            const sp = document.createElement('span');
+            sp.innerHTML = '<i class="rc-dot" style="background:' + r.color + '"></i> №' + r.number + ' ' + shortName(r.name);
+            legend.appendChild(sp);
+        });
+    }
+    function quantile(sorted, p) { return sorted[Math.floor((sorted.length - 1) * p)]; }
+    function robustCut(values) {
+        const s = values.filter(v => v != null).sort((a,b) => a - b);
+        if (s.length < 5) return Infinity;
+        const q1 = quantile(s, 0.25), q3 = quantile(s, 0.75);
+        return q3 + 1.5 * (q3 - q1);
+    }
+    function applyRobust(rows, valsOf) {
+        if (!robust) return {rows, hidden: []};
+        const values = rows.flatMap(r => valsOf(r).filter(v => v != null));
+        const cut = robustCut(values);
+        if (!isFinite(cut)) return {rows, hidden: []};
+        const hidden = rows.filter(r => Math.max(...valsOf(r).filter(v => v != null)) > cut);
+        return {rows: rows.filter(r => hidden.indexOf(r) < 0), hidden};
+    }
+    function showOutliers(hidden) {
+        if (!hidden.length) { outlierBox.style.display = 'none'; outlierBox.innerHTML = ''; return; }
+        outlierBox.style.display = 'block';
+        outlierBox.innerHTML = '<b>Вне шкалы (' + hidden.length + '):</b> ' +
+            hidden.map(r => '№' + r.number + ' ' + shortName(r.name) + ' — ' + fmt(Math.max(...r.vals.filter(v => v != null)))).join(' · ') +
+            ' <span style="opacity:.8">— снимите «Убирать выбросы», чтобы увидеть полностью</span>';
+    }
+    function drawEndLabels(items, H, xMax) {
+        items.sort((a,b) => a.y - b.y);
+        let prev = -1e9;
+        items.forEach(it => { it.y = Math.max(it.y, prev + 14); prev = it.y; });
+        const overflow = items.length ? items[items.length - 1].y - (H - 18) : 0;
+        if (overflow > 0) items.forEach(it => { it.y -= overflow; });
+        items.forEach(it => svg.appendChild(svgEl('text', {x: it.x + 10, y: it.y + 4, 'font-size': 12, fill: it.color, 'font-weight': 700}, it.text)));
+    }
+
+    function gapData() {
+        const all = rowsColor(allRows()), n = maxLaps();
+        all.forEach(r => {
+            r.vals = [0];
+            for (let i = 0; i < n; i++) {
+                if (r.split[i] == null) break;
+                const times = all.filter(x => x.split[i] != null).map(x => x.split[i]);
+                const lead = Math.min(...times);
+                r.vals.push(r.split[i] - lead);
+            }
+        });
+        const filtered = applyRobust(all, r => r.vals);
+        return {rows: filtered.rows, hidden: filtered.hidden, n};
+    }
+    function renderGap() {
+        const {rows, hidden, n} = gapData();
+        const labs = gapLabels(n), W = 980, H = 420, L = 58, R = 150, T = 24, B = 44;
+        svg.innerHTML = '';
+        const all = rows.flatMap(r => r.vals).filter(v => v != null);
+        const max = Math.max(10, Math.max(...all) * 1.12);
+        const xs = i => L + (i * (W - L - R) / (labs.length - 1));
+        const ys = v => T + ((v / max) * (H - T - B));
+        for (let i = 0; i <= 4; i++) {
+            const v = max * i / 4, y = ys(v);
+            svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, stroke:'#eef0f3'}));
+            svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#9ca3af'}, Math.round(v) + ' с'));
+        }
+        labs.forEach((l, i) => svg.appendChild(svgEl('text', {x:xs(i), y:H-14, 'text-anchor':'middle', 'font-size':11, fill:'#6b7280'}, l)));
+        const endLabels = [];
+        rows.forEach(r => {
+            const pts = r.vals.map((v, i) => [xs(i), ys(v), v]);
+            if (pts.length < 2) return;
+            svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}));
+            pts.forEach(([x,y,v], i) => {
+                const c = svgEl('circle', {cx:x, cy:y, r:4, fill:'#fff', stroke:r.color, 'stroke-width':2});
+                c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · ' + (i === pts.length-1 ? 'финиш' : labs[i]) + ': ' + (v === 0 ? 'лидер' : '+' + fmt(v))));
+                svg.appendChild(c);
+            });
+            if (rows.length <= 8) {
+                const last = pts[pts.length - 1];
+                endLabels.push({x:last[0], y:last[1], color:r.color, text:'№' + r.number + ' ' + shortName(r.name)});
+            }
+        });
+        drawEndLabels(endLabels, H);
+        meta.textContent = data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name) +
+            ' · участников: ' + rows.length + ' · категорий: ' + cats().length;
+        note.textContent = 'Y — секунды отставания от лучшего времени на этом круге. 0 сверху. Последняя точка — финиш участника.' + (mode === 'all' ? ' Цвет — категория, оттенки — участники.' : '');
+        showOutliers(hidden);
+        renderLegend(rows);
+    }
+
+    function lapsData() {
+        const rows = rowsColor(allRows());
+        rows.forEach(r => {
+            r.vals = [];
+            for (let i = 0; i < r.split.length; i++) {
+                if (r.split[i] == null) break;
+                r.vals.push(i === 0 ? r.split[i] : r.split[i] - r.split[i-1]);
+            }
+        });
+        const filtered = applyRobust(rows, r => r.vals);
+        return {rows: filtered.rows, hidden: filtered.hidden};
+    }
+    function renderLaps() {
+        const {rows, hidden} = lapsData(), n = maxLaps(), labs = lapLabels(n);
+        const W = 980, H = 420, L = 58, R = 150, T = 24, B = 44;
+        svg.innerHTML = '';
+        const vals = rows.flatMap(r => r.vals).filter(v => v != null);
+        const lo = Math.min(...vals), hi = Math.max(...vals);
+        const pad = Math.max(2, (hi - lo) * 0.08);
+        const min = Math.max(0, lo - pad), max = hi + pad;
+        const xs = i => L + (i * (W - L - R) / Math.max(1, labs.length - 1));
+        const ys = v => T + (((v - min) / (max - min)) * (H - T - B));
+        for (let i = 0; i <= 4; i++) {
+            const v = min + (max - min) * i / 4, y = ys(v);
+            svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, stroke:'#eef0f3'}));
+            svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#9ca3af'}, fmt(Math.round(v))));
+        }
+        labs.forEach((l, i) => svg.appendChild(svgEl('text', {x:xs(i), y:H-14, 'text-anchor':'middle', 'font-size':11, fill:'#6b7280'}, l)));
+        const endLabels = [];
+        rows.forEach(r => {
+            const pts = r.vals.map((v, i) => [xs(i), ys(v), v]);
+            if (pts.length < 2) return;
+            svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2}));
+            pts.forEach(([x,y,v], i) => {
+                const c = svgEl('circle', {cx:x, cy:y, r:4, fill:'#fff', stroke:r.color, 'stroke-width':2});
+                c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · Круг ' + (i+1) + ': ' + fmt(v)));
+                svg.appendChild(c);
+            });
+            if (rows.length <= 8) {
+                const last = pts[pts.length - 1];
+                endLabels.push({x:last[0], y:last[1], color:r.color, text:'№' + r.number + ' ' + shortName(r.name)});
+            }
+        });
+        drawEndLabels(endLabels, H);
+        meta.textContent = 'Время кругов · ' + data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name) +
+            ' · участников: ' + rows.length;
+        note.textContent = 'Точка — время круга, а не момент старта. Первая точка — круг 1; все участники стартовали вместе.';
+        showOutliers(hidden);
+        renderLegend(rows);
+    }
+
+    function renderFinish() {
+        const rows = rowsColor(allRows());
+        const diffDist = new Set(rows.map(r => r.split.length)).size > 1;
+        svg.innerHTML = '';
+        if (diffDist) {
+            const finished = rows.filter(r => r.split[r.split.length-1] != null)
+                .sort((a,b) => a.split[a.split.length-1] - b.split[b.split.length-1]);
+            const W = 980, H = 420, L = 58, R = 170, T = 24, B = 44;
+            const max = Math.max(...finished.map(r => r.split[r.split.length-1])) * 1.05;
+            const ys = i => T + (i * (H - T - B) / Math.max(1, finished.length - 1));
+            finished.forEach((r, i) => {
+                const y = ys(i), fin = r.split[r.split.length-1];
+                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#6b7280'}, '№' + r.number));
+                svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, fill:'#f3f4f6'}));
+                svg.appendChild(svgEl('rect', {x:L, y:y-9, width:Math.max(2, (fin/max)*(W-L-R)), height:18, rx:9, fill:r.color}));
+                svg.appendChild(svgEl('text', {x:L+8, y:y+4, 'font-size':12, fill:'#fff', 'font-weight':700}, shortName(r.name) + ' · ' + r.split.length + ' кр.'));
+                svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, fill:'#374151', 'font-weight':700}, fmt(fin)));
+            });
+            meta.textContent = 'Финиш · ' + data.title + ' · общий старт · разные дистанции';
+            note.textContent = 'В общем старте категории едут разное число кругов — показано время финиша и дистанция.';
+            renderLegend(finished);
+        } else {
+            const n = maxLaps();
+            const leader = Math.min(...rows.map(r => r.split[n-1] != null ? r.split[n-1] : 1e9));
+            rows.forEach(r => { r.gap = (r.split[r.split.length-1] || leader) - leader; });
+            rows.sort((a,b) => a.gap - b.gap);
+            const W = 980, L = 58, R = 170, T = 24, B = 44;
+            const max = Math.max(10, ...rows.map(r => r.gap)) * 1.1;
+            const ys = i => T + (i * (420 - T - B) / Math.max(1, rows.length - 1));
+            rows.forEach((r, i) => {
+                const y = ys(i);
+                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#6b7280'}, '№' + r.number));
+                svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, fill:'#f3f4f6'}));
+                svg.appendChild(svgEl('rect', {x:L, y:y-9, width:Math.max(2, (r.gap/max)*(W-L-R)), height:18, rx:9, fill:r.color}));
+                svg.appendChild(svgEl('text', {x:L+8, y:y+4, 'font-size':12, fill:'#fff', 'font-weight':700}, shortName(r.name)));
+                svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, fill:'#374151', 'font-weight':700}, r.gap ? ('+' + fmt(r.gap)) : 'лидер'));
+            });
+            meta.textContent = 'Финиш · ' + data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name);
+            note.textContent = 'Итоговое отставание от победителя.';
+            renderLegend(rows);
+        }
+    }
+    function render() {
+        if (tab === 'gap') renderGap(); else if (tab === 'laps') renderLaps(); else renderFinish();
+    }
+
+    if (modeSel) {
+        const all = document.createElement('option');
+        all.value = 'all';
+        all.textContent = 'Общий старт (все категории)';
+        modeSel.appendChild(all);
+        data.categories.forEach((c, i) => {
+            const o = document.createElement('option');
+            o.value = i;
+            o.textContent = c.name;
+            modeSel.appendChild(o);
+        });
+        modeSel.value = mode;
+        modeSel.addEventListener('change', () => { mode = modeSel.value; render(); });
+    }
+    if (robustChk) robustChk.addEventListener('change', e => { robust = e.target.checked; render(); });
+    root.querySelectorAll('.rc-tab').forEach(b => b.addEventListener('click', () => {
+        tab = b.dataset.tab;
+        root.querySelectorAll('.rc-tab').forEach(x => x.classList.toggle('on', x === b));
+        render();
+    }));
+    async function refreshChart() {
+        if (!window.RACE_CHART_API) return;
+        try {
+            const q = new URLSearchParams(window.RACE_CHART_QUERY || {});
+            const resp = await fetch(window.RACE_CHART_API + '?' + q.toString(), {cache: 'no-store'});
+            if (!resp.ok) return;
+            const next = await resp.json();
+            if (!next || !next.categories || !next.categories.length) return;
+            data = next;
+            if (mode !== 'all' && +mode >= data.categories.length) mode = 'all';
+            render();
+        } catch (e) { /* тихо: следующая попытка через 10 с */ }
+    }
+    setInterval(refreshChart, 10000);
+    render();
+})();
