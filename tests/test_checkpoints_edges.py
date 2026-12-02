@@ -204,6 +204,45 @@ class CheckpointEdgeTest(ChronoTestCase):
         self.assertEqual(self.conn.execute(
             'SELECT COUNT(*) FROM race_splits WHERE race_id = ?', (rid,)).fetchone()[0], 0)
 
+    def test_checkpoint_list_filters_multiple_starts(self):
+        cp = self._cp('Мост', '50')
+        self.login_admin()
+        cid = self.comp['id']
+        cat1 = self.add_category('Категория 1', 2, 1)
+        cat2 = self.add_category('Категория 2', 2, 2)
+        p1 = self.add_participant(7, 'Первый', cat1)
+        p2 = self.add_participant(8, 'Второй', cat2)
+        h1 = self.add_heat(number=1, fmt='itt')
+        h2 = self.add_heat(number=2, fmt='itt')
+        self.add_to_heat(h1, [p1])
+        self.add_to_heat(h2, [p2])
+        start = datetime.now() - timedelta(minutes=5)
+        with self.conn:
+            for hid, pid in ((h1, p1), (h2, p2)):
+                self.conn.execute("UPDATE heats SET status = 'running' WHERE id = ?", (hid,))
+                self.conn.execute(
+                    "INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, "
+                    "start_time, status) VALUES (?, ?, ?, 2, 2, ?, 'running')",
+                    (pid, cid, hid, _iso(start)))
+        with self.conn:
+            self.conn.execute('INSERT INTO heat_checkpoints (heat_id, checkpoint_id) VALUES (?, ?)', (h1, cp['id']))
+        html = self.client.get(f'/manual?point={cp["id"]}').get_data(as_text=True)
+        self.assertIn('Первый', html)
+        self.assertNotIn('Второй', html)
+        denied = self._mark_participant(cp, '8')
+        self.assertFalse(denied['ok'])
+        with self.conn:
+            self.conn.execute('INSERT INTO heat_checkpoints (heat_id, checkpoint_id) VALUES (?, ?)', (h2, cp['id']))
+        html = self.client.get(f'/manual?point={cp["id"]}').get_data(as_text=True)
+        self.assertIn('Первый', html)
+        self.assertIn('Второй', html)
+        self.assertTrue(self._mark_participant(cp, '8')['ok'])
+
+    def _mark_participant(self, cp, number):
+        return self.client.post('/manual/checkpoint', data={
+            'competition_id': str(self.comp['id']), 'checkpoint_id': str(cp['id']),
+            'number': number, 'json': '1'}).get_json()
+
     def test_finish_on_leader_uses_actual_limit(self):
         cp = self._cp('Мост', '50')
         hid, rid, _ = self._race(laps=2)

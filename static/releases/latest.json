@@ -1,15 +1,15 @@
 {
-  "version": "1.7.9",
+  "version": "1.7.10",
   "date": "2026-12-02",
-  "notes": "1.7.9: выбор отсечек перенесён в «Параметры старта».",
+  "notes": "1.7.10: список отсечки показывает только участников своих стартов; несколько стартов фильтруются корректно.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.9.zip",
-    "sha256": "ea78ee85b0acd32047fa7c2be86466ff60c0c8b811e067742c3744770ed65dfc",
-    "size": 378524
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.10.zip",
+    "sha256": "286893039dfc48d5835fa32efa1d69cf9e600ff125f669f9f7df66a5d064c226",
+    "size": 378576
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.9.tar.gz",
-    "sha256": "aed7e986c7bb2565d698ffdfdca97c26c3aaeecf3d61d8f37a34876745a2a0b6",
-    "size": 312282
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.10.tar.gz",
+    "sha256": "5c2c4104068c2efa5ebc5058a047dd98add0cdf0b9c958209b973053a49e2d27",
+    "size": 312346
   }
 }

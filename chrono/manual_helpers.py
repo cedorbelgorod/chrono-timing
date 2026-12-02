@@ -77,6 +77,10 @@ def _get_manual_data(conn, cid, checkpoint_id=None):
         active_races = [prepare_race(r, conn, laps_rows=laps_map.get(r['id'], []), include_auto=True) for r in races_rows]
 
         active_races = [r for r in active_races if r['status'] == 'running']
+        if checkpoint_id:
+            used_heats = {row['heat_id'] for row in conn.execute(
+                'SELECT heat_id FROM heat_checkpoints WHERE checkpoint_id = ?', (checkpoint_id,)).fetchall()}
+            active_races = [r for r in active_races if r['heat_id'] in used_heats]
 
         heat_splits = {}
         for r in active_races:
