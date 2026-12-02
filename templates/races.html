@@ -75,6 +75,17 @@
                     <input type="number" class="ch-num" name="min_lap_time" value="{{ heat_defaults.min_lap_time }}" min="0" step="1">
                     <small>сек</small>
                 </label>
+                {% if checkpoints %}
+                <div class="ch-cp-params">
+                    <span class="ch-cp-title">Отсечки <small>(до 3)</small></span>
+                    {% for cp in checkpoints %}
+                    <label class="ch-switch ch-cp-check">
+                        <input type="checkbox" name="checkpoint_id" value="{{ cp.id }}">
+                        <span>{{ cp.name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% endif %}
             </div>
 
             <div class="ch-foot">
@@ -282,6 +293,10 @@
 }
 .ch-empty { color: #6b7280; text-align: center; padding: 44px 12px; font-size: 14px; }
 
+.ch-cp-params { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0 0; border-top: 1px solid #eef0f3; margin-top: 4px; }
+.ch-cp-title { font-size: 12px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+.ch-cp-title small { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.ch-cp-check { cursor: pointer; }
 .ch-params {
     border-top: 1px solid #e5e7eb; padding: 14px 20px;
     display: flex; gap: 26px; flex-wrap: wrap; background: #fcfcfd;

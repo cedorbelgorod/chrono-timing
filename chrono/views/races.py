@@ -24,7 +24,7 @@ from chrono.utils import (_fmt_start_at, _new_startlist_token, format_secs)
 from chrono.ratings import (_active_rating_column, _rating_for, _ratings_index)
 from chrono.catalog import (_category_participants, _parse_duration, _tags_by_number)
 from chrono.manual_helpers import (_log_timing)
-from chrono.checkpoints import list_checkpoints
+from chrono.checkpoints import list_checkpoints, set_heat_checkpoints
 from chrono.results_helpers import (_base_url)
 
 
@@ -145,6 +145,7 @@ def heat_create():
     min_lap_time = request.form.get('min_lap_time', type=float)
     if min_lap_time is None or min_lap_time < 0: min_lap_time = 5.0
     heat_name = (request.form.get('name') or '').strip()[:120] or None
+    checkpoint_ids = request.form.getlist('checkpoint_id', type=int)
     start_now = request.form.get('start_now') == '1'
     if not cid or not participant_ids: flash('Выберите хотя бы одного участника', 'error'); return redirect(url_for('races_page', cid=cid))
     conn = get_db()
@@ -175,10 +176,22 @@ def heat_create():
             valid_cats = conn.execute(f'SELECT id FROM categories WHERE id IN ({cat_ph}) AND competition_id = ? AND id NOT IN (SELECT hc.category_id FROM heat_categories hc JOIN heats h ON h.id = hc.heat_id WHERE h.competition_id = ?)', category_ids + [cid, cid]).fetchall()
             if len(valid_cats) != len(category_ids): flash('Некоторые категории уже в стартах', 'error'); return redirect(url_for('races_page', cid=cid))
         new_num = conn.execute('SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?', (cid,)).fetchone()[0] + 1
+        if len(set(checkpoint_ids)) > 3:
+            flash('На старт можно выбрать не больше трёх отсечек', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if checkpoint_ids:
+            cps = conn.execute(
+                f'SELECT id FROM checkpoints WHERE competition_id = ? AND active = 1 AND id IN '
+                f'({",".join("?" for _ in checkpoint_ids)})', (cid, *checkpoint_ids)).fetchall()
+            if len(cps) != len(set(checkpoint_ids)):
+                flash('Отсечка не найдена или отключена', 'error')
+                return redirect(url_for('races_page', cid=cid))
         active_count, dns_count, selected_set = 0, 0, set(participant_ids)
         with conn:
             spec = _parse_sort_spec(get_cached_setting('default_start_order', DEFAULT_START_ORDER))
             hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, auto_enabled, format, start_order, start_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, auto_enabled, heat_fmt, _format_sort_spec(spec), 'asc')).lastrowid
+            if checkpoint_ids:
+                set_heat_checkpoints(conn, hid, checkpoint_ids)
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
             group_ids = list(category_ids) + ([0] if has_no_category else [])
             rating_column = _active_rating_column()

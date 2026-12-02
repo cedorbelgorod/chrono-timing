@@ -91,6 +91,22 @@ class CheckpointsTest(ChronoTestCase):
                 self.conn.execute('INSERT INTO heat_checkpoints (heat_id, checkpoint_id) VALUES (?, ?)',
                                   (hid, cid))
 
+    def test_checkpoints_selected_on_heat_creation(self):
+        cp = self._add_cp('Мост', '50')
+        self.login_admin()
+        cat = self.add_category('Категория', 2, 1)
+        pid = self.add_participant(7, 'Тестовый Спортсмен', cat)
+        self.client.post('/races/create_heat', data={
+            'competition_id': str(self.comp['id']), 'name': 'Новый старт',
+            'participant_ids': [str(pid)], 'min_lap_time': '0',
+            'checkpoint_id': [str(cp['id'])]})
+        hid = self.conn.execute('SELECT MAX(id) FROM heats').fetchone()[0]
+        rows = self.conn.execute('SELECT checkpoint_id FROM heat_checkpoints WHERE heat_id = ?', (hid,)).fetchall()
+        self.assertEqual([r['checkpoint_id'] for r in rows], [cp['id']])
+        html = self.client.get('/races').get_data(as_text=True)
+        self.assertIn('ch-cp-params', html)
+        self.assertIn('Мост', html)
+
     def test_checkpoint_selected_for_heat(self):
         cp = self._add_cp('Мост', '50')
         hid, rid = self._race()
