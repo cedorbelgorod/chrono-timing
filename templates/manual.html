@@ -103,7 +103,7 @@
                        placeholder="Номер или 8,15" inputmode="decimal"
                        pattern="[0-9,. ]*" required autocomplete="off"
                        autofocus>
-                <button type="submit">{{ 'ОТМЕТИТЬ' if selected_point else 'ВВОД' }}</button>
+                <button type="submit">{{ selected_point.name|upper if selected_point else 'ВВОД' }}</button>
             </form>
         </div>
         <div class="m-mass-hint">{{ 'Несколько номеров через запятую или точку — массовая отметка отсечки' if selected_point else 'Несколько номеров через запятую или точку — массовый финиш (шаг 0,1 с)' }}</div>
@@ -759,7 +759,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const btn = row.querySelector('.m-tap');
         if (btn) {
-            btn.textContent = 'ОТМЕТИТЬ' + (st.cpLaps >= st.total ? ' · ФИНИШНЫЙ КРУГ' : '');
+            btn.textContent = CHECKPOINT_NAME.toUpperCase() + ' ' + (st.cpLaps >= st.total ? 'ФИН.' : st.cpLaps);
         }
     }
 

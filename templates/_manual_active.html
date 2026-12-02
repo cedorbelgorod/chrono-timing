@@ -84,9 +84,10 @@
                     <input type="hidden" name="number" value="{{ r.number or "" }}">
                     <input type="hidden" name="json" value="1">
                     {% if selected_point %}<input type="hidden" name="checkpoint_id" value="{{ selected_point.id }}">{% endif %}
-                    <button type="submit" class="m-tap {{ 'm-tap-finish' if (is_last and not selected_point) else 'm-tap-lap' }}">
+                    <button type="submit" class="m-tap {{ 'm-tap-finish' if ((selected_point and cp_lap >= r.laps_total) or (not selected_point and is_last)) else 'm-tap-lap' }}"
+                            title="{{ selected_point.name if selected_point else '' }}">
                         {% if selected_point %}
-                            ОТМЕТИТЬ{% if cp_lap >= r.laps_total %} · ФИНИШНЫЙ КРУГ{% endif %}
+                            {{ selected_point.name|upper }} {{ 'ФИН.' if cp_lap >= r.laps_total else cp_lap }}
                         {% elif is_last %}
                             ФИНИШ {% if r.finish_on_leader %}🏁{% endif %}
                         {% else %}

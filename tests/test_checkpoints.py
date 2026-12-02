@@ -129,7 +129,7 @@ class CheckpointsTest(ChronoTestCase):
         hid, rid = self._race()
         self._select_cp(hid, cp['id'])
         html = self.client.get(f'/manual?point={cp["id"]}').get_data(as_text=True)
-        self.assertIn('ОТМЕТИТЬ', html)
+        self.assertIn('МОСТ', html)
         self.assertIn('Мост', html)
         self.assertIn(f'name="checkpoint_id" value="{cp["id"]}"', html)
         self.assertNotIn('ВВОД</button>', html)
@@ -230,7 +230,7 @@ class CheckpointsTest(ChronoTestCase):
         self.assertIn(cp2['name'], html)
         picked = self.client.get(f'/manual?point={cp1["id"]}').get_data(as_text=True)
         self.assertNotIn('Где вы стоите?', picked)
-        self.assertIn('ОТМЕТИТЬ', picked)
+        self.assertIn('МОСТ 1', picked)
 
     def test_used_checkpoint_cannot_be_deleted(self):
         cp = self._add_cp('Мост', '50')

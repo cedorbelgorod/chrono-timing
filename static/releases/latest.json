@@ -1,15 +1,15 @@
 {
-  "version": "1.7.6",
+  "version": "1.7.7",
   "date": "2026-12-02",
-  "notes": "1.7.6: краевые случаи отсечек — пропуски, дубли, случайные фиксации, DNF и финиш после лидера.",
+  "notes": "1.7.7: на кнопке отсечки показывается её название, номер круга или ФИН.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.6.zip",
-    "sha256": "dff1e47369cc517183562368e001b5b0a526d4207a8554d6eabbe26e0674815a",
-    "size": 378386
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.7.zip",
+    "sha256": "40e54af533184f4de4825780377bf19c5a8d383794c29cdf2e0f8c4930d11d5e",
+    "size": 378406
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.6.tar.gz",
-    "sha256": "9580ed8a024b1e2beb0b7ac283cb6ae44adf65da6cfa2c2518fc701f3d514405",
-    "size": 312146
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.7.tar.gz",
+    "sha256": "378dbbd0576a61bc0e244421c2c71a3504e105ac709a5f409e7153e156f45ac7",
+    "size": 312129
   }
 }
