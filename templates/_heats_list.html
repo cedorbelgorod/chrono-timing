@@ -220,27 +220,34 @@
                 </div>
 
                 <div class="heat-body">
-                    {% if h.checkpoints %}
-                    <div class="heat-checkpoints">
-                        <span class="heat-cp-label">Отсечки:</span>
-                        {% for cp in h.checkpoints %}
-                        <span class="badge heat-cp-badge">{{ cp.name }}</span>
-                        {% endfor %}
-                    </div>
-                    {% endif %}
-                    {% if h.status == 'pending' and checkpoints %}
-                    <form method="post" action="{{ url_for('heat_checkpoints_save', hid=h.id) }}" class="heat-cp-form">
-                        <span class="heat-cp-label">Выбрать отсечки:</span>
-                        {% set selected_ids = h.checkpoints|map(attribute='id')|list %}
-                        {% for cp in checkpoints %}
-                        <label class="heat-cp-check">
-                            <input type="checkbox" name="checkpoint_id" value="{{ cp.id }}"
-                                   {% if cp.id in selected_ids %}checked{% endif %}>
-                            {{ cp.name }}
-                        </label>
-                        {% endfor %}
-                        <button type="submit" class="btn btn-sm btn-ghost">Сохранить</button>
-                    </form>
+                    {% if checkpoints or h.checkpoints %}
+                    <details class="heat-params">
+                        <summary>Параметры старта{% if h.checkpoints %} · отсечек: {{ h.checkpoints|length }}{% endif %}</summary>
+                        <div class="heat-params-body">
+                            {% if h.checkpoints %}
+                            <div class="heat-checkpoints">
+                                <span class="heat-cp-label">Отсечки:</span>
+                                {% for cp in h.checkpoints %}
+                                <span class="badge heat-cp-badge">{{ cp.name }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            {% if h.status == 'pending' and checkpoints %}
+                            <form method="post" action="{{ url_for('heat_checkpoints_save', hid=h.id) }}" class="heat-cp-form">
+                                <span class="heat-cp-label">Выбрать отсечки:</span>
+                                {% set selected_ids = h.checkpoints|map(attribute='id')|list %}
+                                {% for cp in checkpoints %}
+                                <label class="heat-cp-check">
+                                    <input type="checkbox" name="checkpoint_id" value="{{ cp.id }}"
+                                           {% if cp.id in selected_ids %}checked{% endif %}>
+                                    {{ cp.name }}
+                                </label>
+                                {% endfor %}
+                                <button type="submit" class="btn btn-sm btn-ghost">Сохранить</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </details>
                     {% endif %}
                     {% if h.status == 'pending' %}
                         {% if h.is_itt %}
