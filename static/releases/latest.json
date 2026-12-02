@@ -1,15 +1,15 @@
 {
-  "version": "1.7.1",
+  "version": "1.7.2",
   "date": "2026-12-02",
-  "notes": "1.7.1: отсечки — сохранение выбранной точки, ETA на табло, офлайн DNF и проверка переключения соревнований.",
+  "notes": "1.7.2: пункт «Отсечки» добавлен в верхнее меню соревнования.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.1.zip",
-    "sha256": "16fbc6ab41f0ac9323141516fd2412c50b68e3ef4e7269fc92bc4e745d3cfd70",
-    "size": 375957
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.2.zip",
+    "sha256": "65fff328bfc706339900b3b65c242681493f22327e5b59a4597864f36a13c2e2",
+    "size": 375981
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.1.tar.gz",
-    "sha256": "0e10cc2610bd5af2619f41b6acb7ed7095a923b86fbbafae0044b0d4918a2028",
-    "size": 310677
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.2.tar.gz",
+    "sha256": "fe73ee4e00b1a65b606aa8bd0633a6e75f937a9da3c90c9b69c9784608e5d4c1",
+    "size": 310713
   }
 }

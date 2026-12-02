@@ -540,6 +540,7 @@
             <div class="nav-menu">
                 {% if current_cid %}
                     <a class="{{ 'on' if ep.startswith('categor') }}" href="{{ url_for('categories_list', cid=current_cid) }}">🗂️ Категории</a>
+                    <a class="{{ 'on' if ep.startswith('checkpoint') }}" href="{{ url_for('checkpoints_page') }}">📍 Отсечки</a>
                     <a class="{{ 'on' if ep.startswith('participant') }}" href="{{ url_for('participants_list', cid=current_cid) }}">👥 Участники</a>
                     <a class="{{ 'on' if ep.startswith('numbers_page') }}" href="{{ url_for('numbers_page', cid=current_cid) }}">🔢 Выдать номера</a>
                     <a class="{{ 'on' if ep.startswith('bib_tags_page') }}" href="{{ url_for('bib_tags_page', cid=current_cid) }}">📡 Метки</a>
