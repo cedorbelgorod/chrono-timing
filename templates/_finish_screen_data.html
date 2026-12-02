@@ -59,7 +59,10 @@
                             {{ r.gap_display or '' }}
                         </td>
                         <td class="fs-eta">
-                            {% if r.status == 'running' and r.laps|length >= 1 and r.eta_finish_10 is not none %}
+                            {% if r.status == 'running' and r.eta_finish_10 is not none %}
+                                {% if r.eta_next_10 is defined and r.eta_next_10 and not r.is_finishing %}
+                                    <small>{{ r.next_event_label }}: {% if r.eta_next_10 == 'сейчас' %}сейчас{% else %}через {{ r.eta_next_10 }}{% endif %}</small><br>
+                                {% endif %}
                                 {% if r.eta_finish_10 == 'сейчас' %}сейчас{% else %}через {{ r.eta_finish_10 }}{% endif %}
                             {% else %}
                                 —

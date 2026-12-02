@@ -5,7 +5,8 @@ import sqlite3
 from flask import session
 from chrono.db import _create_timing_log
 from chrono.timing import (_load_laps_by_race, _predict_race, prepare_race)
-from chrono.utils import (_fmt_hms)
+from chrono.checkpoints import checkpoint_eta
+from chrono.utils import (_fmt_eta_short, _fmt_hms)
 
 LOG_SIZE = 8
 
@@ -63,7 +64,7 @@ def _push_manual_log(entry):
     log.insert(0, {'ok': entry.get('ok'), 'number': entry.get('number'), 'time': entry.get('time'), 'action': entry.get('action') or entry.get('message') or ''})
     session['manual_log'] = log[:LOG_SIZE]
 
-def _get_manual_data(conn, cid):
+def _get_manual_data(conn, cid, checkpoint_id=None):
     competition = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
     active_races = []
     if competition:
@@ -84,6 +85,29 @@ def _get_manual_data(conn, cid):
 
         now = datetime.now()
         active_races = [_predict_race(r, now, heat_avg.get(r['heat_id'])) for r in active_races]
+        if checkpoint_id:
+            for r in active_races:
+                eta = checkpoint_eta(conn, r, checkpoint_id, now)
+                if not eta:
+                    continue
+                r['next_event_label'] = eta['next_label']
+                r['eta_next_event_secs'] = eta['next_secs']
+                r['eta_finish_secs'] = eta['finish_secs']
+                r['eta_next_display'] = _fmt_eta_short(eta['next_secs'])
+                r['eta_finish_display'] = _fmt_eta_short(eta['finish_secs'])
+                r['is_finishing'] = eta['is_finishing']
+                r['overdue_next'] = eta['next_secs'] <= 0
+        if checkpoint_id:
+            ids = [r['id'] for r in active_races]
+            counts = {}
+            if ids:
+                rows = conn.execute(
+                    'SELECT race_id, COUNT(*) AS n FROM race_splits '
+                    f'WHERE checkpoint_id = ? AND race_id IN ({",".join("?" for _ in ids)}) '
+                    'GROUP BY race_id', (checkpoint_id, *ids)).fetchall()
+                counts = {row['race_id']: row['n'] for row in rows}
+            for r in active_races:
+                r['checkpoint_laps'] = counts.get(r['id'], 0)
         active_races.sort(key=lambda r: (1, float('inf'), r['number']) if r.get('eta_next_event_secs') is None else (0, r['eta_next_event_secs'], r['number']))
         for r in active_races:
             try:

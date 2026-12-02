@@ -406,6 +406,45 @@ def init_db(path=None):
                 id INTEGER PRIMARY KEY AUTOINCREMENT, race_id INTEGER NOT NULL, lap_number INTEGER NOT NULL,
                 scan_time TEXT NOT NULL, rfid_tag TEXT NOT NULL, FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE, UNIQUE (race_id, lap_number)
             );
+            CREATE TABLE IF NOT EXISTS checkpoints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                relative_pct REAL,
+                relative_pct_manual INTEGER NOT NULL DEFAULT 0,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS heat_checkpoints (
+                heat_id INTEGER NOT NULL,
+                checkpoint_id INTEGER NOT NULL,
+                PRIMARY KEY (heat_id, checkpoint_id),
+                FOREIGN KEY (heat_id) REFERENCES heats(id) ON DELETE CASCADE,
+                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS race_splits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                race_id INTEGER NOT NULL,
+                checkpoint_id INTEGER NOT NULL,
+                lap_number INTEGER NOT NULL,
+                time TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'manual',
+                user_id INTEGER,
+                user_login TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
+                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE,
+                UNIQUE (race_id, checkpoint_id, lap_number)
+            );
+            CREATE TABLE IF NOT EXISTS user_checkpoints (
+                user_id INTEGER NOT NULL,
+                checkpoint_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, checkpoint_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
+            );
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         ''')
         _create_timing_log(conn)
@@ -432,6 +471,10 @@ def init_db(path=None):
             print(f'👤 Создан администратор по умолчанию: {AUTH_USERNAME}', flush=True)
 
         conn.executescript('''
+            CREATE INDEX IF NOT EXISTS idx_checkpoints_competition ON checkpoints(competition_id, active, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_heat_checkpoints_heat ON heat_checkpoints(heat_id);
+            CREATE INDEX IF NOT EXISTS idx_race_splits_race ON race_splits(race_id, checkpoint_id, lap_number);
+            CREATE INDEX IF NOT EXISTS idx_user_checkpoints_user ON user_checkpoints(user_id);
             CREATE INDEX IF NOT EXISTS idx_participants_competition ON participants(competition_id);
             CREATE INDEX IF NOT EXISTS idx_categories_competition   ON categories(competition_id);
             CREATE INDEX IF NOT EXISTS idx_heats_competition        ON heats(competition_id);

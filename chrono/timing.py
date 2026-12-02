@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from chrono.db import _comp_db_path, _connect, _registry_load
 from chrono.settings import _comp_format, _heat_format, _itt_interval, get_cached_setting
+from chrono.checkpoints import heat_checkpoint_rows
 from chrono.utils import _fmt_eta_short, _fmt_start_at, format_secs, format_secs_short
 from chrono.penalties import apply_penalties
 
@@ -848,6 +849,7 @@ def _build_races_heats(conn, cid):
         if has_uncategorized:
             heat_cats.append({'id': 0, 'name': 'Без категории', 'laps_total': 1})
         hd['categories'] = heat_cats
+        hd['checkpoints'] = [dict(r) for r in heat_checkpoint_rows(conn, h['id'])]
         hd['scheduled_participants'] = conn.execute(
             "SELECT p.id, p.number, p.full_name, COALESCE(c.name, 'Без категории') AS category_name, hp.status "
             'FROM participants p JOIN heat_participants hp ON hp.participant_id = p.id '

@@ -170,7 +170,7 @@ def public_results_chart(slug):
         if not comp or not target:
             return jsonify({'categories': [], 'title': ''})
         _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
-        return jsonify(_build_chart_data(details, info))
+        return jsonify(_build_chart_data(conn, details, info))
     finally:
         conn.close()
 

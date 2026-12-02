@@ -13,6 +13,8 @@ from chrono.timing import (
     _running_itt_heat, _start_heat, maybe_finish_heat,
 )
 from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _push_manual_log)
+from chrono.checkpoints import (allowed_checkpoints, can_use_checkpoint, heat_checkpoint_ids,
+                                lap_for_checkpoint, last_split, user_checkpoint_ids)
 
 
 def manual_page():
@@ -24,7 +26,39 @@ def manual_page():
         if race_fmt == 'itt' and (request.args.get('mode') or '').strip() == 'start':
             state = _manual_start_state(conn, selected_cid)
             return render_template('manual_start.html', competition=comp, state=state)
-        competition, active_races = _get_manual_data(conn, selected_cid)
+        _comp_key = session.get('comp') or _db_key(conn)
+        if session.get('manual_key') not in (None, _comp_key):
+            session.pop('manual_point', None)
+        points = allowed_checkpoints(conn, selected_cid, session.get('user_id'),
+                                     bool(session.get('is_admin')), active_only=True)
+        assigned = user_checkpoint_ids(conn, session.get('user_id'))
+        raw_point = request.args.get('point')
+        selected_point = None
+        choose_point = False
+        if raw_point is not None:
+            if raw_point in ('', 'finish', '0'):
+                session['manual_point'] = 0
+            else:
+                try:
+                    requested = int(raw_point)
+                except ValueError:
+                    requested = 0
+                selected_point = next((p for p in points if p['id'] == requested), None)
+                if selected_point:
+                    session['manual_point'] = selected_point['id']
+        else:
+            remembered = session.get('manual_point')
+            if remembered == 0:
+                selected_point = None
+            elif remembered:
+                selected_point = next((p for p in points if p['id'] == remembered), None)
+            if not selected_point and len(points) > 1:
+                choose_point = True
+            elif not selected_point and len(points) == 1:
+                selected_point = points[0]
+                session['manual_point'] = selected_point['id']
+        competition, active_races = _get_manual_data(conn, selected_cid,
+                                                      selected_point['id'] if selected_point else None)
         finished_races = _finished_races(conn, selected_cid)
         # id соревнований в разных базах одинаковые — разделяем по слагу/пути базы
         comp_key = session.get('comp') or _db_key(conn)
@@ -44,7 +78,9 @@ def manual_page():
         return render_template('manual.html', competition=competition, active_races=active_races,
                                finished_races=finished_races,
                                last=session.get('manual_last'), log=session.get('manual_log', []),
-                               race_format=race_fmt)
+                               race_format=race_fmt, checkpoints=points,
+                               selected_point=selected_point, restricted=bool(assigned),
+                               choose_point=choose_point)
     finally: conn.close()
 
 
@@ -177,7 +213,13 @@ def manual_active():
     if not cid: return '', 400
     conn = get_db()
     try:
-        competition, active_races = _get_manual_data(conn, cid)
+        point_id = request.args.get('point', type=int)
+        if point_id:
+            allowed = [p['id'] for p in allowed_checkpoints(
+                conn, cid, session.get('user_id'), bool(session.get('is_admin')), active_only=True)]
+            if point_id not in allowed:
+                return '', 403
+        competition, active_races = _get_manual_data(conn, cid, point_id)
         if not competition: return '', 404
         comp_key = session.get('comp') or _db_key(conn)
         if session.get('manual_key') != comp_key:
@@ -185,9 +227,12 @@ def manual_active():
             session.pop('manual_last', None)
             session.pop('last_action', None)
             session['manual_key'] = comp_key
+        point = conn.execute('SELECT * FROM checkpoints WHERE id = ? AND competition_id = ?',
+                             (point_id, cid)).fetchone() if point_id else None
         return render_template('_manual_active.html', competition=competition, active_races=active_races,
                                finished_races=_finished_races(conn, cid),
-                               last=session.get('manual_last'), log=session.get('manual_log', []))
+                               last=session.get('manual_last'), log=session.get('manual_log', []),
+                               selected_point=point)
     finally: conn.close()
 
 
@@ -366,6 +411,168 @@ def manual_action():
         conn.close()
 
 
+def _manual_checkpoint_record(conn, cid, number_int, checkpoint_id, now, judge, judge_id, is_admin=False):
+    """Одна отметка на промежуточной отсечке."""
+    now_ts = now.strftime('%H:%M:%S')
+    action_ts = now.isoformat()
+    race = conn.execute(
+        'SELECT r.*, p.full_name, p.number, h.min_lap_time, r.heat_id AS race_heat_id '
+        'FROM races r JOIN participants p ON p.id = r.participant_id '
+        'JOIN heats h ON h.id = r.heat_id '
+        'WHERE r.competition_id = ? AND p.number = ? AND r.status = "running" '
+        'ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
+    if not race:
+        with conn:
+            _log_timing(conn, 'manual', 'checkpoint', False,
+                        reason='Участник не найден среди активных', competition_id=cid,
+                        number=number_int, user_login=judge)
+        return {'ok': False, 'number': number_int, 'full_name': None,
+                'message': 'не найден среди активных', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    checkpoint = conn.execute(
+        'SELECT * FROM checkpoints WHERE id = ? AND competition_id = ? AND active = 1',
+        (checkpoint_id, cid)).fetchone()
+    if not checkpoint:
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'отсечка не найдена или отключена', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    heat_cps = heat_checkpoint_ids(conn, race['heat_id'])
+    if checkpoint_id not in heat_cps:
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'отсечка не выбрана для этого старта', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+    if not can_use_checkpoint(conn, judge_id, is_admin, checkpoint_id):
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'нет доступа к этой отсечке', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
+    merged = _build_merged_laps(conn, race['id'], min_lap)
+    laps_done = len(merged)
+    lap = lap_for_checkpoint(conn, race, checkpoint_id, laps_done)
+    total = race['laps_total'] or 1
+    if lap > total:
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'все круги уже отмечены', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    previous = last_split(conn, race['id'], checkpoint_id)
+    spent = None
+    if previous:
+        spent = (now - datetime.fromisoformat(previous['time'])).total_seconds()
+    if min_lap and previous and spent < min_lap:
+        with conn:
+            _log_timing(conn, 'manual', 'checkpoint', False, reason='Слишком быстрый круг',
+                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                        participant_id=race['participant_id'], number=number_int,
+                        full_name=race['full_name'], user_login=judge,
+                        detail=f'{spent:.1f} с < {min_lap} с')
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': f'слишком быстро (< {min_lap} с). Отменено', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    is_finish_lap = lap == total
+    try:
+        with conn:
+            conn.execute(
+                'INSERT INTO race_splits (race_id, checkpoint_id, lap_number, time, source, '
+                'user_id, user_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                (race['id'], checkpoint_id, lap, now.isoformat(), 'manual',
+                 judge_id, judge, now.isoformat()))
+            _log_timing(conn, 'manual', 'checkpoint', True,
+                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                        participant_id=race['participant_id'], number=number_int,
+                        full_name=race['full_name'], user_login=judge,
+                        detail=f"Отсечка «{checkpoint['name']}», круг {lap}/{total}")
+    except sqlite3.IntegrityError:
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'отметка уже применена', 'time': now_ts,
+                'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+
+    action = f"Отсечка «{checkpoint['name']}» · круг {lap}/{total}"
+    if is_finish_lap:
+        action += ' · ФИНИШНЫЙ КРУГ'
+    return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+            'action': action, 'time': now_ts, 'action_ts': action_ts,
+            'is_finish': False, 'is_finish_lap': is_finish_lap,
+            'race_id': race['id'], 'checkpoint_id': checkpoint_id, 'lap': lap}
+
+
+def _manual_checkpoint_undo(conn, rid, checkpoint_id, judge, judge_id, is_admin=False):
+    race = conn.execute('SELECT * FROM races WHERE id = ?', (rid,)).fetchone()
+    if not race:
+        return {'ok': False, 'message': 'Участник не найден'}
+    if not can_use_checkpoint(conn, judge_id, is_admin, checkpoint_id):
+        return {'ok': False, 'message': 'Нет доступа к этой отсечке'}
+    last = last_split(conn, rid, checkpoint_id)
+    if not last:
+        return {'ok': False, 'message': 'Нечего отменять'}
+    with conn:
+        conn.execute('DELETE FROM race_splits WHERE id = ?', (last['id'],))
+        _log_timing(conn, 'manual', 'checkpoint_undo', True,
+                    competition_id=race['competition_id'], heat_id=race['heat_id'], race_id=rid,
+                    user_login=judge or '', detail=f'Отменена отсечка, круг {last["lap_number"]}')
+    return {'ok': True, 'message': f'Отменена отметка на отсечке (круг {last["lap_number"]})'}
+
+
+def manual_checkpoint_action():
+    cid = request.form.get('competition_id', type=int)
+    checkpoint_id = request.form.get('checkpoint_id', type=int)
+    number_str = request.form.get('number', '').strip()
+    def back():
+        return redirect(url_for('manual_page', cid=cid, point=checkpoint_id) if cid else redirect(url_for('manual_page')))
+    if not cid or not checkpoint_id or not number_str:
+        return back()
+    now = datetime.now()
+    judge = session.get('user')
+    judge_id = session.get('user_id')
+    is_admin = bool(session.get('is_admin'))
+    conn = get_db()
+    try:
+        numbers, error = _parse_numbers(number_str)
+        if error:
+            last = {'ok': False, 'number': number_str, 'message': error,
+                    'time': now.strftime('%H:%M:%S'), 'action_ts': now.isoformat(),
+                    'is_finish': False, 'is_finish_lap': False}
+            with conn:
+                _log_timing(conn, 'manual', 'checkpoint', False, reason=error,
+                            competition_id=cid, number=number_str, user_login=judge)
+            session['manual_last'] = last; _push_manual_log(last)
+            if request.form.get('json') == '1': return jsonify(last)
+            return back()
+        unique = []
+        for n in numbers:
+            if n not in unique:
+                unique.append(n)
+        results = [_manual_checkpoint_record(conn, cid, number, checkpoint_id,
+                                             now + timedelta(seconds=0.1 * i),
+                                             judge, judge_id, is_admin)
+                   for i, number in enumerate(unique)]
+        for result in results:
+            _push_manual_log(result)
+        if len(results) == 1:
+            last = results[0]
+            session['manual_last'] = last
+            if request.form.get('json') == '1': return jsonify(last)
+            return back()
+        applied = [r['number'] for r in results if r['ok']]
+        failed = [r['number'] for r in results if not r['ok']]
+        summary = {'ok': bool(applied), 'mass': True, 'number': number_str,
+                   'message': f"Отсечка: {len(applied)} из {len(results)}" +
+                              (f"; не отмечены: {', '.join(map(str, failed))}" if failed else ''),
+                   'action': 'Отсечка (массовый ввод)', 'time': results[-1]['time'],
+                   'action_ts': results[-1]['action_ts'], 'is_finish': False,
+                   'is_finish_lap': any(r.get('is_finish_lap') for r in results),
+                   'applied': applied, 'failed': failed}
+        session['manual_last'] = summary
+        if request.form.get('json') == '1': return jsonify(summary)
+        return back()
+    finally:
+        conn.close()
+
+
 def _manual_race(conn, rid):
     """Заезд текущего соревнования (защита от чужих id)."""
     comp = _get_competition(conn)
@@ -390,6 +597,11 @@ def manual_race_undo(rid):
         comp, race = _manual_race(conn, rid)
         if not race:
             return jsonify({'ok': False, 'message': 'Участник не найден'}), 404
+        checkpoint_id = request.args.get('checkpoint_id', type=int) or request.form.get('checkpoint_id', type=int)
+        if checkpoint_id:
+            result = _manual_checkpoint_undo(conn, rid, checkpoint_id, judge,
+                                             session.get('user_id'), bool(session.get('is_admin')))
+            return jsonify(result)
         person = _race_person(conn, race)
         last = conn.execute('SELECT * FROM laps WHERE race_id = ? ORDER BY lap_number DESC LIMIT 1',
                             (rid,)).fetchone()
@@ -418,6 +630,26 @@ def manual_race_undo(rid):
         return jsonify({'ok': True, 'message': detail})
     finally:
         conn.close()
+
+
+def _manual_dnf_by_number(conn, cid, number_int, judge):
+    race = conn.execute(
+        'SELECT r.*, p.number, p.full_name FROM races r '
+        'JOIN participants p ON p.id = r.participant_id '
+        'WHERE r.competition_id = ? AND p.number = ? AND r.status = "running" '
+        'ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
+    if not race:
+        return {'ok': False, 'number': number_int, 'message': 'не найден среди активных',
+                'is_finish': False}
+    with conn:
+        conn.execute("UPDATE races SET status = 'dnf', finish_time = NULL, laps_behind = 0 WHERE id = ?",
+                     (race['id'],))
+        _log_timing(conn, 'manual', 'dnf', True, competition_id=cid, heat_id=race['heat_id'],
+                    race_id=race['id'], participant_id=race['participant_id'],
+                    number=number_int, full_name=race['full_name'], user_login=judge,
+                    detail='DNF с отсечки (офлайн)')
+    return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+            'action': 'DNF', 'is_finish': False, 'race_id': race['id']}
 
 
 def manual_race_dnf(rid):
@@ -513,6 +745,7 @@ RULES = [
     ('/manual/start/action', 'manual_start_action', manual_start_action, ['POST']),
     ('/manual/active', 'manual_active', manual_active, ['GET']),
     ('/manual/action', 'manual_action', manual_action, ['POST']),
+    ('/manual/checkpoint', 'manual_checkpoint_action', manual_checkpoint_action, ['POST']),
     ('/manual/undo', 'manual_undo', manual_undo, ['POST']),
     ('/manual/race/<int:rid>/undo', 'manual_race_undo', manual_race_undo, ['POST']),
     ('/manual/race/<int:rid>/dnf', 'manual_race_dnf', manual_race_dnf, ['POST']),

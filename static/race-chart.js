@@ -58,6 +58,22 @@
         return ['Старт', ...Array.from({length:n}, (_,i) => (i === n-1 && mode !== 'all') ? 'Финиш' : 'Круг ' + (i+1))];
     }
     function lapLabels(n) { return Array.from({length:n}, (_,i) => 'Круг ' + (i+1)); }
+    function pointDefs(hasMarks) {
+        const cps = hasMarks ? (data.checkpoints || []) : [];
+        const n = maxLaps();
+        const defs = [{key:'start', label:'Старт', short:'Старт', x:0}];
+        for (let lap = 1; lap <= n; lap++) {
+            cps.forEach((cp, idx) => {
+                const pct = Number(cp.relative_pct);
+                const frac = (isFinite(pct) && pct > 0 && pct < 100) ? pct / 100 : (idx + 1) / (cps.length + 1);
+                defs.push({key:'l' + lap + 'c' + cp.id, label: cp.name + ' · К' + lap,
+                           short: cp.name, x: ((lap - 1) + frac) / n, cp: cp});
+            });
+            defs.push({key:'l' + lap + 'f', label: (lap === n && mode !== 'all') ? 'Финиш' : 'Круг ' + lap,
+                       short: (lap === n && mode !== 'all') ? 'Финиш' : 'К' + lap, x: lap / n});
+        }
+        return defs;
+    }
     function rowsColor(rows) {
         return rows.map(r => {
             const ci = Math.max(0, data.categories.findIndex(c => c.name === r.cat));
@@ -120,41 +136,57 @@
     }
 
     function gapData() {
-        const all = rowsColor(allRows()), n = maxLaps();
+        const all = rowsColor(allRows());
+        const hasMarks = all.some(r => (r.splits || []).length > 0);
+        const defs = pointDefs(hasMarks);
         all.forEach(r => {
-            r.vals = [0];
-            for (let i = 0; i < n; i++) {
-                if (r.split[i] == null) break;
-                const times = all.filter(x => x.split[i] != null).map(x => x.split[i]);
-                const lead = Math.min(...times);
-                r.vals.push(r.split[i] - lead);
-            }
+            const times = {start: 0};
+            (r.splits || []).forEach(m => { times['l' + m.lap + 'c' + m.checkpoint_id] = m.time; });
+            r.split.forEach((t, i) => { if (t != null) times['l' + (i + 1) + 'f'] = t; });
+            r._times = times;
+        });
+        all.forEach(r => {
+            r.vals = defs.map(d => {
+                const t = r._times[d.key];
+                if (t == null) return null;
+                const leader = Math.min(...all.map(x => x._times[d.key]).filter(v => v != null));
+                return t - leader;
+            });
         });
         const filtered = applyRobust(all, r => r.vals);
-        return {rows: filtered.rows, hidden: filtered.hidden, n};
+        return {rows: filtered.rows, hidden: filtered.hidden, defs};
     }
     function renderGap() {
-        const {rows, hidden, n} = gapData();
-        const labs = gapLabels(n), W = 980, H = 420, L = 58, R = 150, T = 24, B = 44;
+        const {rows, hidden, defs} = gapData();
+        const W = 980, H = 420, L = 58, R = 150, T = 24, B = 54;
         svg.innerHTML = '';
         const all = rows.flatMap(r => r.vals).filter(v => v != null);
         const max = Math.max(10, Math.max(...all) * 1.12);
-        const xs = i => L + (i * (W - L - R) / (labs.length - 1));
+        const xs = d => L + (d.x * (W - L - R));
         const ys = v => T + ((v / max) * (H - T - B));
         for (let i = 0; i <= 4; i++) {
             const v = max * i / 4, y = ys(v);
             svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, stroke:'#eef0f3'}));
             svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#9ca3af'}, Math.round(v) + ' с'));
         }
-        labs.forEach((l, i) => svg.appendChild(svgEl('text', {x:xs(i), y:H-14, 'text-anchor':'middle', 'font-size':11, fill:'#6b7280'}, l)));
+        const rotate = defs.length > 7;
+        defs.forEach(d => {
+            const x = xs(d);
+            const txt = svgEl('text', {x:x, y:H-16, 'text-anchor': rotate ? 'end' : 'middle', 'font-size':10, fill:'#6b7280'},
+                               d.short || d.label);
+            if (rotate) txt.setAttribute('transform', 'rotate(-35 ' + x + ' ' + (H-16) + ')');
+            svg.appendChild(txt);
+        });
         const endLabels = [];
         rows.forEach(r => {
-            const pts = r.vals.map((v, i) => [xs(i), ys(v), v]);
+            let end = r.vals.findIndex(v => v == null);
+            if (end < 0) end = r.vals.length;
+            const pts = r.vals.slice(0, end).map((v, i) => [xs(defs[i]), ys(v), v]);
             if (pts.length < 2) return;
             svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}));
             pts.forEach(([x,y,v], i) => {
                 const c = svgEl('circle', {cx:x, cy:y, r:4, fill:'#fff', stroke:r.color, 'stroke-width':2});
-                c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · ' + (i === pts.length-1 ? 'финиш' : labs[i]) + ': ' + (v === 0 ? 'лидер' : '+' + fmt(v))));
+                c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · ' + (i === pts.length-1 ? 'финиш' : defs[i].label) + ': ' + (v === 0 ? 'лидер' : '+' + fmt(v))));
                 svg.appendChild(c);
             });
             if (rows.length <= 8) {
@@ -164,8 +196,9 @@
         });
         drawEndLabels(endLabels, H);
         meta.textContent = data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name) +
-            ' · участников: ' + rows.length + ' · категорий: ' + cats().length;
-        note.textContent = 'Y — секунды отставания от лучшего времени на этом круге. 0 сверху. Последняя точка — финиш участника.' + (mode === 'all' ? ' Цвет — категория, оттенки — участники.' : '');
+            ' · участников: ' + rows.length + ' · категорий: ' + cats().length +
+            (defs.length > 1 && defs.some(d => d.cp) ? ' · отсечек: ' + (data.checkpoints || []).length : '');
+        note.textContent = 'Y — секунды отставания от лучшего времени на этой точке. 0 сверху. Последняя точка — финиш участника.' + (mode === 'all' ? ' Цвет — категория, оттенки — участники.' : '');
         showOutliers(hidden);
         renderLegend(rows);
     }

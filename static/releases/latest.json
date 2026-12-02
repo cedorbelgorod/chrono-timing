@@ -1,15 +1,15 @@
 {
-  "version": "1.6.3",
+  "version": "1.7.1",
   "date": "2026-12-02",
-  "notes": "1.6.3: подписи на графике финиша читаются на светлых оттенках и не обрезаются короткими полосами.",
+  "notes": "1.7.1: отсечки — сохранение выбранной точки, ETA на табло, офлайн DNF и проверка переключения соревнований.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.6.3.zip",
-    "sha256": "f3337cce160040e18fc76be4d06ec4d1dc23734330cfcae203a9424234a98df6",
-    "size": 363729
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.1.zip",
+    "sha256": "16fbc6ab41f0ac9323141516fd2412c50b68e3ef4e7269fc92bc4e745d3cfd70",
+    "size": 375957
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.6.3.tar.gz",
-    "sha256": "c5a990d5a4ed47256401483a3f225e2ca784f24f9bb893589867bdfd5606c4e4",
-    "size": 299418
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.1.tar.gz",
+    "sha256": "0e10cc2610bd5af2619f41b6acb7ed7095a923b86fbbafae0044b0d4918a2028",
+    "size": 310677
   }
 }

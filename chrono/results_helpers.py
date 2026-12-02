@@ -11,6 +11,7 @@ from chrono.timing import (
     _load_auto_laps_by_race, _load_laps_by_race, _predict_race, prepare_race,
 )
 from chrono.utils import (_fmt_eta_10, _speed_kmh, format_secs_short)
+from chrono.checkpoints import checkpoint_eta
 from chrono.penalties import has_penalties
 
 def _public_competition(slug):
@@ -72,8 +73,16 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
                 info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 
-def _build_chart_data(details, info):
-    """Данные для графика гонки: накопленные времена по кругам."""
+def _build_chart_data(conn, details, info):
+    """Данные для графика гонки: круги, отсечки и накопленные времена."""
+    heat = (info or {}).get('heat') or {}
+    heat_id = heat.get('id')
+    checkpoints = []
+    if heat_id:
+        checkpoints = [dict(r) for r in conn.execute(
+            'SELECT c.id, c.name, c.sort_order, c.relative_pct FROM checkpoints c '
+            'JOIN heat_checkpoints hc ON hc.checkpoint_id = c.id '
+            'WHERE hc.heat_id = ? AND c.active = 1 ORDER BY c.sort_order, c.id', (heat_id,)).fetchall()]
     categories = []
     for block in details or []:
         rows = []
@@ -86,22 +95,36 @@ def _build_chart_data(details, info):
                 if sec is None:
                     break
                 split.append(round(float(sec), 3))
-            if not split:
-                continue
             status = race.get('status') or ''
             finish = None
             if status == 'ok':
                 st = race.get('sort_time')
                 if st is not None and st != float('inf'):
                     finish = round(float(st), 3)
+            marks = []
+            if checkpoints:
+                for mark in conn.execute(
+                        'SELECT checkpoint_id, lap_number, time FROM race_splits '
+                        'WHERE race_id = ? ORDER BY lap_number, checkpoint_id', (race.get('id'),)).fetchall():
+                    try:
+                        sec = (datetime.fromisoformat(mark['time'])
+                               - datetime.fromisoformat(race.get('start_time'))).total_seconds()
+                    except (TypeError, ValueError):
+                        continue
+                    marks.append({'checkpoint_id': mark['checkpoint_id'],
+                                  'lap': int(mark['lap_number']),
+                                  'time': round(sec, 3)})
+            if not split and not marks:
+                continue
             if finish is None:
-                finish = split[-1]
+                finish = split[-1] if split else marks[-1]['time']
             rows.append({
                 'number': str(race.get('number') or ''),
                 'name': race.get('full_name') or '',
                 'status': status,
                 'split': split,
                 'finish': finish,
+                'splits': marks,
             })
         if rows:
             cat = block.get('category') or {}
@@ -110,9 +133,9 @@ def _build_chart_data(details, info):
                 'laps': int(block.get('laps_total') or max(len(r['split']) for r in rows)),
                 'rows': rows,
             })
-    heat = (info or {}).get('heat') or {}
     title = heat.get('name') or (f"Старт №{heat.get('heat_number')}" if heat.get('heat_number') else 'Старт')
-    return {'title': title, 'mode': (info or {}).get('mode', ''), 'categories': categories}
+    return {'title': title, 'mode': (info or {}).get('mode', ''), 'checkpoints': checkpoints,
+            'categories': categories}
 
 
 def _results_response(conn, cid, target, include_auto, public_view=False, public_slug=None):
@@ -130,7 +153,7 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            public_view=public_view, public_slug=public_slug,
                            has_penalties=has_penalties(conn, cid),
-                           chart_data=_build_chart_data(details, info))
+                           chart_data=_build_chart_data(conn, details, info))
 
 def _read_log_tail(path, lines=40):
     """Последние строки лог-файла (без чтения всего файла)."""
@@ -411,8 +434,20 @@ def _finish_screen_data_response(conn, cid):
 
     view = _build_heat_view(conn, h)
     # прогноз финиша для тех, кто уже прошёл хотя бы круг
+    now = datetime.now()
     for r in view['races']:
         _predict_race(r)
+        last = conn.execute(
+            'SELECT checkpoint_id FROM race_splits WHERE race_id = ? '
+            'ORDER BY lap_number DESC, id DESC LIMIT 1', (r['id'],)).fetchone()
+        if last:
+            eta = checkpoint_eta(conn, r, last['checkpoint_id'], now)
+            if eta:
+                r['eta_finish_secs'] = eta['finish_secs']
+                r['eta_next_event_secs'] = eta['next_secs']
+                r['eta_next_10'] = _fmt_eta_10(eta['next_secs'])
+                r['next_event_label'] = eta['next_label']
+                r['is_finishing'] = eta['is_finishing']
         r['eta_finish_10'] = _fmt_eta_10(r.get('eta_finish_secs'))
     order = {'ok': 0, 'running': 1, 'lapped': 2, 'dnf': 3, 'dsq': 4}
     for g in view['categories']:

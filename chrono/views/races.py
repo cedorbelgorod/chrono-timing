@@ -24,6 +24,7 @@ from chrono.utils import (_fmt_start_at, _new_startlist_token, format_secs)
 from chrono.ratings import (_active_rating_column, _rating_for, _ratings_index)
 from chrono.catalog import (_category_participants, _parse_duration, _tags_by_number)
 from chrono.manual_helpers import (_log_timing)
+from chrono.checkpoints import list_checkpoints
 from chrono.results_helpers import (_base_url)
 
 
@@ -91,6 +92,7 @@ def races_page():
                                without_number=without_number if competition else 0,
                                itt_interval=_itt_interval(),
                                race_format=_comp_format(competition),
+                               checkpoints=list_checkpoints(conn, selected_cid, active_only=True) if competition else [],
                                heats=heats_data)
     finally: conn.close()
 
@@ -101,7 +103,8 @@ def races_data():
     try:
         comp = _get_competition(conn)
         cid = request.args.get('cid', type=int) or comp['id']
-        return render_template('_heats_list.html', heats=_build_races_heats(conn, cid), competition=comp)
+        return render_template('_heats_list.html', heats=_build_races_heats(conn, cid), competition=comp,
+                               checkpoints=list_checkpoints(conn, cid, active_only=True) if comp else [])
     finally:
         conn.close()
 

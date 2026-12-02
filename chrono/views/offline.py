@@ -11,7 +11,8 @@ from flask import jsonify, request, session
 
 from chrono.db import _get_competition, get_db
 from chrono.manual_helpers import _log_timing
-from chrono.views.manual import _manual_record, _parse_numbers
+from chrono.views.manual import (_manual_checkpoint_record, _manual_dnf_by_number,
+                                _manual_record, _parse_numbers)
 
 MAX_EVENTS = 200
 MAX_OFFLINE_MS = 12 * 3600 * 1000  # дальше якорю не доверяем
@@ -117,12 +118,24 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
         if num not in unique:
             unique.append(num)
     base, approximate = _event_time(event, now)
+    kind = str(event.get('kind') or 'mark')
+    checkpoint_id = event.get('checkpoint_id')
+    is_admin = bool(session.get('is_admin'))
     results = []
     for index, number in enumerate(unique):
-        _reopen_heat(conn, cid, number, judge)
-        results.append(_manual_record(conn, cid, number,
-                                      base + timedelta(seconds=0.1 * index),
-                                      judge, judge_id))
+        stamp = base + timedelta(seconds=0.1 * index)
+        if kind == 'checkpoint' or checkpoint_id:
+            try:
+                checkpoint_id = int(checkpoint_id)
+            except (TypeError, ValueError):
+                checkpoint_id = 0
+            results.append(_manual_checkpoint_record(conn, cid, number, checkpoint_id,
+                                                     stamp, judge, judge_id, is_admin))
+        elif kind == 'dnf':
+            results.append(_manual_dnf_by_number(conn, cid, number, judge))
+        else:
+            _reopen_heat(conn, cid, number, judge)
+            results.append(_manual_record(conn, cid, number, stamp, judge, judge_id))
     applied = [r for r in results if r['ok']]
     failed = [r for r in results if not r['ok']]
     if not applied:

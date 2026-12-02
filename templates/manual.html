@@ -52,6 +52,36 @@
                 </div>
             </div>
         </div>
+        {% if choose_point %}
+        <div class="m-point-choose">
+            <h3>Где вы стоите?</h3>
+            <p>Выберите точку — она запомнится для этого телефона.</p>
+            <div class="m-point-choose-list">
+                {% if not restricted %}
+                <a href="{{ url_for('manual_page', point='finish') }}">Финиш</a>
+                {% endif %}
+                {% for cp in checkpoints %}
+                <a href="{{ url_for('manual_page', point=cp.id) }}">{{ cp.name }}</a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% if checkpoints %}
+        <div class="m-point-line">
+            <button type="button" id="m-point-chip" class="m-point-chip">
+                Точка: <b>{{ selected_point.name if selected_point else 'Финиш' }}</b> ▾
+            </button>
+        </div>
+        <div id="m-point-panel" class="m-point-panel" hidden>
+            {% if not restricted %}
+            <a href="{{ url_for('manual_page', point='finish') }}" class="m-point-opt {{ 'on' if not selected_point else '' }}">Финиш</a>
+            {% endif %}
+            {% for cp in checkpoints %}
+            <a href="{{ url_for('manual_page', point=cp.id) }}"
+               class="m-point-opt {{ 'on' if selected_point and selected_point.id == cp.id else '' }}">{{ cp.name }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
         <div id="offline-panel" class="m-offline-panel" hidden>
             <div id="offline-details" class="m-offline-details"></div>
             <div class="m-offline-actions">
@@ -65,17 +95,18 @@
 
         {# ===== STICKY ФОРМА ВВОДА И ОТМЕНЫ ===== #}
         <div class="m-input-bar">
-            <form method="post" action="{{ url_for('manual_action') }}" id="m-form">
+            <form method="post" action="{{ url_for('manual_checkpoint_action') if selected_point else url_for('manual_action') }}" id="m-form">
                 <input type="hidden" name="competition_id" value="{{ competition.id }}">
                 <input type="hidden" name="json" value="1">
+                {% if selected_point %}<input type="hidden" name="checkpoint_id" value="{{ selected_point.id }}">{% endif %}
                 <input type="text" name="number" id="m-number"
                        placeholder="Номер или 8,15" inputmode="decimal"
                        pattern="[0-9,. ]*" required autocomplete="off"
                        autofocus>
-                <button type="submit">ВВОД</button>
+                <button type="submit">{{ 'ОТМЕТИТЬ' if selected_point else 'ВВОД' }}</button>
             </form>
         </div>
-        <div class="m-mass-hint">Несколько номеров через запятую или точку — массовый финиш (шаг 0,1 с)</div>
+        <div class="m-mass-hint">{{ 'Несколько номеров через запятую или точку — массовая отметка отсечки' if selected_point else 'Несколько номеров через запятую или точку — массовый финиш (шаг 0,1 с)' }}</div>
 
         {# ===== ОБНОВЛЯЕМАЯ ЧАСТЬ ===== #}
         <div id="manual-content">
@@ -167,6 +198,32 @@
 }
 
 /* ======================= ФОРМА ВВОДА ======================= */
+.m-point-choose {
+    position: fixed; inset: 0; z-index: 90; background: rgba(15,23,42,.55);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+}
+.m-point-choose h3 { color: #fff; margin: 0 0 6px; font-size: 22px; }
+.m-point-choose p { color: #dbeafe; margin: 0 0 16px; font-size: 14px; }
+.m-point-choose-list { display: flex; flex-direction: column; gap: 8px; width: min(360px, 100%); }
+.m-point-choose-list a {
+    display: block; padding: 14px 18px; border-radius: 10px; background: #fff;
+    color: #1e3a8a; text-decoration: none; font-size: 17px; font-weight: 700;
+}
+.m-point-line { display: flex; justify-content: flex-start; padding: 2px 4px 6px; }
+.m-point-chip {
+    border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 999px;
+    padding: 6px 12px; font-size: 13px; font-family: inherit; cursor: pointer;
+}
+.m-point-chip b { color: #1e40af; }
+.m-point-panel { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 4px 8px; }
+.m-point-panel[hidden] { display: none; }
+.m-point-opt {
+    display: inline-block; padding: 6px 11px; border: 1px solid #d1d5db; border-radius: 8px;
+    color: #374151; text-decoration: none; font-size: 13px; background: #fff;
+}
+.m-point-opt.on { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; font-weight: 700; }
+.m-cp-meta { color: #1e40af; font-weight: 600; }
 .m-input-bar {
     position: sticky;
     top: 0;
@@ -495,11 +552,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const indicator = document.getElementById('live-indicator');
     const countLabel = document.getElementById('active-count-label');
     const cid = {{ competition.id if competition else 'null' }};
+    const CHECKPOINT_ID = {{ selected_point.id if selected_point else 'null' }};
+    const CHECKPOINT_NAME = {{ (selected_point.name if selected_point else '')|tojson }};
     const nativeBridge = window.ChronoOfflineNative || null;
     const offlineState = new Map();
     const pageMono = performance.now();
     const pageWall = Date.now();
     let offlineMsgTimer = null;
+    const pointChip = document.getElementById('m-point-chip');
+    const pointPanel = document.getElementById('m-point-panel');
+    if (pointChip && pointPanel) {
+        pointChip.addEventListener('click', function () {
+            pointPanel.hidden = !pointPanel.hidden;
+        });
+        document.addEventListener('click', function (e) {
+            if (!pointPanel.hidden && !e.target.closest('.m-point-line') && !e.target.closest('#m-point-panel')) {
+                pointPanel.hidden = true;
+            }
+        });
+    }
 
     function showOfflineMessage(text) {
         const el = document.getElementById('offline-msg');
@@ -596,10 +667,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function postAction(formData) {
+    async function postAction(formData, actionUrl) {
         let resp;
+        const form = document.getElementById('m-form');
+        const url = actionUrl || (form ? (form.getAttribute('action') || '/manual/action') : '/manual/action');
         try {
-            resp = await fetchWithTimeout('/manual/action', {
+            resp = await fetchWithTimeout(url, {
                 method: 'POST', body: formData
             }, 6000);
         } catch (e) {
@@ -626,6 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
             st = {
                 laps: parseInt(row.dataset.laps || '0', 10) || 0,
                 total: parseInt(row.dataset.total || '1', 10) || 1,
+                cpLaps: parseInt(row.dataset.checkpointLaps || '0', 10) || 0,
                 lastMono: null
             };
             offlineState.set(num, st);
@@ -636,6 +710,10 @@ document.addEventListener('DOMContentLoaded', () => {
     function minLapOk(row, st) {
         const min = parseFloat(row.dataset.minLap || '0') || 0;
         if (min <= 0) return true;
+        if (CHECKPOINT_ID) {
+            if (st.cpLaps <= 0) return true;
+            return st.lastMono ? (performance.now() - st.lastMono) / 1000 >= min : true;
+        }
         if (st.lastMono) {
             return (performance.now() - st.lastMono) / 1000 >= min;
         }
@@ -667,6 +745,21 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 btn.textContent = 'КРУГ ' + (st.laps + 1);
             }
+        }
+    }
+
+    function applyOfflineCheckpoint(row, st) {
+        st.cpLaps += 1;
+        st.lastMono = performance.now();
+        row.dataset.checkpointLaps = String(st.cpLaps);
+        const meta = row.querySelector('.m-active-meta');
+        if (meta) {
+            meta.innerHTML = meta.innerHTML.replace(/Отсечка:\s*\d+\s*\/\s*\d+/,
+                'Отсечка: ' + st.cpLaps + ' / ' + st.total);
+        }
+        const btn = row.querySelector('.m-tap');
+        if (btn) {
+            btn.textContent = 'ОТМЕТИТЬ' + (st.cpLaps >= st.total ? ' · ФИНИШНЫЙ КРУГ' : '');
         }
     }
 
@@ -703,17 +796,24 @@ document.addEventListener('DOMContentLoaded', () => {
             return false;
         }
         try {
-            const id = nativeBridge.queueEvent(JSON.stringify({
-                raw_input: accepted.join(','), kind: 'mark', competition_id: String(cid)
-            }));
+            const eventPayload = {
+                raw_input: accepted.join(','), kind: CHECKPOINT_ID ? 'checkpoint' : 'mark',
+                competition_id: String(cid)
+            };
+            if (CHECKPOINT_ID) eventPayload.checkpoint_id = String(CHECKPOINT_ID);
+            const id = nativeBridge.queueEvent(JSON.stringify(eventPayload));
             if (id === -1) return false;
             let anyFinish = false;
             accepted.forEach(function (t) {
                 const row = rowForNumber(t);
                 const st = stateFor(row);
-                if (row && st && st.laps < st.total) {
-                    if (st.laps + 1 >= st.total) anyFinish = true;
-                    applyOfflineLap(row, st);
+                if (row && st) {
+                    if (CHECKPOINT_ID) {
+                        applyOfflineCheckpoint(row, st);
+                    } else if (st.laps < st.total) {
+                        if (st.laps + 1 >= st.total) anyFinish = true;
+                        applyOfflineLap(row, st);
+                    }
                 }
             });
             if (anyFinish) {
@@ -887,7 +987,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         isFetching = true;
         try {
-            const resp = await fetchWithTimeout(`/manual/active?cid=${cid}`, {
+            const resp = await fetchWithTimeout(`/manual/active?cid=${cid}${CHECKPOINT_ID ? '&point=' + CHECKPOINT_ID : ''}`, {
                 cache: 'no-store'
             }, 3000);
             if (resp.url && resp.url.indexOf('/login') !== -1) {
@@ -1033,7 +1133,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const fd = new FormData(mainForm);
             try {
                 if (navigator.onLine === false) throw { kind: 'network' };
-                const data = await postAction(fd);
+                const data = await postAction(fd, mainForm.getAttribute('action'));
                 if (!data.ok) {
                     showOfflineMessage(data.message || 'Отметка не принята');
                     return;
@@ -1112,8 +1212,23 @@ document.addEventListener('DOMContentLoaded', () => {
             danger: kind === 'dnf'
         });
         if (!ok) return;
+        if (kind === 'dnf' && nativeBridge) {
+            try {
+                const id = nativeBridge.queueEvent(JSON.stringify({
+                    raw_input: number, kind: 'dnf', competition_id: String(cid)
+                }));
+                if (id !== -1) {
+                    if (row) row.style.display = 'none';
+                    updateOfflineBanner();
+                    showOfflineMessage('DNF сохранён, отправится при связи');
+                    return;
+                }
+            } catch (e) {}
+        }
         try {
-            const resp = await fetch('/manual/race/' + rid + '/' + kind, {
+            const url = '/manual/race/' + rid + '/' + kind +
+                (kind === 'undo' && CHECKPOINT_ID ? '?checkpoint_id=' + CHECKPOINT_ID : '');
+            const resp = await fetch(url, {
                 method: 'POST', cache: 'no-store'
             });
             let data = {};
@@ -1189,7 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (container) {
         container.addEventListener('submit', async (e) => {
             const form = e.target;
-            if (form.matches('form[action*="/manual/action"]')) {
+            if (form.matches('form[action*="/manual/action"], form[action*="/manual/checkpoint"]')) {
                 e.preventDefault();
                 const fd = new FormData(form);
                 if (nativeBridge) {
@@ -1205,7 +1320,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (btn) btn.disabled = true;
                 try {
                     if (navigator.onLine === false) throw { kind: 'network' };
-                    const data = await postAction(fd);
+                    const data = await postAction(fd, form.getAttribute('action'));
                     if (!data.ok) {
                         showOfflineMessage(data.message || 'Отметка не принята');
                         return;

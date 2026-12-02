@@ -59,7 +59,7 @@ def results_chart():
     conn = get_db()
     try:
         _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
-        return jsonify(_build_chart_data(details, info))
+        return jsonify(_build_chart_data(conn, details, info))
     finally:
         conn.close()
 

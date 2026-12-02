@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Пользователи — Хронометраж{% endblock %}
+{% block title %}Пользователи — Хронометраж<style>
+.cp-note { margin: 0 0 10px; font-size: 13px; color: #6b7280; }
+.cp-check { display: inline-flex; align-items: center; gap: 4px; margin: 2px 12px 2px 0; font-size: 13px; }
+</style>
+{% endblock %}
 {% block content %}
 <h2>Пользователи</h2>
 
@@ -80,6 +84,39 @@
 </table>
 {% else %}
 <div class="empty">Пользователей пока нет.</div>
+{% endif %}
+
+{% if checkpoints %}
+<section class="card" style="margin-top:20px">
+    <div class="card-head"><h3>Доступ к отсечкам</h3></div>
+    <div class="card-body">
+        <p class="cp-note">Если у судьи не отмечено ни одной отсечки — он видит все. Администратор видит все всегда.</p>
+        <form method="post" action="{{ url_for('users_checkpoints_save') }}">
+            <div class="tw">
+            <table class="data-table">
+                <thead><tr><th>Судья</th><th>Отсечки</th></tr></thead>
+                <tbody>
+                {% for u in users %}
+                <tr>
+                    <td><b>{{ u.username }}</b> <small>{{ u.role }}</small></td>
+                    <td>
+                        {% for cp in checkpoints %}
+                        <label class="cp-check">
+                            <input type="checkbox" name="cp_{{ u.id }}" value="{{ cp.id }}"
+                                   {% if cp.id in assignments.get(u.id, []) %}checked{% endif %}>
+                            {{ cp.name }}
+                        </label>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" style="margin-top:10px">Сохранить доступ</button>
+        </form>
+    </div>
+</section>
 {% endif %}
 
 <p style="color:#6b7280;font-size:13px;margin-top:16px">

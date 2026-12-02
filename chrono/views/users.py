@@ -12,6 +12,7 @@ from chrono.db import (get_db)
 from chrono.auth import (_require_admin)
 from chrono.logging_setup import (_app_logger)
 from chrono.people import (_people_search)
+from chrono.checkpoints import list_checkpoints, set_user_checkpoints, user_checkpoint_ids
 
 
 def users_page():
@@ -19,7 +20,10 @@ def users_page():
     conn = get_db()
     try:
         users = conn.execute('SELECT id, username, is_admin, role, created_at FROM users ORDER BY username').fetchall()
-        return render_template('users.html', users=users)
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        checkpoints = list_checkpoints(conn, comp['id'], active_only=True) if comp else []
+        assignments = {u['id']: set(user_checkpoint_ids(conn, u['id'])) for u in users}
+        return render_template('users.html', users=users, checkpoints=checkpoints, assignments=assignments)
     finally:
         conn.close()
 
@@ -125,6 +129,22 @@ def user_delete(uid):
     return redirect(url_for('users_page'))
 
 
+def users_checkpoints_save():
+    if not _require_admin():
+        return redirect(url_for('competitions_list'))
+    conn = get_db()
+    try:
+        users = conn.execute('SELECT id FROM users').fetchall()
+        with conn:
+            for u in users:
+                ids = request.form.getlist(f'cp_{u["id"]}')
+                set_user_checkpoints(conn, u['id'], ids)
+        flash('Доступ к отсечкам сохранён', 'success')
+    finally:
+        conn.close()
+    return redirect(url_for('users_page'))
+
+
 def api_people():
     """Подсказки по ранее зарегистрировавшимся (публичный список)."""
     return jsonify({'items': _people_search(request.args.get('q', ''))})
@@ -133,6 +153,7 @@ def api_people():
 RULES = [
     ('/users', 'users_page', users_page, ['GET']),
     ('/users/add', 'user_add', user_add, ['POST']),
+    ('/users/checkpoints', 'users_checkpoints_save', users_checkpoints_save, ['POST']),
     ('/users/<int:uid>/password', 'user_change_password', user_change_password, ['POST']),
     ('/users/<int:uid>/role', 'user_change_role', user_change_role, ['POST']),
     ('/users/<int:uid>/delete', 'user_delete', user_delete, ['POST']),
