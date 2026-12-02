@@ -100,17 +100,6 @@
     <script src="{{ url_for('static', filename='race-chart.js') }}"></script>
     {% endif %}
 
-    {% if qr_svg %}
-        <div class="qr-card">
-            <div class="qr-code">{{ qr_svg|safe }}</div>
-            <div class="qr-text">
-                <b>Результаты на телефоне</b>
-                <span>Наведите камеру телефона на код — откроется эта же страница с результатами.</span>
-                <span class="qr-url mono">{{ public_url }}</span>
-            </div>
-        </div>
-    {% endif %}
-
     <div id="results-head">
     {% if info.mode == 'heat' %}
         <h3>
@@ -176,21 +165,6 @@
 .row-lapped { background: #fffbeb; }
 .row-dns    { background: #f3f4f6; color: #6b7280; }
 
-/* QR на публичную страницу */
-.qr-card {
-    display: flex; gap: 16px; align-items: center;
-    background: #fff; border-radius: 10px; padding: 14px 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 16px;
-    border-left: 4px solid #2563eb;
-}
-.qr-code svg { display: block; width: 116px; height: 116px; }
-.qr-text { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #374151; min-width: 0; }
-.qr-text b { font-size: 15px; }
-.qr-text span { color: #6b7280; font-size: 13px; }
-.qr-url { color: #2563eb; word-break: break-all; }
-@media (max-width: 700px) {
-    .qr-card { flex-direction: column; text-align: center; }
-}
 </style>
 
 {% if target %}

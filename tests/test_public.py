@@ -126,6 +126,7 @@ class PublicHubTest(ChronoTestCase):
         public = anon.get(f'/p/{slug}/results?target=heat:{hid}').get_data(as_text=True)
         self.assertIn('График гонки', public)
         self.assertIn('RACE_CHART_DATA', public)
+        self.assertNotIn('Результаты на телефоне', public)
         chart = anon.get(f'/p/{slug}/results/chart?target=heat:{hid}').get_json()
         self.assertTrue(chart['categories'])
         self.assertTrue(chart['categories'][0]['rows'])

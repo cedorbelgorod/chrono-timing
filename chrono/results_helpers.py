@@ -10,7 +10,7 @@ from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
     _load_auto_laps_by_race, _load_laps_by_race, _predict_race, prepare_race,
 )
-from chrono.utils import (_fmt_eta_10, _qr_svg, _speed_kmh, format_secs_short)
+from chrono.utils import (_fmt_eta_10, _speed_kmh, format_secs_short)
 from chrono.penalties import has_penalties
 
 def _public_competition(slug):
@@ -39,12 +39,6 @@ WMO_RU = {
 def _base_url():
     """Базовый URL сайта (с учётом CHRONO_PUBLIC_URL)."""
     return (os.environ.get('CHRONO_PUBLIC_URL') or request.url_root).rstrip('/')
-
-def _public_url():
-    """Абсолютный URL текущей страницы (с учётом CHRONO_PUBLIC_URL)."""
-    base = (os.environ.get('CHRONO_PUBLIC_URL') or request.url_root).rstrip('/')
-    query = request.query_string.decode('utf-8', 'ignore')
-    return base + request.path + (('?' + query) if query else '')
 
 def _save_proto_settings(conn):
     """Сохраняет все поля протокола, пришедшие в форме."""
@@ -131,11 +125,9 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
         if last: target = f'heat:{last["id"]}'
     competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target, include_auto)
 
-    public_url = _public_url()
     return render_template('results.html', competition=competition, heats=heats, categories=categories,
                            details=details, info=info, target=target, include_auto=include_auto,
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
-                           qr_svg=_qr_svg(public_url), public_url=public_url,
                            public_view=public_view, public_slug=public_slug,
                            has_penalties=has_penalties(conn, cid),
                            chart_data=_build_chart_data(details, info))
