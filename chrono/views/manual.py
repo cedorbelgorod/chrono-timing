@@ -462,7 +462,7 @@ def _manual_checkpoint_record(conn, cid, number_int, checkpoint_id, now, judge, 
     spent = None
     if previous:
         spent = (now - datetime.fromisoformat(previous['time'])).total_seconds()
-    if min_lap and previous and spent < min_lap:
+    if min_lap and previous and spent is not None and spent < min_lap:
         with conn:
             _log_timing(conn, 'manual', 'checkpoint', False, reason='Слишком быстрый круг',
                         competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],

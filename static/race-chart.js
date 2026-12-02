@@ -96,6 +96,11 @@
             hint.style.color = '#9ca3af';
             hint.textContent = 'цвет категории, оттенки — участники';
             legend.appendChild(hint);
+            rows.slice(0, 16).forEach(r => {
+                const sp = document.createElement('span');
+                sp.innerHTML = '<i class="rc-dot" style="background:' + r.color + '"></i> №' + r.number + ' ' + shortName(r.name);
+                legend.appendChild(sp);
+            });
             return;
         }
         rows.forEach(r => {
@@ -127,6 +132,7 @@
             ' <span style="opacity:.8">— снимите «Убирать выбросы», чтобы увидеть полностью</span>';
     }
     function drawEndLabels(items, H, xMax) {
+        if (!items.length || items.length > 3) return;
         items.sort((a,b) => a.y - b.y);
         let prev = -1e9;
         items.forEach(it => { it.y = Math.max(it.y, prev + 14); prev = it.y; });

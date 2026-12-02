@@ -252,6 +252,13 @@ def _build_protocol(conn, cid):
     date_display = fmt_date(first_start)
     start_display = fmt_hm(first_start) or (s.get('proto_start_time') or '')
     finish_display = fmt_hm(last_finish)
+    starts_display = []
+    for row in conn.execute(
+            'SELECT started_at FROM heats WHERE competition_id = ? AND started_at IS NOT NULL '
+            'ORDER BY heat_number, id', (cid,)).fetchall():
+        stamp = (row['started_at'] or '')[11:19]
+        if stamp and stamp not in starts_display:
+            starts_display.append(stamp)
 
     cats = [dict(c) for c in conn.execute('SELECT * FROM categories WHERE competition_id = ? ORDER BY COALESCE(sort_order, id), name', (cid,)).fetchall()]
     uncategorized = _scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL', cid)
@@ -289,10 +296,15 @@ def _build_protocol(conn, cid):
             ph = ','.join('?' * len(heat_ids))
             for hh in conn.execute(f'SELECT id, min_lap_time FROM heats WHERE id IN ({ph})', tuple(heat_ids)).fetchall():
                 min_map[hh['id']] = hh['min_lap_time'] or 0
-        prepared, dns_count = [], 0
+        prepared, dns_count, dns_races = [], 0, []
         for r in races:
             if r['status'] == 'dns':
                 dns_count += 1
+                dns_races.append({
+                    'number': r['number'], 'full_name': r['full_name'],
+                    'birth_year': r['birth_year'], 'city': r['city'] or '',
+                    'team': r['team'] or '', 'category': cat['name'],
+                })
                 continue
             prepared.append(prepare_race(r, conn, laps_map.get(r['id'], []), auto_map.get(r['id'], []),
                                          min_map.get(r['heat_id'], 0), include_auto=True))
@@ -316,10 +328,29 @@ def _build_protocol(conn, cid):
                 r['gap_display'] = ''
                 r['speed_display'] = ''
 
+        checkpoint_rows = []
+        if race_ids:
+            marks = conn.execute(
+                'SELECT rs.race_id, rs.lap_number, rs.time, c.name AS checkpoint_name '
+                'FROM race_splits rs JOIN checkpoints c ON c.id = rs.checkpoint_id '
+                'WHERE rs.race_id IN (%s) ORDER BY c.sort_order, c.id, rs.lap_number'
+                % ','.join('?' * len(race_ids)), tuple(race_ids)).fetchall()
+            prepared_by_id = {r['id']: r for r in prepared}
+            for mark in marks:
+                race = prepared_by_id.get(mark['race_id'])
+                if not race:
+                    continue
+                checkpoint_rows.append({
+                    'number': race['number_display'], 'full_name': race['full_name'],
+                    'checkpoint': mark['checkpoint_name'], 'lap': mark['lap_number'],
+                    'time_display': (mark['time'] or '')[11:19],
+                })
         counts = _count_races(prepared)
         blocks.append({
             'category': cat,
             'races': prepared,
+            'dns_races': dns_races,
+            'checkpoint_rows': checkpoint_rows,
             'route_display': route_display,
             'stats': {
                 'zayav': zayav,
@@ -341,7 +372,8 @@ def _build_protocol(conn, cid):
     return {'settings': s, 'blocks': blocks, 'totals': totals,
             'has_penalties': has_penalties(conn, cid),
             'format': _comp_format(conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()),
-            'date_display': date_display, 'start_display': start_display, 'finish_display': finish_display}
+            'date_display': date_display, 'start_display': start_display, 'finish_display': finish_display,
+            'starts_display': starts_display}
 
 def _http_json(url, timeout=10):
     """GET JSON из открытого API (stdlib, без внешних зависимостей)."""

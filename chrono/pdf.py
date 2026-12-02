@@ -270,7 +270,7 @@ def _render_protocol_pdf(comp, data):
     def head_block(track_name='', track_reg='', hd='', ms='', ts='', lap_length='', laps='', route=''):
         place = Paragraph(f'<b>Место проведения:</b> {esc(s["proto_venue"] or "—")}', st(8))
         dt = Paragraph(f'Дата гонки: {esc(data["date_display"] or "—")}      '
-                       f'Время старта: {esc(data["start_display"] or "—")}', st(8, align=TA_RIGHT))
+                       f'Время старта: {esc(" / ".join(data.get("starts_display") or []) or data["start_display"] or "—")}', st(8, align=TA_RIGHT))
         top = Table([[place, dt]], colWidths=[W * 0.6, W * 0.4])
         top.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                  ('LEFTPADDING', (0, 0), (-1, -1), 0),
@@ -376,6 +376,45 @@ def _render_protocol_pdf(comp, data):
                        cat['lap_length'], cat['laps_total'], b['route_display'])
             + [Paragraph(esc(cat['name']), st(11, font=bold, before=2, after=3))]))
         story.append(race_table(b['races']))
+        if b.get('checkpoint_rows'):
+            story.append(Paragraph('Промежуточные отсечки', st(9, font=bold, before=4, after=2)))
+            ck_head = ['№', 'ФИО', 'Отсечка', 'Круг', 'Время']
+            ck_body = [[Paragraph(esc(h), st(8, font=bold, align=TA_CENTER)) for h in ck_head]]
+            for row in b['checkpoint_rows']:
+                ck_body.append([
+                    Paragraph(esc(row.get('number') or '—'), st(8, align=TA_CENTER)),
+                    Paragraph(esc(row.get('full_name') or ''), st(8)),
+                    Paragraph(esc(row.get('checkpoint') or ''), st(8)),
+                    Paragraph(str(row.get('lap') or ''), st(8, align=TA_CENTER)),
+                    Paragraph(esc(row.get('time_display') or ''), st(8, align=TA_CENTER)),
+                ])
+            ck = Table(ck_body, colWidths=[W * .08, W * .42, W * .28, W * .10, W * .12], repeatRows=1)
+            ck.setStyle(TableStyle([
+                ('GRID', (0, 0), (-1, -1), 0.4, colors.black),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.Color(.94, .94, .94)),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 2), ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ]))
+            story.append(ck)
+        if b.get('dns_races'):
+            story.append(Paragraph('Не стартовали (DNS)', st(9, font=bold, before=4, after=2)))
+            dn_body = [[Paragraph(esc(h), st(8, font=bold, align=TA_CENTER)) for h in ['№', 'ФИО', 'Год', 'Город', 'Команда']]]
+            for row in b['dns_races']:
+                dn_body.append([
+                    Paragraph(esc(row.get('number') or '—'), st(8, align=TA_CENTER)),
+                    Paragraph(esc(row.get('full_name') or ''), st(8)),
+                    Paragraph(str(row.get('birth_year') or ''), st(8, align=TA_CENTER)),
+                    Paragraph(esc(row.get('city') or ''), st(8)),
+                    Paragraph(esc(row.get('team') or ''), st(8)),
+                ])
+            dn = Table(dn_body, colWidths=[W * .08, W * .40, W * .09, W * .21, W * .22], repeatRows=1)
+            dn.setStyle(TableStyle([
+                ('GRID', (0, 0), (-1, -1), 0.4, colors.black),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.Color(.94, .94, .94)),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 2), ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ]))
+            story.append(dn)
         story.append(Spacer(1, 4))
         story.append(stats_footer(b))
         story.append(Spacer(1, 8))

@@ -30,8 +30,7 @@ FILES = [
     'start.bat', 'README.md', 'DOCKER.md', 'pytest.ini', 'pyproject.toml',
 ]
 
-NOTES = ('1.7.11: отсечки выбираются уже при создании старта в '
-         '«Параметрах».')
+NOTES = ('1.7.15: протокол и табло адаптированы для мобильного экрана.')
 
 
 def iter_files():

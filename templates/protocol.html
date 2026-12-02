@@ -5,7 +5,8 @@
 <div class="proto-place">
     <div class="place">Место проведения: {{ settings.proto_venue or '—' }}</div>
     <div class="datetime">
-        Дата гонки: {{ date_display or '—' }} · Время старта: {{ start_display or '—' }}
+        Дата гонки: {{ date_display or '—' }} · Время старта:
+        {% if starts_display|length > 1 %}{{ starts_display|join(' / ') }}{% else %}{{ start_display or '—' }}{% endif %}
     </div>
 </div>
 <table class="proto-head2">
@@ -152,6 +153,32 @@
                 </tbody>
             </table>
 
+            {% if b.checkpoint_rows %}
+            <div class="cat-title">Промежуточные отсечки — {{ b.category.name }}</div>
+            <table class="proto-table proto-cp-table">
+                <thead>
+                    <tr><th style="width:44px">№</th><th>ФИО</th><th style="width:140px">Отсечка</th><th style="width:54px">Круг</th><th style="width:84px">Время</th></tr>
+                </thead>
+                <tbody>
+                {% for row in b.checkpoint_rows %}
+                    <tr><td class="c">{{ row.number }}</td><td>{{ row.full_name }}</td><td>{{ row.checkpoint }}</td><td class="c">{{ row.lap }}</td><td class="c mono">{{ row.time_display }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
+            {% if b.dns_races %}
+            <div class="cat-title">Не стартовали (DNS) — {{ b.category.name }}</div>
+            <table class="proto-table proto-dns-table">
+                <thead><tr><th style="width:44px">№</th><th>ФИО</th><th style="width:70px">Год рожд.</th><th>Город</th><th>Команда</th></tr></thead>
+                <tbody>
+                {% for row in b.dns_races %}
+                    <tr class="nf"><td class="c">{{ row.number or '—' }}</td><td>{{ row.full_name }}</td><td class="c">{{ row.birth_year or '' }}</td><td>{{ row.city }}</td><td>{{ row.team }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
             <table class="proto-foot2">
                 <tr class="hdr">
                     <th colspan="5">ПОГОДНЫЕ УСЛОВИЯ</th>
@@ -265,6 +292,8 @@
 .proto-foot2 .vals td { text-align: center; }
 
 /* подписи */
+.proto-cp-table, .proto-dns-table { margin: 4px 0 8px; }
+.proto-cp-table td, .proto-dns-table td { font-size: 10px; }
 .proto-sign { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11px; table-layout: fixed; }
 .proto-sign th, .proto-sign td { border: 1px solid #000; padding: 5px 8px; }
 .proto-sign .hdr th { background: #e5e7eb; text-align: center; font-weight: 700; text-transform: uppercase; }
@@ -323,6 +352,13 @@
     .proto-block { page-break-after: always; page-break-inside: avoid; }
     .proto-block:last-of-type { page-break-after: auto; }
     @page { size: A4 portrait; margin: 12mm; }
+}
+
+@media (max-width: 900px) {
+    .proto { overflow-x: auto; }
+    .proto-table, .proto-sign, .proto-head2, .proto-foot2 { min-width: 980px; }
+    .proto-actions { position: sticky; left: 0; }
+    .proto-data { min-width: 0; }
 }
 </style>
 {% endblock %}

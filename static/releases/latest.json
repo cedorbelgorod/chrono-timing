@@ -1,15 +1,15 @@
 {
-  "version": "1.7.11",
+  "version": "1.7.15",
   "date": "2026-12-02",
-  "notes": "1.7.11: отсечки выбираются уже при создании старта в «Параметрах».",
+  "notes": "1.7.15: протокол и табло адаптированы для мобильного экрана.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.11.zip",
-    "sha256": "fbc9bbd7290d96c9018e6b55555a05dec1b10d4b5ec1931ec5335944b4c51157",
-    "size": 378924
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.15.zip",
+    "sha256": "ac824b8cb809a1b8335aa368fb263d07293ee654c0df3a3efa19842deb278bdf",
+    "size": 380339
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.11.tar.gz",
-    "sha256": "574437726395ef6d9fb94d40f705da80c19e87d62c59a0c10fe6575c256fddab",
-    "size": 312752
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.15.tar.gz",
+    "sha256": "d8a766aa5674f92ee6e6e12ec9fb15a172ecdfd53cf4395f202303cf61478911",
+    "size": 314239
   }
 }
