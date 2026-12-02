@@ -1,15 +1,15 @@
 {
-  "version": "1.7.3",
+  "version": "1.7.4",
   "date": "2026-12-02",
-  "notes": "1.7.3: таблица отсечек как в категориях — автосохранение, без кнопки «Сохранить», порядок с 1.",
+  "notes": "1.7.4: при «финише после лидера» показывается фактическое число кругов, а не план категории.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.3.zip",
-    "sha256": "329a9768fd789707755d80a94c72ded0fd66bafb0fcddeb68f87aceb03eb33f1",
-    "size": 376979
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.4.zip",
+    "sha256": "dd424e20c8f93267d33a1ca28f223bb58eb506ec5a3cf696ef665d539025543f",
+    "size": 377011
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.3.tar.gz",
-    "sha256": "3637c4b2f3d2c0d2b5e4935bc30bd438b4ebc957349b7fa3c8fd3140b44776e4",
-    "size": 311074
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.4.tar.gz",
+    "sha256": "d56d89f17c49c788369000771df39ae02ec63e3b306a8c655ccc67a460cec443",
+    "size": 311141
   }
 }

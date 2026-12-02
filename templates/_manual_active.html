@@ -49,7 +49,8 @@
                         <span style="font-weight:600;color:#4b5563;">Ст. №{{ r.heat_number }}</span>
                         · {{ r.category_name }}
                         {% if competition and competition.format == 'itt' %}
-                            · Круги: {{ laps_done }} / {{ r.planned_laps or r.laps_total }}
+                            · Круги: {{ laps_done }} / {{ r.laps_total }}
+                            {% if r.finish_on_leader and r.planned_laps and r.laps_total != r.planned_laps %}· после лидера{% endif %}
                             · <span class="m-eta m-elapsed" style="font-weight:700">⏱ в пути: {{ r.elapsed_display }}</span>
                             · старт {{ (r.start_time or '')[11:19] }}
                         {% else %}
@@ -57,7 +58,8 @@
                             · Отсечка: {{ r.checkpoint_laps or 0 }} / {{ r.laps_total }}
                             {% if cp_lap >= r.laps_total %}· <span class="m-cp-meta">финишный круг</span>{% endif %}
                         {% else %}
-                        · Круги: {{ laps_done }} / {{ r.planned_laps or r.laps_total }}
+                        · Круги: {{ laps_done }} / {{ r.laps_total }}
+                        {% if r.finish_on_leader and r.planned_laps and r.laps_total != r.planned_laps %}· после лидера{% endif %}
                         {% endif %}
 
                         {% if r.eta_next_event_secs is not none %}

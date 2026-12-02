@@ -41,6 +41,16 @@ class ManualMenuTest(ChronoTestCase):
         return [r['lap_number'] for r in self.conn.execute(
             'SELECT lap_number FROM laps WHERE race_id = ? ORDER BY lap_number', (rid,)).fetchall()]
 
+    def test_finish_on_leader_shows_actual_laps(self):
+        rid, hid = self._setup(laps_total=2)
+        with self.conn:
+            self.conn.execute('UPDATE races SET laps_total = 1, planned_laps = 2 WHERE id = ?', (rid,))
+            self.conn.execute('UPDATE heats SET finish_on_leader = 1 WHERE id = ?', (hid,))
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('Круги: 0 / 1', html)
+        self.assertIn('после лидера', html)
+        self.assertIn('ФИНИШ', html)
+
     def test_manual_page_has_no_undo_button_or_finish_popup(self):
         self._setup()
         html = self.client.get('/manual').get_data(as_text=True)
