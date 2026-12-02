@@ -1,15 +1,15 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "date": "2026-12-02",
-  "notes": "1.6.1: убрана QR-плашка со страницы результатов; график гонки остаётся на месте.",
+  "notes": "1.6.2: при 2–3 участниках график по умолчанию показывает все результаты — «Убирать выбросы» выключено.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.6.1.zip",
-    "sha256": "855cb01b9f3fd6f7a3a65b8bd7bbf658406be00de61090a8e25e28d13743ff7e",
-    "size": 363531
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.6.2.zip",
+    "sha256": "eec9dda8d01c5aef3bb9364fe4b6cf372f928572bbc669d06fd7f216ee6a5a3e",
+    "size": 363625
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.6.1.tar.gz",
-    "sha256": "5180c9d00e6a4d93f1a59b6b3dfc91ec66a781d80ca0ededce75287c69737270",
-    "size": 299221
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.6.2.tar.gz",
+    "sha256": "05646559cbf263ea6656782c8969cbb0ed0ff7a08d8b742a8bbd774e5652f8cf",
+    "size": 299323
   }
 }

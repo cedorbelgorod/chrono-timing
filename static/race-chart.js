@@ -15,7 +15,12 @@
 
     let mode = data.categories.length > 1 ? 'all' : '0';
     let tab = 'gap';
-    let robust = true;
+    let robustTouched = false;
+    function defaultRobust() {
+        const total = cats().reduce((n, c) => n + c.rows.length, 0);
+        return total > 3;
+    }
+    let robust = defaultRobust();
 
     function hexToRgb(h) { h = h.replace('#', ''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
     function mix(hex, target, amount) {
@@ -270,9 +275,16 @@
             modeSel.appendChild(o);
         });
         modeSel.value = mode;
-        modeSel.addEventListener('change', () => { mode = modeSel.value; render(); });
+        modeSel.addEventListener('change', () => {
+            mode = modeSel.value;
+            if (!robustTouched) { robust = defaultRobust(); if (robustChk) robustChk.checked = robust; }
+            render();
+        });
     }
-    if (robustChk) robustChk.addEventListener('change', e => { robust = e.target.checked; render(); });
+    if (robustChk) {
+        robustChk.checked = robust;
+        robustChk.addEventListener('change', e => { robustTouched = true; robust = e.target.checked; render(); });
+    }
     root.querySelectorAll('.rc-tab').forEach(b => b.addEventListener('click', () => {
         tab = b.dataset.tab;
         root.querySelectorAll('.rc-tab').forEach(x => x.classList.toggle('on', x === b));
