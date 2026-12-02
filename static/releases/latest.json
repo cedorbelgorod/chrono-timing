@@ -1,15 +1,15 @@
 {
-  "version": "1.7.2",
+  "version": "1.7.3",
   "date": "2026-12-02",
-  "notes": "1.7.2: пункт «Отсечки» добавлен в верхнее меню соревнования.",
+  "notes": "1.7.3: таблица отсечек как в категориях — автосохранение, без кнопки «Сохранить», порядок с 1.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.2.zip",
-    "sha256": "65fff328bfc706339900b3b65c242681493f22327e5b59a4597864f36a13c2e2",
-    "size": 375981
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.3.zip",
+    "sha256": "329a9768fd789707755d80a94c72ded0fd66bafb0fcddeb68f87aceb03eb33f1",
+    "size": 376979
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.2.tar.gz",
-    "sha256": "fe73ee4e00b1a65b606aa8bd0633a6e75f937a9da3c90c9b69c9784608e5d4c1",
-    "size": 310713
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.3.tar.gz",
+    "sha256": "3637c4b2f3d2c0d2b5e4935bc30bd438b4ebc957349b7fa3c8fd3140b44776e4",
+    "size": 311074
   }
 }

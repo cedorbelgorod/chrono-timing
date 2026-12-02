@@ -138,13 +138,24 @@ def recalc_relative(conn, cid):
     return values
 
 
+def normalize_order(conn, cid):
+    rows = conn.execute(
+        'SELECT id FROM checkpoints WHERE competition_id = ? ORDER BY sort_order, id', (cid,)).fetchall()
+    for i, row in enumerate(rows, start=1):
+        conn.execute('UPDATE checkpoints SET sort_order = ? WHERE id = ?', (i, row['id']))
+
+
 def save_checkpoint(conn, cid, name, sort_order, pct_raw, active=1, checkpoint_id=None):
     name = (name or '').strip()
     if not name:
         raise CheckpointError('Название отсечки обязательно')
+    if sort_order in (None, ''):
+        row = conn.execute('SELECT COALESCE(MAX(sort_order), 0) FROM checkpoints WHERE competition_id = ?',
+                           (cid,)).fetchone()
+        sort_order = (row[0] if row else 0) + 1
     try:
-        sort_order = int(sort_order or 0)
-    except ValueError:
+        sort_order = int(sort_order)
+    except (TypeError, ValueError):
         raise CheckpointError('Порядок должен быть числом')
     pct = _pct_value(pct_raw)
     manual = 1 if pct is not None else 0
@@ -164,6 +175,7 @@ def save_checkpoint(conn, cid, name, sort_order, pct_raw, active=1, checkpoint_i
             'INSERT INTO checkpoints (competition_id, name, sort_order, relative_pct, '
             'relative_pct_manual, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
             (cid, name, sort_order, pct, manual, 1 if active else 0, now)).lastrowid
+    normalize_order(conn, cid)
     recalc_relative(conn, cid)
     return new_id
 
@@ -177,6 +189,7 @@ def delete_checkpoint(conn, cid, checkpoint_id):
     if marks:
         raise CheckpointError('Нельзя удалить отсечку: по ней уже есть отметки')
     conn.execute('DELETE FROM checkpoints WHERE id = ?', (checkpoint_id,))
+    normalize_order(conn, cid)
     recalc_relative(conn, cid)
 
 

@@ -51,6 +51,19 @@ class CheckpointsTest(ChronoTestCase):
         self.assertIn('Мост', html)
         self.assertIn('Холм', html)
 
+    def test_checkpoint_table_autosaves_without_save_button(self):
+        cp = self._add_cp('Мост', '50', 10)
+        html = self.client.get('/checkpoints').get_data(as_text=True)
+        self.assertNotIn('💾', html)
+        self.assertIn('data-cp-row', html)
+        resp = self.client.post('/checkpoints/row', data={
+            'checkpoint_id': str(cp['id']), 'name': 'Новый мост',
+            'sort_order': '2', 'relative_pct': '55', 'active': '1'})
+        self.assertTrue(resp.get_json()['ok'])
+        row = self.conn.execute('SELECT * FROM checkpoints WHERE id = ?', (cp['id'],)).fetchone()
+        self.assertEqual(row['name'], 'Новый мост')
+        self.assertAlmostEqual(row['relative_pct'], 55)
+
     def test_checkpoint_percent_must_grow(self):
         cp1 = self._add_cp('Мост', '70', 10)
         cp2 = self._add_cp('Холм', '30', 20)

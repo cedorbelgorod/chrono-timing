@@ -19,7 +19,7 @@
         <form method="post" action="{{ url_for('checkpoint_save') }}" class="toolbar cp-add">
             <input type="hidden" name="active" value="1">
             <input type="text" name="name" placeholder="Название" required maxlength="80" style="min-width:220px">
-            <input type="number" name="sort_order" placeholder="Порядок" value="{{ (checkpoints|length + 1) * 10 }}" min="0" step="1" style="width:110px">
+            <input type="number" name="sort_order" placeholder="Порядок" value="{{ next_order }}" min="0" step="1" style="width:110px">
             <input type="text" name="relative_pct" placeholder="Доля круга, %" inputmode="decimal" style="width:150px">
             <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
         </form>
@@ -30,6 +30,7 @@
 <section class="card">
     <div class="card-head"><h3>Список отсечек</h3></div>
     <div class="card-body">
+        <div class="table-tools"><span class="save-status" id="cp-status"></span></div>
         {% if checkpoints %}
         <div class="tw">
         <table class="data-table">
@@ -39,28 +40,26 @@
                     <th style="width:100px">Порядок</th>
                     <th style="width:160px">Доля круга, %</th>
                     <th style="width:90px">Активна</th>
-                    <th style="width:80px"></th>
+                    <th style="width:60px"></th>
                 </tr>
             </thead>
             <tbody>
             {% for cp in checkpoints %}
-                <tr>
-                    <td><input class="row-input" form="cp-form-{{ cp.id }}" type="text" name="name" value="{{ cp.name }}" required maxlength="80" style="width:100%"></td>
-                    <td><input class="row-input" form="cp-form-{{ cp.id }}" type="number" name="sort_order" value="{{ cp.sort_order }}" min="0" step="1" style="width:80px"></td>
+                <tr data-cp-row data-checkpoint-id="{{ cp.id }}"
+                    data-save-url="{{ url_for('checkpoint_row_save') }}">
+                    <td><input class="row-input" type="text" name="name" value="{{ cp.name }}" required maxlength="80" style="width:100%"></td>
+                    <td><input class="row-input" type="number" name="sort_order" value="{{ cp.sort_order }}" min="1" step="1" style="width:70px"></td>
                     <td>
-                        <input class="row-input" form="cp-form-{{ cp.id }}" type="text" name="relative_pct"
+                        <input class="row-input" type="text" name="relative_pct"
                                value="{{ ('%.2f'|format(cp.relative_pct)).rstrip('0').rstrip('.') if cp.relative_pct_manual and cp.relative_pct is not none else '' }}"
                                placeholder="{{ ('%.2f'|format(cp.relative_pct)).rstrip('0').rstrip('.') if cp.relative_pct is not none else 'авто' }}"
                                inputmode="decimal" style="width:90px"
                                title="Пусто — автоматический расчёт; введённое значение сохраняется">
                         {% if cp.relative_pct_manual %}<small class="cp-manual">ручная</small>{% else %}<small class="cp-auto">авто</small>{% endif %}
                     </td>
-                    <td><input form="cp-form-{{ cp.id }}" type="checkbox" name="active" value="1" {% if cp.active %}checked{% endif %}></td>
+                    <td><input type="checkbox" name="active" value="1" {% if cp.active %}checked{% endif %}></td>
                     <td class="td-act">
-                        <button form="cp-form-{{ cp.id }}" type="submit" class="icon-btn" title="Сохранить">💾</button>
-                    </td>
-                    <td class="td-act">
-                        <button form="cp-del-form-{{ cp.id }}" type="submit" class="icon-btn trash del-btn"
+                        <button type="submit" form="cp-del-form-{{ cp.id }}" class="icon-btn trash del-btn"
                                 data-confirm-submit="Удалить отсечку «{{ cp.name }}»?"
                                 data-confirm-ok="Удалить" data-confirm-danger
                                 title="Удалить отсечку">🗑</button>
@@ -71,9 +70,6 @@
         </table>
         </div>
         {% for cp in checkpoints %}
-        <form id="cp-form-{{ cp.id }}" method="post" action="{{ url_for('checkpoint_save') }}" hidden>
-            <input type="hidden" name="checkpoint_id" value="{{ cp.id }}">
-        </form>
         <form id="cp-del-form-{{ cp.id }}" method="post" action="{{ url_for('checkpoint_delete') }}" hidden>
             <input type="hidden" name="checkpoint_id" value="{{ cp.id }}">
         </form>
@@ -92,4 +88,52 @@
 .cp-manual { color: #92400e; font-size: 11px; white-space: nowrap; }
 .cp-auto { color: #6b7280; font-size: 11px; white-space: nowrap; }
 </style>
+
+<script>
+(function () {
+    const status = document.getElementById('cp-status');
+    function setStatus(text, kind) {
+        if (!status) return;
+        status.textContent = text;
+        status.className = 'save-status ' + (kind || '');
+    }
+    document.querySelectorAll('tr[data-cp-row]').forEach(function (row) {
+        let timer = null;
+        const url = row.dataset.saveUrl;
+        async function save() {
+            clearTimeout(timer);
+            timer = null;
+            const data = new FormData();
+            data.append('checkpoint_id', row.dataset.checkpointId);
+            row.querySelectorAll('input[name]').forEach(function (el) {
+                if (el.type === 'checkbox') {
+                    if (el.checked) data.append(el.name, el.value);
+                } else {
+                    data.append(el.name, el.value);
+                }
+            });
+            setStatus('Сохраняем…', '');
+            try {
+                const resp = await fetch(url, {method:'POST', body:data, cache:'no-store',
+                    headers:{'X-Requested-With':'fetch'}});
+                const result = await resp.json().catch(function () { return {}; });
+                if (!resp.ok || !result.ok) {
+                    setStatus('⚠ ' + (result.error || 'Не сохранено'), 'err');
+                    return;
+                }
+                setStatus('Сохранено', 'ok');
+            } catch (e) {
+                setStatus('⚠ Нет связи с сервером', 'err');
+            }
+        }
+        row.querySelectorAll('input').forEach(function (el) {
+            el.addEventListener('change', save);
+            el.addEventListener('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(save, 700);
+            });
+        });
+    });
+})();
+</script>
 {% endblock %}
