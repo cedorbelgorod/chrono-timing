@@ -56,6 +56,7 @@
                         {% else %}
                         {% if selected_point %}
                             · Отсечка: {{ r.checkpoint_laps or 0 }} / {{ r.laps_total }}
+                            {% if r.finish_on_leader and r.planned_laps and r.laps_total != r.planned_laps %}· после лидера{% endif %}
                             {% if cp_lap >= r.laps_total %}· <span class="m-cp-meta">финишный круг</span>{% endif %}
                         {% else %}
                         · Круги: {{ laps_done }} / {{ r.laps_total }}

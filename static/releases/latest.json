@@ -1,15 +1,15 @@
 {
-  "version": "1.7.5",
+  "version": "1.7.6",
   "date": "2026-12-02",
-  "notes": "1.7.5: отсечки переставляются перетаскиванием, порядок 1…N сохраняется автоматически.",
+  "notes": "1.7.6: краевые случаи отсечек — пропуски, дубли, случайные фиксации, DNF и финиш после лидера.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.5.zip",
-    "sha256": "c7de962aab16896f77724bb3fa8954b16404414873ae0d0453b3c8568fdbea48",
-    "size": 378379
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.6.zip",
+    "sha256": "dff1e47369cc517183562368e001b5b0a526d4207a8554d6eabbe26e0674815a",
+    "size": 378386
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.5.tar.gz",
-    "sha256": "12c73c6f9c7fec9a07970380d2f2674a4cde836f8a50b872f9596c5a3999a1ee",
-    "size": 312121
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.6.tar.gz",
+    "sha256": "9580ed8a024b1e2beb0b7ac283cb6ae44adf65da6cfa2c2518fc701f3d514405",
+    "size": 312146
   }
 }
