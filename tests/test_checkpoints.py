@@ -51,6 +51,18 @@ class CheckpointsTest(ChronoTestCase):
         self.assertIn('Мост', html)
         self.assertIn('Холм', html)
 
+    def test_checkpoints_reorder(self):
+        cp1 = self._add_cp('Мост', '30', 10)
+        cp2 = self._add_cp('Холм', '70', 20)
+        html = self.client.get('/checkpoints').get_data(as_text=True)
+        self.assertIn('drag-handle', html)
+        resp = self.client.post('/checkpoints/reorder', data={'order': f"{cp2['id']},{cp1['id']}"})
+        self.assertTrue(resp.get_json()['ok'])
+        rows = self.conn.execute('SELECT id, sort_order FROM checkpoints WHERE id IN (?, ?) ORDER BY sort_order',
+                                 (cp1['id'], cp2['id'])).fetchall()
+        self.assertEqual([r['id'] for r in rows], [cp2['id'], cp1['id']])
+        self.assertEqual([r['sort_order'] for r in rows], [1, 2])
+
     def test_checkpoint_table_autosaves_without_save_button(self):
         cp = self._add_cp('Мост', '50', 10)
         html = self.client.get('/checkpoints').get_data(as_text=True)

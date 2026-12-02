@@ -180,6 +180,32 @@ def save_checkpoint(conn, cid, name, sort_order, pct_raw, active=1, checkpoint_i
     return new_id
 
 
+def reorder_checkpoints(conn, cid, ids):
+    rows = conn.execute(
+        'SELECT id, relative_pct, relative_pct_manual FROM checkpoints '
+        'WHERE competition_id = ? ORDER BY sort_order, id', (cid,)).fetchall()
+    existing = {int(r['id']) for r in rows}
+    old_manual = {int(r['id']): r['relative_pct_manual'] for r in rows}
+    manual_values = sorted(float(r['relative_pct']) for r in rows
+                           if r['relative_pct_manual'] and r['relative_pct'] is not None)
+    try:
+        ids = [int(x) for x in ids]
+    except (TypeError, ValueError):
+        raise CheckpointError('Некорректный порядок')
+    if len(ids) != len(existing) or set(ids) != existing:
+        raise CheckpointError('Список отсечек не совпадает')
+    for i, checkpoint_id in enumerate(ids, start=1):
+        conn.execute('UPDATE checkpoints SET sort_order = ? WHERE id = ? AND competition_id = ?',
+                     (i, checkpoint_id, cid))
+    # При перетаскивании сохраняем возрастающий набор ручных долей:
+    # проценты привязываются к позициям, а не к переезжающему названию.
+    manual_positions = [x for x in ids if old_manual.get(x)]
+    for checkpoint_id, value in zip(manual_positions, manual_values):
+        conn.execute('UPDATE checkpoints SET relative_pct = ? WHERE id = ?',
+                     (value, checkpoint_id))
+    recalc_relative(conn, cid)
+
+
 def delete_checkpoint(conn, cid, checkpoint_id):
     row = conn.execute('SELECT * FROM checkpoints WHERE id = ? AND competition_id = ?',
                        (checkpoint_id, cid)).fetchone()

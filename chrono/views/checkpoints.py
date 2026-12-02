@@ -5,7 +5,7 @@ from flask import flash, redirect, render_template, request, url_for
 
 from chrono.auth import _require_admin
 from chrono.checkpoints import (CheckpointError, delete_checkpoint, list_checkpoints,
-                                save_checkpoint, set_heat_checkpoints)
+                                reorder_checkpoints, save_checkpoint, set_heat_checkpoints)
 from chrono.db import get_db
 
 
@@ -76,6 +76,27 @@ def checkpoint_row_save():
         conn.close()
 
 
+def checkpoints_reorder():
+    if not _require_admin():
+        return {'ok': False, 'error': 'Доступ только для администратора'}, 403
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        if not comp:
+            return {'ok': False, 'error': 'Соревнование не найдено'}, 400
+        if conn.execute("SELECT 1 FROM heats WHERE competition_id = ? AND status = 'running' LIMIT 1",
+                        (comp['id'],)).fetchone():
+            return {'ok': False, 'error': 'Нельзя менять порядок во время старта'}, 400
+        try:
+            with conn:
+                reorder_checkpoints(conn, comp['id'], (request.form.get('order') or '').split(','))
+            return {'ok': True}
+        except CheckpointError as exc:
+            return {'ok': False, 'error': str(exc)}, 400
+    finally:
+        conn.close()
+
+
 def checkpoint_delete():
     if not _require_admin():
         return redirect(url_for('competitions_list'))
@@ -127,6 +148,7 @@ RULES = [
     ('/checkpoints', 'checkpoints_page', checkpoints_page, ['GET']),
     ('/checkpoints/save', 'checkpoint_save', checkpoint_save, ['POST']),
     ('/checkpoints/row', 'checkpoint_row_save', checkpoint_row_save, ['POST']),
+    ('/checkpoints/reorder', 'checkpoints_reorder', checkpoints_reorder, ['POST']),
     ('/checkpoints/delete', 'checkpoint_delete', checkpoint_delete, ['POST']),
     ('/heats/<int:hid>/checkpoints', 'heat_checkpoints_save', heat_checkpoints_save, ['POST']),
 ]

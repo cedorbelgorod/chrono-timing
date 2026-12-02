@@ -33,9 +33,10 @@
         <div class="table-tools"><span class="save-status" id="cp-status"></span></div>
         {% if checkpoints %}
         <div class="tw">
-        <table class="data-table">
+        <table class="data-table" id="cp-table" data-reorder-url="{{ url_for('checkpoints_reorder') }}">
             <thead>
                 <tr>
+                    <th style="width:26px"></th>
                     <th>Название</th>
                     <th style="width:100px">Порядок</th>
                     <th style="width:160px">Доля круга, %</th>
@@ -47,6 +48,8 @@
             {% for cp in checkpoints %}
                 <tr data-cp-row data-checkpoint-id="{{ cp.id }}"
                     data-save-url="{{ url_for('checkpoint_row_save') }}">
+                    <td><span class="drag-handle" draggable="true" role="button" tabindex="-1"
+                              title="Перетащите строку, чтобы изменить порядок">⋮⋮</span></td>
                     <td><input class="row-input" type="text" name="name" value="{{ cp.name }}" required maxlength="80" style="width:100%"></td>
                     <td><input class="row-input" type="number" name="sort_order" value="{{ cp.sort_order }}" min="1" step="1" style="width:70px"></td>
                     <td>
@@ -87,9 +90,75 @@
 .cp-help { font-size: 12px; color: var(--text-3); margin: 8px 0 0; }
 .cp-manual { color: #92400e; font-size: 11px; white-space: nowrap; }
 .cp-auto { color: #6b7280; font-size: 11px; white-space: nowrap; }
+.drag-handle { display:inline-block; padding:2px 3px; color:#d3dae3; font-size:14px; line-height:1; letter-spacing:-1px; cursor:grab; user-select:none; border-radius:4px; }
+#cp-table tr:hover .drag-handle { color:#94a3b8; }
+.drag-handle:hover { background:#eef2f7; color:#475569; }
+.drag-handle:active { cursor:grabbing; }
+#cp-table tr.dragging { opacity:.5; background:#eff6ff; }
 </style>
 
 <script>
+(function () {
+    const table = document.getElementById('cp-table');
+    if (!table) return;
+    const tbody = table.querySelector('tbody');
+    let dragRow = null;
+    function orderNow() {
+        return [...tbody.querySelectorAll('tr[data-cp-row]')].map(function (r) { return r.dataset.checkpointId; }).join(',');
+    }
+    function renumber() {
+        let i = 0;
+        tbody.querySelectorAll('tr[data-cp-row]').forEach(function (row) {
+            i += 1;
+            const input = row.querySelector('input[name="sort_order"]');
+            if (input && input.value !== String(i)) input.value = i;
+        });
+    }
+    async function saveOrder() {
+        const url = table.dataset.reorderUrl;
+        if (!url) return;
+        const body = new FormData();
+        body.append('order', orderNow());
+        try {
+            const resp = await fetch(url, {method:'POST', body:body, cache:'no-store',
+                headers:{'X-Requested-With':'fetch'}});
+            const data = await resp.json().catch(function () { return {}; });
+            const status = document.getElementById('cp-status');
+            if (status) {
+                status.textContent = data.ok ? 'Порядок сохранён' : ('⚠ ' + (data.error || 'Ошибка'));
+                status.className = 'save-status ' + (data.ok ? 'ok' : 'err');
+                if (data.ok) setTimeout(function () { location.reload(); }, 250);
+            }
+        } catch (e) {
+            const status = document.getElementById('cp-status');
+            if (status) { status.textContent = '⚠ Нет связи'; status.className = 'save-status err'; }
+        }
+    }
+    tbody.querySelectorAll('.drag-handle').forEach(function (handle) {
+        const row = handle.closest('tr');
+        handle.addEventListener('dragstart', function (e) {
+            dragRow = row;
+            row.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', row.dataset.checkpointId || ''); } catch (err) {}
+        });
+        handle.addEventListener('dragend', function () {
+            if (dragRow) dragRow.classList.remove('dragging');
+            dragRow = null;
+            renumber();
+            saveOrder();
+        });
+    });
+    tbody.addEventListener('dragover', function (e) {
+        if (!dragRow) return;
+        const target = e.target.closest('tr[data-cp-row]');
+        if (!target || target === dragRow) return;
+        e.preventDefault();
+        const rect = target.getBoundingClientRect();
+        tbody.insertBefore(dragRow, (e.clientY - rect.top) > rect.height / 2 ? target.nextSibling : target);
+    });
+    tbody.addEventListener('drop', function (e) { e.preventDefault(); });
+})();
 (function () {
     const status = document.getElementById('cp-status');
     function setStatus(text, kind) {
