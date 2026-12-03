@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Результаты — Хронометраж</title>
+    
+<link rel="stylesheet" href="/static/race-chart.css">
+
+    <style>
+        /* ======================= ТОКЕНЫ ДИЗАЙН-СИСТЕМЫ ======================= */
+        :root {
+            --bg: #f4f6f8;
+            --surface: #fff;
+            --surface-2: #f9fafb;
+            --border: #e5e7eb;
+            --border-strong: #d1d5db;
+            --text: #222;
+            --text-2: #374151;
+            --text-3: #6b7280;
+            --text-4: #9ca3af;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --primary-soft: #eff6ff;
+            --ok: #16a34a;
+            --ok-hover: #15803d;
+            --ok-soft: #dcfce7;
+            --danger: #dc2626;
+            --danger-hover: #b91c1c;
+            --danger-soft: #fee2e2;
+            --warn: #d97706;
+            --warn-soft: #fef3c7;
+            --radius-sm: 6px;
+            --radius: 8px;
+            --radius-lg: 12px;
+            --radius-full: 999px;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, .06);
+            --shadow-md: 0 2px 10px rgba(0, 0, 0, .07);
+            --shadow-lg: 0 12px 34px rgba(0, 0, 0, .2);
+            --z-nav: 300;
+            --z-modal: 1000;
+        }
+
+        /* ======================= БАЗОВЫЕ СТИЛИ ======================= */
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+            margin: 0; background: var(--bg); color: var(--text);
+        }
+        header {
+            background: #1f2937; color: #fff;
+            padding: 10px 24px; display: flex;
+            align-items: center; gap: 24px;
+            flex-wrap: wrap;
+        }
+        .brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+        header h1 { margin: 0; font-size: 18px; font-weight: 500; white-space: nowrap; }
+        .brand-comp {
+            color: #9ca3af; font-size: 13px; white-space: nowrap;
+            border-left: 1px solid rgba(255,255,255,.15); padding-left: 10px;
+            max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+        }
+        .brand-switch {
+            color: #93c5fd; text-decoration: none; font-size: 15px; line-height: 1;
+            background: rgba(147,197,253,.12); border-radius: 6px; padding: 3px 7px;
+            align-self: center;
+        }
+        .brand-switch:hover { background: rgba(147,197,253,.25); }
+        .ro-strip {
+            background: #fef3c7; color: #92400e; border-bottom: 1px solid #fcd34d;
+            padding: 6px 16px; font-size: 13px; font-weight: 600; text-align: center;
+        }
+
+        header nav { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+        header nav a {
+            color: #93c5fd; text-decoration: none;
+            padding: 6px 10px; border-radius: 6px;
+            transition: background .15s; font-size: 14px;
+        }
+        header nav a:hover { background: rgba(147,197,253,.15); }
+        header nav a.nav-link.on {
+            background: rgba(147,197,253,.22); color: #e8f1ff; font-weight: 600;
+        }
+        /* «Сейчас идёт»: живой старт — зелёная точка, нет — приглушённый пункт */
+        header nav a.nav-idle { opacity: .5; }
+        header nav a.nav-idle:hover { opacity: 1; }
+        header nav a.nav-live { color: #d9fbe5; }
+        header nav a.nav-live:hover { color: #eafff1; }
+        .nav-dot {
+            display: inline-block; width: 7px; height: 7px; margin-left: 6px;
+            border-radius: 50%; background: #4ade80; vertical-align: middle;
+            box-shadow: 0 0 0 3px rgba(74,222,128,.25);
+            animation: nav-dot-pulse 2s ease-in-out infinite;
+        }
+        @keyframes nav-dot-pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 3px rgba(74,222,128,.25); }
+            50% { opacity: .5; box-shadow: 0 0 0 5px rgba(74,222,128,.12); }
+        }
+
+        /* выпадающие группы меню */
+        .nav-group { position: relative; display: flex; }
+        .nav-toggle {
+            background: transparent; border: none; color: #93c5fd;
+            font-family: inherit; font-size: 14px; cursor: pointer;
+            padding: 6px 10px; border-radius: 6px;
+            display: inline-flex; align-items: center; gap: 5px;
+            transition: background .15s; white-space: nowrap;
+        }
+        .nav-toggle:hover { background: rgba(147,197,253,.15); }
+        .nav-group.on .nav-toggle {
+            background: rgba(147,197,253,.22); color: #e8f1ff; font-weight: 600;
+        }
+        .caret { font-size: 10px; opacity: .75; }
+        .nav-menu {
+            display: none; position: absolute; top: 100%; left: 0;
+            margin-top: 6px; min-width: 200px; padding: 6px; z-index: 300;
+            background: #fff; border-radius: 10px;
+            box-shadow: 0 12px 34px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.04);
+        }
+        .nav-menu.right { left: auto; right: 0; }
+        /* меню открыто только по клику/наведению; :focus-within не используем —
+           иначе после клика меню не закрывается при переходе к другой группе */
+        .nav-group.open .nav-menu { display: block; }
+        @media (hover: hover) {
+            .nav-group:hover .nav-menu { display: block; }
+        }
+        .nav-menu a, .nav-menu button {
+            display: block; width: 100%; text-align: left;
+            padding: 8px 10px; border-radius: 6px;
+            font-size: 14px; font-family: inherit; font-weight: 400;
+            color: #1f2937; text-decoration: none;
+            background: none; border: none; cursor: pointer;
+        }
+        .nav-menu a:hover, .nav-menu button:hover { background: #f3f4f6; }
+        .nav-menu a.on { background: #eff6ff; color: #1e40af; font-weight: 600; }
+        .nav-menu .menu-exit { color: #b91c1c; }
+        .nav-menu .menu-exit:hover { background: #fef2f2; }
+
+        /* вкладки «Ручной / RFID» */
+        .timing-tabs {
+            display: flex; gap: 6px; padding: 6px; margin-bottom: 14px;
+            background: #fff; border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.06);
+        }
+        .ttab {
+            flex: 1 1 auto; text-align: center; padding: 8px 14px;
+            border-radius: 8px; text-decoration: none;
+            color: #374151; font-size: 14px; font-weight: 600;
+        }
+        .ttab:hover { background: #f3f4f6; }
+        .ttab.on { background: #eff6ff; color: #1e40af; box-shadow: inset 0 0 0 1px #bfdbfe; }
+
+        /* Кнопка «Выйти» — визуально как ссылка в nav */
+        .logout-btn {
+            background: transparent; color: #93c5fd;
+            border: none; padding: 4px 8px; cursor: pointer;
+            font-size: 14px; border-radius: 6px;
+            font-family: inherit; transition: background .15s;
+        }
+        .logout-btn:hover { background: rgba(147,197,253,.15); text-decoration: underline; }
+        .logout-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+        main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+        h2 { margin-top: 0; }
+        h3 { color: #374151; }
+
+        /* ======================= ТАБЛИЦЫ ======================= */
+        table {
+            width: 100%; border-collapse: collapse; background: var(--surface);
+            border-radius: var(--radius); overflow: hidden;
+            box-shadow: var(--shadow-sm);
+        }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+        th {
+            background: var(--surface-2); font-size: 13px; color: var(--text-3);
+            font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+        }
+        tr:last-child td { border-bottom: none; }
+
+        /* ======================= ЭЛЕМЕНТЫ ФОРМ ======================= */
+        input[type=text], input[type=number], input[type=datetime-local], input[type=password], select {
+            padding: 6px 8px; border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm); font-size: 14px;
+            background: var(--surface); color: var(--text);
+        }
+        input[type=text]:focus, input[type=number]:focus,
+        input[type=datetime-local]:focus, input[type=password]:focus, select:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37,99,235,.15);
+        }
+        button {
+            padding: 6px 12px; border: none; border-radius: var(--radius-sm);
+            background: var(--primary); color: #fff; cursor: pointer; font-size: 14px;
+            transition: background .15s;
+        }
+        button:hover { background: var(--primary-hover); }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        button.danger { background: var(--danger); }
+        button.danger:hover { background: var(--danger-hover); }
+
+        /* ======================= ВСПОМОГАТЕЛЬНЫЕ КЛАССЫ ======================= */
+        .inline { display: inline-flex; gap: 8px; align-items: center; }
+        .toolbar { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+        /* ======================= ОБЩИЕ КОМПОНЕНТЫ ======================= */
+        /* заголовок страницы и описание */
+        .page-head {
+            display: flex; align-items: flex-start; justify-content: space-between;
+            gap: 16px; flex-wrap: wrap; margin: 0 0 16px;
+        }
+        .page-head-text { min-width: 0; }
+        .page-head h2 { margin: 0; font-size: 22px; font-weight: 600; color: #111827; }
+        .page-head h2 small { color: var(--text-3); font-size: 15px; font-weight: 400; }
+        .page-intro {
+            color: var(--text-3); font-size: 13px; line-height: 1.5;
+            margin: 6px 0 0; max-width: 780px;
+        }
+        .page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; color: #111827; }
+        h2 small { color: var(--text-3); font-size: 15px; font-weight: 400; }
+        .hint { color: var(--text-3); font-size: 13px; margin: 10px 0 0; }
+
+        /* контекстное меню раздела «Соревнование» */
+        .comp-nav {
+            display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px;
+            padding: 4px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .comp-nav a {
+            padding: 6px 11px; border-radius: var(--radius-sm); text-decoration: none;
+            color: var(--text-3); font-size: 13px; font-weight: 600; white-space: nowrap;
+        }
+        .comp-nav a:hover { background: var(--surface-2); color: var(--text-2); }
+        .comp-nav a.on { background: var(--primary-soft); color: #1e40af; }
+
+        /* сворачиваемая справка */
+        .page-help {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); margin: 0 0 16px;
+        }
+        .page-help > summary {
+            cursor: pointer; padding: 9px 13px; font-size: 13px; font-weight: 600;
+            color: var(--text-3); list-style: none;
+        }
+        .page-help > summary::-webkit-details-marker { display: none; }
+        .page-help > summary::before { content: '▸ '; color: var(--text-4); }
+        .page-help[open] > summary::before { content: '▾ '; }
+        .page-help .page-help-body {
+            padding: 0 13px 12px; color: var(--text-3); font-size: 13px; line-height: 1.55;
+        }
+        @media print { .comp-nav { display: none !important; } }
+
+        /* общие карточки */
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow-sm);
+            margin-bottom: 16px; overflow: hidden;
+        }
+        .card-head {
+            display: flex; align-items: center; gap: 10px;
+            padding: 12px 16px; border-bottom: 1px solid var(--border);
+        }
+        .card-head h3 { margin: 0; font-size: 15px; color: var(--text-2); }
+        .card-body { padding: 16px; }
+
+        /* единая таблица данных (категории, круги и т.п.) */
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th {
+            padding: 8px 10px; font-size: 11px; font-weight: 600; color: var(--text-4);
+            text-transform: uppercase; letter-spacing: .04em; background: var(--surface);
+            border-bottom: 1px solid var(--border); text-align: left; position: sticky; top: 0; z-index: 2;
+        }
+        .data-table td { padding: 4px 10px; vertical-align: middle; border-bottom: 1px solid #eef0f3; }
+        .data-table tbody tr:nth-child(even) { background: #fafbfc; }
+        .data-table tbody tr:hover { background: #f3f6fb; }
+        .data-table .row-input {
+            padding: 5px 7px; border: 1px solid transparent; background: transparent;
+            border-radius: 7px; font-family: inherit; transition: border-color .12s, background .12s;
+        }
+        .data-table .row-input:hover { border-color: var(--border); background: var(--surface); }
+        .data-table .row-input:focus {
+            outline: none; border-color: #93c5fd; background: var(--surface);
+            box-shadow: 0 0 0 3px rgba(59,130,246,.15);
+        }
+        .data-table .td-act { text-align: right; white-space: nowrap; }
+        .data-table .num-cell { text-align: right; }
+        .table-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
+        .count-badge {
+            display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: var(--radius-full);
+            background: #f3f4f6; color: var(--text-2); font-size: 12px; font-weight: 700;
+            text-align: center; font-variant-numeric: tabular-nums;
+        }
+
+        /* компактная полоса статусов */
+        .status-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+        .status-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 10px; border: 1px solid var(--border);
+            border-radius: var(--radius-full); background: var(--surface);
+            color: var(--text-2); font-size: 13px; text-decoration: none;
+        }
+        .status-chip:hover { border-color: var(--border-strong); background: var(--surface-2); }
+        .status-chip b { color: var(--text); }
+        .status-chip.todo { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+        .status-chip.ready { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+
+        /* кнопки */
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 8px 14px; font-size: 14px; font-weight: 600; font-family: inherit;
+            border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+            background: var(--surface); color: var(--text-2); text-decoration: none;
+            cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s;
+        }
+        .btn:hover { background: var(--surface-2); }
+        .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-secondary { background: var(--primary-soft); border-color: #bfdbfe; color: #1e40af; }
+        .btn-secondary:hover { background: #dbeafe; }
+        .btn-ghost { background: transparent; border-color: var(--border-strong); color: var(--text-2); }
+        .btn-ghost:hover { background: var(--surface-2); }
+        .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+        .btn-danger:hover { background: var(--danger-hover); }
+        .btn-sm { padding: 5px 9px; font-size: 12px; }
+        .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+        /* маленькие иконки-кнопки (удалить/закрыть) */
+        .icon-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px;
+            background: none; color: #94a3b8; cursor: pointer; font-size: 15px;
+        }
+        .icon-btn:hover { background: #eef2f7; color: #334155; }
+        .icon-btn.trash:hover { background: var(--danger-soft); color: var(--danger); }
+
+        /* бейджи статусов */
+        .badge {
+            display: inline-block; padding: 2px 10px; border-radius: var(--radius-full);
+            font-size: 12px; font-weight: 600;
+        }
+        .badge-ok { background: var(--ok-soft); color: #166534; }
+        .badge-danger { background: var(--danger-soft); color: #991b1b; }
+        .badge-warn { background: var(--warn-soft); color: #92400e; }
+        .badge-neutral { background: #f3f4f6; color: var(--text-2); }
+
+        /* индикатор автосохранения (единый вид для всех страниц) */
+        .save-status { font-size: 12px; font-weight: 600; color: var(--text-3); }
+        .save-status.ok, .cats-status.ok, .heat-save-status.ok, .so-status.ok { color: var(--ok-hover); }
+        .save-status.err, .cats-status.err, .heat-save-status.err, .so-status.err { color: var(--danger-hover); }
+
+        /* общий каркас диалога */
+        .dialog-overlay {
+            position: fixed; inset: 0; z-index: var(--z-modal);
+            background: rgba(17, 24, 39, .45);
+            display: flex; align-items: center; justify-content: center; padding: 16px;
+        }
+        .dialog-overlay[hidden] { display: none; }
+        .dialog {
+            background: var(--surface); border-radius: var(--radius-lg);
+            width: 100%; max-width: 480px; max-height: 90vh; overflow: auto;
+            box-shadow: var(--shadow-lg);
+        }
+        .dialog-head {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 14px 16px; border-bottom: 1px solid #eef0f3;
+        }
+        .dialog-head b, .dialog-head h3 { margin: 0; font-size: 16px; color: #111827; }
+        .dialog-body { padding: 14px 16px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+        .dialog-foot {
+            display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+            padding: 12px 16px; border-top: 1px solid #eef0f3; background: #fafbfc;
+        }
+
+        /* ======================= УВЕДОМЛЕНИЯ ======================= */
+        .flash {
+            padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 12px; font-size: 14px;
+        }
+        .flash.success { background: var(--ok-soft); color: #166534; }
+        .flash.error   { background: var(--danger-soft); color: #991b1b; }
+
+        /* ======================= ПУСТЫЕ СОСТОЯНИЯ ======================= */
+        .empty {
+            padding: 20px; text-align: center; color: var(--text-3);
+            background: var(--surface); border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+        }
+
+        /* ======================= ССЫЛКИ ======================= */
+        a.link { color: var(--primary); text-decoration: none; }
+        a.link:hover { text-decoration: underline; }
+
+        details summary { list-style: none; }
+        details summary::-webkit-details-marker { display: none; }
+        details summary:hover { color: #2563eb; }
+
+        small { color: #6b7280; }
+        .mono { font-family: "SF Mono", Consolas, "Liberation Mono", monospace; }
+
+        /* ======================= ОКНО ПОДТВЕРЖДЕНИЯ ======================= */
+        .ui-confirm-overlay {
+            position: fixed; inset: 0; z-index: 1000;
+            background: rgba(17, 24, 39, .45);
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px;
+        }
+        .ui-confirm-overlay[hidden] { display: none; }
+        .ui-confirm {
+            background: #fff; border-radius: 12px;
+            padding: 20px 22px 16px; width: 100%; max-width: 460px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+            animation: ui-confirm-in .12s ease-out;
+        }
+        @keyframes ui-confirm-in {
+            from { opacity: 0; transform: translateY(6px) scale(.98); }
+            to   { opacity: 1; transform: none; }
+        }
+        .ui-confirm-title { margin: 0 0 8px; font-size: 16px; color: #111827; }
+        .ui-confirm-text {
+            color: #374151; font-size: 14px; line-height: 1.5;
+            white-space: pre-line; word-wrap: break-word;
+        }
+        .ui-confirm-actions {
+            display: flex; gap: 10px; justify-content: flex-end;
+            margin-top: 20px; flex-wrap: wrap;
+        }
+        .ui-confirm-actions button {
+            padding: 8px 16px; font-size: 14px; font-weight: 600;
+            border-radius: 6px; font-family: inherit;
+        }
+        .ui-confirm-cancel {
+            background: #f3f4f6; color: #374151; border: 1px solid #d1d5db;
+        }
+        .ui-confirm-cancel:hover { background: #e5e7eb; }
+        .ui-confirm-ok { background: #2563eb; }
+        .ui-confirm-ok:hover { background: #1d4ed8; }
+        .ui-confirm-ok.is-danger { background: #dc2626; }
+        .ui-confirm-ok.is-danger:hover { background: #b91c1c; }
+
+        /* список бегущих при завершении старта */
+        .ui-finish-list { margin-top: 10px; max-height: 250px; overflow-y: auto; }
+        .ui-finish-row {
+            display: flex; align-items: center; gap: 8px; padding: 7px 4px;
+            border-bottom: 1px solid #f1f5f9; font-size: 14px; cursor: pointer;
+        }
+        .ui-finish-row:last-child { border-bottom: none; }
+        .ui-finish-row input { width: 16px; height: 16px; accent-color: #dc2626; flex: 0 0 auto; }
+        .ui-finish-row .num { color: #6b7280; width: 54px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+        .ui-finish-row .name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ui-finish-row .laps { color: #6b7280; font-size: 12px; flex: 0 0 auto; }
+
+        /* ======================= ПЛАНШЕТ / СЕНСОРНЫЙ ЭКРАН ======================= */
+        /* режим встраивания (мобильное приложение): никаких переходов на другие страницы */
+        body.embed header nav { display: none !important; }
+        body.embed .timing-tabs { display: none !important; }
+        body.embed .m-empty-small a { display: none !important; }
+        html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+        body { touch-action: manipulation; }
+
+        /* широкие таблицы прокручиваются по горизонтали, а не ломают вёрстку */
+        .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+
+        @media (pointer: coarse) {
+            input[type=text], input[type=number], input[type=password], input[type=search],
+            input[type=datetime-local], select, textarea { min-height: 44px; font-size: 16px; }
+            .toolbar button, .save-bar button, .btn-ghost, .btn-save-all,
+            .ch-primary, .ch-secondary, .heat-finish-form button,
+            .ui-confirm-actions button, .name-form button, .log-filters button { min-height: 44px; }
+            header nav a, .nav-toggle { padding: 10px 12px; }
+            .ttab { padding: 12px 14px; }
+            .del-btn { min-height: 38px; }
+        }
+
+        @media (max-width: 1100px) {
+            main { padding: 0 12px; }
+            h2 { font-size: 22px; }
+            th, td { padding: 9px 10px; font-size: 14px; }
+            .tw { border-radius: 8px; }
+        }
+
+        /* ======================= МОБИЛЬНАЯ АДАПТАЦИЯ ======================= */
+        @media (max-width: 600px) {
+            header { padding: 10px 12px; gap: 10px; }
+            header h1 { font-size: 16px; }
+            .brand-comp { display: none; }
+            header nav { gap: 2px; width: 100%; margin-left: 0; }
+            header nav a { font-size: 13px; padding: 5px 6px; }
+            .nav-toggle { font-size: 13px; padding: 5px 6px; }
+            .nav-menu { min-width: 180px; }
+            .logout-btn { font-size: 13px; padding: 4px 6px; }
+            main { margin: 12px auto; padding: 0 8px; }
+            th, td { padding: 8px 6px; font-size: 13px; }
+        }
+    </style>
+</head>
+<body class="">
+
+
+<main>
+    
+        
+    
+    
+<h2>
+    Результаты стартов
+    <span id="live-indicator" style="font-size:13px;color:#16a34a;font-weight:normal;margin-left:10px;display:none;">
+        ● автообновление
+    </span>
+</h2>
+
+<form method="get" class="toolbar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    
+        <select name="target" onchange="this.form.submit()"
+                style="padding:8px;font-size:14px;border:1px solid #d1d5db;border-radius:6px;min-width:280px">
+            <option value="">— старт или категория —</option>
+            
+                <optgroup label="Старты">
+                    
+                        <option value="heat:1"
+                                >
+                            Старт 1 Малые
+                            (завершён)
+                        </option>
+                    
+                        <option value="heat:2"
+                                >
+                            Старт 2 Юниоры
+                            (завершён)
+                        </option>
+                    
+                        <option value="heat:3"
+                                selected>
+                            Старт 3 Ветераны
+                            (завершён)
+                        </option>
+                    
+                </optgroup>
+            
+            
+                <optgroup label="Категории">
+                    
+                        <option value="cat:1"
+                                >
+                            Малые девочки
+                        </option>
+                    
+                        <option value="cat:2"
+                                >
+                            Малые мальчики
+                        </option>
+                    
+                        <option value="cat:3"
+                                >
+                            Юноши
+                        </option>
+                    
+                        <option value="cat:4"
+                                >
+                            Девушки
+                        </option>
+                    
+                        <option value="cat:5"
+                                >
+                            Ветераны 40+
+                        </option>
+                    
+                        <option value="cat:6"
+                                >
+                            Любители 18+
+                        </option>
+                    
+                </optgroup>
+            
+        </select>
+
+        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+                      padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; background:#fff; font-size:14px;">
+            <input type="checkbox" id="auto-chk" checked
+                   onchange="document.getElementById('auto-val').value = this.checked ? '1' : '0'; this.form.submit();">
+            <input type="hidden" name="include_auto" id="auto-val" value="1">
+            Учитывать автохронометраж
+        </label>
+
+        
+            
+            <a href="/p/polnyy-progon-02122026/results/export?target=heat:3&amp;include_auto=1"
+               style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+                📥 Экспорт в Excel
+            </a>
+            
+        
+    
+</form>
+
+
+
+    
+    <section class="card race-chart-card" id="race-chart">
+        <div class="card-head">
+            <h3>График гонки</h3>
+            <div class="rc-controls">
+                
+                <select id="race-chart-mode" aria-label="Просмотр"></select>
+                
+                <label class="rc-check"><input type="checkbox" id="race-chart-robust"> Убирать выбросы</label>
+            </div>
+            <div class="rc-tabs">
+                <button type="button" class="rc-tab on" data-tab="gap">Отставание</button>
+                <button type="button" class="rc-tab" data-tab="laps">Время кругов</button>
+                <button type="button" class="rc-tab" data-tab="finish">Финиш</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="rc-meta" id="race-chart-meta"></div>
+            <div class="rc-legend" id="race-chart-legend"></div>
+            <svg id="race-chart-svg" viewBox="0 0 980 420" role="img"
+                 aria-label="График результатов гонки"></svg>
+            <div class="rc-note" id="race-chart-note"></div>
+            <div class="rc-outliers" id="race-chart-outliers"></div>
+        </div>
+    </section>
+    <script>window.RACE_CHART_DATA = {"categories": [{"laps": 4, "name": "\u0412\u0435\u0442\u0435\u0440\u0430\u043d\u044b 40+", "rows": [{"finish": 86.42, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 117", "number": "117", "split": [67.547, 73.837, 80.126, 86.42], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.499}, {"checkpoint_id": 3, "lap": 1, "time": 67.523}, {"checkpoint_id": 2, "lap": 2, "time": 73.779}, {"checkpoint_id": 3, "lap": 2, "time": 73.815}, {"checkpoint_id": 2, "lap": 3, "time": 80.07}, {"checkpoint_id": 3, "lap": 3, "time": 80.094}, {"checkpoint_id": 2, "lap": 4, "time": 86.36}, {"checkpoint_id": 3, "lap": 4, "time": 86.398}], "status": "ok"}, {"finish": 86.52, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 118", "number": "118", "split": [67.647, 73.937, 80.226, 86.52], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.599}, {"checkpoint_id": 3, "lap": 1, "time": 67.623}, {"checkpoint_id": 2, "lap": 2, "time": 73.879}, {"checkpoint_id": 3, "lap": 2, "time": 73.915}, {"checkpoint_id": 2, "lap": 3, "time": 80.17}, {"checkpoint_id": 3, "lap": 3, "time": 80.194}, {"checkpoint_id": 2, "lap": 4, "time": 86.46}, {"checkpoint_id": 3, "lap": 4, "time": 86.498}], "status": "ok"}, {"finish": 86.62, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 119", "number": "119", "split": [67.747, 74.037, 80.326, 86.62], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.699}, {"checkpoint_id": 3, "lap": 1, "time": 67.723}, {"checkpoint_id": 2, "lap": 2, "time": 73.979}, {"checkpoint_id": 3, "lap": 2, "time": 74.015}, {"checkpoint_id": 2, "lap": 3, "time": 80.27}, {"checkpoint_id": 3, "lap": 3, "time": 80.294}, {"checkpoint_id": 2, "lap": 4, "time": 86.56}, {"checkpoint_id": 3, "lap": 4, "time": 86.598}], "status": "ok"}, {"finish": 86.72, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 120", "number": "120", "split": [67.847, 74.137, 80.426, 86.72], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.799}, {"checkpoint_id": 3, "lap": 1, "time": 67.823}, {"checkpoint_id": 2, "lap": 2, "time": 74.079}, {"checkpoint_id": 3, "lap": 2, "time": 74.115}, {"checkpoint_id": 2, "lap": 3, "time": 80.37}, {"checkpoint_id": 3, "lap": 3, "time": 80.394}, {"checkpoint_id": 2, "lap": 4, "time": 86.66}, {"checkpoint_id": 3, "lap": 4, "time": 86.698}], "status": "ok"}]}, {"laps": 4, "name": "\u041b\u044e\u0431\u0438\u0442\u0435\u043b\u0438 18+", "rows": [{"finish": 86.82, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 121", "number": "121", "split": [67.947, 74.237, 80.526, 86.82], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.899}, {"checkpoint_id": 3, "lap": 1, "time": 67.923}, {"checkpoint_id": 2, "lap": 2, "time": 74.179}, {"checkpoint_id": 3, "lap": 2, "time": 74.215}, {"checkpoint_id": 2, "lap": 3, "time": 80.47}, {"checkpoint_id": 3, "lap": 3, "time": 80.494}, {"checkpoint_id": 2, "lap": 4, "time": 86.76}, {"checkpoint_id": 3, "lap": 4, "time": 86.798}], "status": "ok"}, {"finish": 86.92, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 122", "number": "122", "split": [68.047, 74.337, 80.626, 86.92], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 67.999}, {"checkpoint_id": 3, "lap": 1, "time": 68.023}, {"checkpoint_id": 2, "lap": 2, "time": 74.279}, {"checkpoint_id": 3, "lap": 2, "time": 74.315}, {"checkpoint_id": 2, "lap": 3, "time": 80.57}, {"checkpoint_id": 3, "lap": 3, "time": 80.594}, {"checkpoint_id": 2, "lap": 4, "time": 86.86}, {"checkpoint_id": 3, "lap": 4, "time": 86.898}], "status": "ok"}, {"finish": 87.02, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 123", "number": "123", "split": [68.147, 74.437, 80.726, 87.02], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 68.099}, {"checkpoint_id": 3, "lap": 1, "time": 68.123}, {"checkpoint_id": 2, "lap": 2, "time": 74.379}, {"checkpoint_id": 3, "lap": 2, "time": 74.415}, {"checkpoint_id": 2, "lap": 3, "time": 80.67}, {"checkpoint_id": 3, "lap": 3, "time": 80.694}, {"checkpoint_id": 2, "lap": 4, "time": 86.96}, {"checkpoint_id": 3, "lap": 4, "time": 86.998}], "status": "ok"}, {"finish": 87.12, "name": "\u041f\u043e\u043b\u043d\u044b\u0439 \u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a 124", "number": "124", "split": [68.247, 74.537, 80.826, 87.12], "splits": [{"checkpoint_id": 2, "lap": 1, "time": 68.199}, {"checkpoint_id": 3, "lap": 1, "time": 68.223}, {"checkpoint_id": 2, "lap": 2, "time": 74.479}, {"checkpoint_id": 3, "lap": 2, "time": 74.515}, {"checkpoint_id": 2, "lap": 3, "time": 80.77}, {"checkpoint_id": 3, "lap": 3, "time": 80.794}, {"checkpoint_id": 2, "lap": 4, "time": 87.06}, {"checkpoint_id": 3, "lap": 4, "time": 87.098}], "status": "ok"}]}], "checkpoints": [{"id": 2, "name": "\u0425\u043e\u043b\u043c", "relative_pct": 60.0, "sort_order": 2}, {"id": 3, "name": "\u0421\u043f\u0443\u0441\u043a", "relative_pct": 85.0, "sort_order": 3}], "mode": "heat", "title": "\u0421\u0442\u0430\u0440\u0442 3 \u0412\u0435\u0442\u0435\u0440\u0430\u043d\u044b"};
+    window.RACE_CHART_API = "/p/polnyy-progon-02122026/results/chart";
+    window.RACE_CHART_QUERY = {"cid": 1, "include_auto": "1", "target": "heat:3"};</script>
+    <script src="/static/race-chart.js"></script>
+    
+
+    <div id="results-head">
+    
+        <h3>
+            Старт 3 Ветераны
+            <small style="color:#6b7280;font-weight:400">
+                (завершён)
+            </small>
+        </h3>
+    
+    </div>
+
+    <div id="results-container">
+        
+    
+        <div class="result-card">
+            <div class="result-cat-header">
+                <b>Ветераны 40+</b>
+                
+                    <small>4 кр.</small>
+                
+            </div>
+            
+            <div style="overflow-x:auto">
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th style="width:50px">№</th>
+                            <th style="min-width:200px">ФИО</th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 1
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 2
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 3
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 4
+                                </th>
+                            
+                            
+                            <th style="width:140px;text-align:right">Итог</th>
+                            <th style="width:120px;text-align:right">Отставание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">117</td>
+                            <td>
+                                Полный Участник 117
+                                <small>(1980)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:20</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:26</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:26
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                —
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">118</td>
+                            <td>
+                                Полный Участник 118
+                                <small>(1980)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:20</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">119</td>
+                            <td>
+                                Полный Участник 119
+                                <small>(1980)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:20</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">120</td>
+                            <td>
+                                Полный Участник 120
+                                <small>(1980)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:20</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                    </tbody>
+                </table>
+            </div>
+            
+        </div>
+    
+        <div class="result-card">
+            <div class="result-cat-header">
+                <b>Любители 18+</b>
+                
+                    <small>4 кр.</small>
+                
+            </div>
+            
+            <div style="overflow-x:auto">
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th style="width:50px">№</th>
+                            <th style="min-width:200px">ФИО</th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 1
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 2
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 3
+                                </th>
+                            
+                                <th style="text-align:center;min-width:130px">
+                                    Круг 4
+                                </th>
+                            
+                            
+                            <th style="width:140px;text-align:right">Итог</th>
+                            <th style="width:120px;text-align:right">Отставание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">121</td>
+                            <td>
+                                Полный Участник 121
+                                <small>(1995)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:21</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                —
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">122</td>
+                            <td>
+                                Полный Участник 122
+                                <small>(1995)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:21</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">123</td>
+                            <td>
+                                Полный Участник 123
+                                <small>(1995)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:14</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:21</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                        <tr class="row-ok">
+                            <td class="mono" style="font-weight:700">124</td>
+                            <td>
+                                Полный Участник 124
+                                <small>(1995)</small>
+                                <small>М</small>
+                            </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:08</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(01:08)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:15</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:21</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                                <td style="text-align:center">
+                                    
+                                        <span class="mono" style="font-size:13px">01:27</span>
+                                        
+                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">admin</small>
+                                        
+                                        <br>
+                                        <small class="mono" style="color:#6b7280;font-size:12px">(00:06)</small>
+                                    
+                                </td>
+                            
+                            
+                            <td class="mono" style="text-align:right;font-weight:700;
+                                color:#16a34a">
+                                01:27
+                            </td>
+                            <td class="mono" style="text-align:right;color:#b45309">
+                                +00:00
+                            </td>
+                        </tr>
+                    
+                    </tbody>
+                </table>
+            </div>
+            
+        </div>
+    
+
+    </div>
+
+
+
+<style>
+.result-card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    margin-bottom: 20px;
+    overflow: hidden;
+    border-left: 4px solid #2563eb;
+}
+.result-cat-header {
+    padding: 10px 16px;
+    background: #f9fafb;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.result-cat-header b { font-size: 15px; }
+.result-cat-header small { color: #6b7280; }
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+.results-table th, .results-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e5e7eb;
+}
+.results-table th {
+    background: #f9fafb;
+    color: #6b7280;
+    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 600;
+}
+.results-table tr:last-child td { border-bottom: none; }
+.row-ok     { background: #f0fdf4; }
+.row-dnf    { background: #fef2f2; }
+.row-lapped { background: #fffbeb; }
+.row-dns    { background: #f3f4f6; color: #6b7280; }
+
+</style>
+
+
+<script>
+(function () {
+    const POLL_INTERVAL = 10000; // 10 секунд
+    const container = document.getElementById('results-container');
+    const indicator = document.getElementById('live-indicator');
+    const CID = 1;
+    const TARGET = "heat:3";
+    const DETAILS_URL = "/p/polnyy-progon-02122026/results/details";
+    const INCLUDE_AUTO = true;
+    let isFetching = false;
+    let lastHtml = container ? container.innerHTML.trim() : '';
+
+    if (indicator) indicator.style.display = 'inline';
+
+    async function refreshResults() {
+        if (isFetching || !CID || !TARGET) return;
+        isFetching = true;
+
+        try {
+            const resp = await fetch(
+                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}`,
+                { cache: 'no-store' });
+            if (resp.ok) {
+                const heatStatus = resp.headers.get('X-Heat-Status');
+                const headSmall = document.querySelector('#results-head small');
+                if (heatStatus && headSmall) {
+                    const label = heatStatus === 'running' ? 'идёт' : 'завершён';
+                    if (/^\((идёт|завершён)\)$/.test(headSmall.textContent.trim())) {
+                        if (headSmall.textContent.trim() !== '(' + label + ')') {
+                            headSmall.textContent = '(' + label + ')';
+                        }
+                    }
+                }
+                const html = (await resp.text()).trim();
+                if (html === lastHtml) return;   // ничего не изменилось — не перерисовываем
+                lastHtml = html;
+                container.innerHTML = html;
+
+                if (indicator) {
+                    indicator.textContent = '● обновлено только что';
+                    indicator.style.color = '#16a34a';
+                    setTimeout(() => {
+                        indicator.textContent = '● автообновление';
+                        indicator.style.color = '#16a34a';
+                    }, 2000);
+                }
+            }
+        } catch (e) {
+            if (indicator) {
+                indicator.textContent = '⚠ ошибка обновления';
+                indicator.style.color = '#dc2626';
+            }
+        } finally {
+            isFetching = false;
+        }
+    }
+
+    setInterval(refreshResults, POLL_INTERVAL);
+})();
+</script>
+
+
+</main>
+
+
+<div id="ui-confirm-overlay" class="ui-confirm-overlay" hidden>
+    <div class="ui-confirm" role="dialog" aria-modal="true"
+         aria-labelledby="ui-confirm-title" aria-describedby="ui-confirm-text">
+        <h3 id="ui-confirm-title" class="ui-confirm-title">Подтверждение</h3>
+        <div id="ui-confirm-text" class="ui-confirm-text"></div>
+        <div class="ui-confirm-actions">
+            <button type="button" class="ui-confirm-cancel" data-act="cancel">Отмена</button>
+            <button type="button" class="ui-confirm-ok" data-act="ok">ОК</button>
+        </div>
+    </div>
+</div>
+
+
+<div id="ui-finish-overlay" class="ui-confirm-overlay" hidden>
+    <div class="ui-confirm" role="dialog" aria-modal="true"
+         aria-labelledby="ui-finish-title" aria-describedby="ui-finish-text">
+        <h3 id="ui-finish-title" class="ui-confirm-title">Завершить старт</h3>
+        <div id="ui-finish-text" class="ui-confirm-text"></div>
+        <div id="ui-finish-list" class="ui-finish-list"></div>
+        <div class="ui-confirm-actions">
+            <button type="button" class="ui-confirm-cancel" id="ui-finish-cancel">Отмена</button>
+            <button type="button" class="ui-confirm-ok is-danger" id="ui-finish-ok">Завершить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/* Своё окно подтверждения вместо браузерного confirm().
+   Возвращает Promise<boolean>.
+   Использование: await window.uiConfirm('Текст', {okText:'Удалить', danger:true})
+   Декларативно: <form data-confirm-submit="Текст" data-confirm-ok="Удалить" data-confirm-danger> */
+(function () {
+    const overlay = document.getElementById('ui-confirm-overlay');
+    if (!overlay) return;
+
+    const titleEl = document.getElementById('ui-confirm-title');
+    const textEl = document.getElementById('ui-confirm-text');
+    const okBtn = overlay.querySelector('[data-act="ok"]');
+    const cancelBtn = overlay.querySelector('[data-act="cancel"]');
+
+    let resolver = null;
+    let lastFocus = null;
+
+    function close(result) {
+        if (!resolver) return;
+        const resolve = resolver;
+        resolver = null;
+        overlay.hidden = true;
+        window.__uiConfirmOpen = false;
+        document.removeEventListener('keydown', onKey, true);
+        if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+        resolve(result);
+    }
+
+    function onKey(e) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            close(false);
+            return;
+        }
+        if (e.key === 'Tab') {
+            const items = [cancelBtn, okBtn];
+            const idx = items.indexOf(document.activeElement);
+            e.preventDefault();
+            if (e.shiftKey) items[idx <= 0 ? items.length - 1 : idx - 1].focus();
+            else items[idx === items.length - 1 ? 0 : idx + 1].focus();
+        }
+    }
+
+    function uiConfirm(message, opts) {
+        opts = opts || {};
+        if (resolver) close(false);
+
+        lastFocus = document.activeElement;
+        titleEl.textContent = opts.title || 'Подтверждение';
+        textEl.textContent = message || '';
+        okBtn.textContent = opts.okText || 'ОК';
+        cancelBtn.textContent = opts.cancelText || 'Отмена';
+        okBtn.classList.toggle('is-danger', !!opts.danger);
+
+        overlay.hidden = false;
+        window.__uiConfirmOpen = true;
+        document.addEventListener('keydown', onKey, true);
+        setTimeout(() => cancelBtn.focus(), 0);  // безопасный вариант по умолчанию
+
+        return new Promise((resolve) => { resolver = resolve; });
+    }
+
+    okBtn.addEventListener('click', () => close(true));
+    cancelBtn.addEventListener('click', () => close(false));
+    overlay.addEventListener('mousedown', (e) => {
+        if (e.target === overlay) close(false);
+    });
+
+    window.uiConfirm = uiConfirm;
+
+    // Декларативные подтверждения для форм
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        const msg = form.getAttribute('data-confirm-submit');
+        if (msg === null) return;
+        if (form.dataset.confirmOk === '1') { delete form.dataset.confirmOk; return; }
+
+        e.preventDefault();
+        e.stopPropagation();
+        const submitter = e.submitter || null;
+
+        uiConfirm(msg, {
+            okText: form.getAttribute('data-confirm-ok') || undefined,
+            danger: form.hasAttribute('data-confirm-danger'),
+            title: form.getAttribute('data-confirm-title') || undefined
+        }).then((ok) => {
+            if (!ok) return;
+            // подтверждение получено — отправляем форму напрямую, без повторного
+            // события submit (иначе в WebView диалог мог запроситься второй раз)
+            if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+                delete form.dataset.confirmOk;
+                return;
+            }
+            form.submit();
+        });
+    }, true);
+})();
+
+/* ======================= ЗАВЕРШЕНИЕ СТАРТА С ПРОВЕРКОЙ =======================
+   Форма с data-finish-check="[{id,number,name,laps,total}, ...]" показывает
+   список тех, кто ещё на дистанции; отмеченные получают DNF. */
+(function () {
+    const overlay = document.getElementById('ui-finish-overlay');
+    if (!overlay) return;
+
+    const textEl = document.getElementById('ui-finish-text');
+    const listEl = document.getElementById('ui-finish-list');
+    const okBtn = document.getElementById('ui-finish-ok');
+    const cancelBtn = document.getElementById('ui-finish-cancel');
+
+    let resolver = null;
+    let lastFocus = null;
+
+    function close(value) {
+        if (!resolver) return;
+        const resolve = resolver;
+        resolver = null;
+        overlay.hidden = true;
+        window.__uiFinishOpen = false;
+        document.removeEventListener('keydown', onKey, true);
+        if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+        resolve(value);
+    }
+
+    function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    }
+
+    function open(items) {
+        lastFocus = document.activeElement;
+        listEl.innerHTML = '';
+
+        if (!items.length) {
+            textEl.textContent = 'Все участники уже финишировали. Завершить старт?';
+        } else {
+            textEl.textContent = 'На дистанции ещё ' + items.length +
+                ': отметьте сошедших — они получат DNF, остальные — результат по пройденным кругам.';
+            items.forEach((it) => {
+                const row = document.createElement('label');
+                row.className = 'ui-finish-row';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = it.id;
+                cb.setAttribute('data-dnf', '1');
+
+                const num = document.createElement('span');
+                num.className = 'num';
+                num.textContent = '№ ' + it.number;
+
+                const name = document.createElement('span');
+                name.className = 'name';
+                name.textContent = it.name;
+
+                const laps = document.createElement('span');
+                laps.className = 'laps';
+                laps.textContent = it.laps + ' / ' + it.total;
+
+                row.append(cb, num, name, laps);
+                listEl.appendChild(row);
+            });
+        }
+
+        overlay.hidden = false;
+        window.__uiFinishOpen = true;
+        document.addEventListener('keydown', onKey, true);
+        setTimeout(() => cancelBtn.focus(), 0);
+        return new Promise((resolve) => { resolver = resolve; });
+    }
+
+    okBtn.addEventListener('click', () => {
+        const ids = [...listEl.querySelectorAll('input[data-dnf]')]
+            .filter((c) => c.checked).map((c) => c.value);
+        close(ids);
+    });
+    cancelBtn.addEventListener('click', () => close(null));
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(null); });
+
+    window.uiHeatFinish = open;
+
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        const raw = form.getAttribute('data-finish-check');
+        if (raw === null) return;
+        if (form.dataset.finishOk === '1') { delete form.dataset.finishOk; return; }
+
+        e.preventDefault();
+        e.stopPropagation();
+        const submitter = e.submitter || null;
+        let items = [];
+        try { items = JSON.parse(raw) || []; } catch (err) { items = []; }
+
+        open(items).then((ids) => {
+            if (ids === null) return;
+            form.querySelectorAll('input[name="dnf_race_ids"]').forEach((n) => n.remove());
+            ids.forEach((id) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'dnf_race_ids';
+                input.value = id;
+                form.appendChild(input);
+            });
+            form.dataset.finishOk = '1';
+            setTimeout(() => { if (form.dataset.finishOk === '1') delete form.dataset.finishOk; }, 0);
+            if (typeof form.requestSubmit === 'function') form.requestSubmit(submitter || undefined);
+            else form.submit();
+        });
+    }, true);
+})();
+
+/* ======================= ВЫПАДАЮЩИЕ МЕНЮ В ШАПКЕ ======================= */
+(function () {
+    const groups = [...document.querySelectorAll('.nav-group')];
+    if (!groups.length) return;
+
+    function closeAll(except) {
+        groups.forEach((g) => { if (g !== except) g.classList.remove('open'); });
+    }
+
+    // меню не должно уходить за правый край окна
+    function align(group) {
+        const menu = group.querySelector('.nav-menu');
+        if (!menu) return;
+        menu.classList.remove('right');
+        const rect = menu.getBoundingClientRect();
+        if (rect.right > window.innerWidth - 8) menu.classList.add('right');
+    }
+
+    groups.forEach((group) => {
+        const toggle = group.querySelector('.nav-toggle');
+        if (!toggle) return;
+        toggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = !group.classList.contains('open');
+            closeAll(group);
+            group.classList.toggle('open', willOpen);
+            if (willOpen) align(group);
+        });
+        // наведение открывает меню (CSS :hover), но только одно за раз
+        group.addEventListener('mouseenter', () => closeAll(group));
+    });
+
+    document.addEventListener('click', () => closeAll(null));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(null); });
+    window.addEventListener('resize', () => {
+        groups.forEach((g) => { if (g.classList.contains('open')) align(g); });
+    });
+})();
+
+/* ======================= АВТОСОХРАНЕНИЕ ПОЛЕЙ ======================= */
+/* Декларативно: data-autosave-url, data-autosave-field (по умолчанию name),
+   data-autosave-status (селектор элемента-статуса). Сохраняет по change и
+   с задержкой 700 мс после ввода. */
+(function () {
+    const fields = [...document.querySelectorAll('[data-autosave-url]')];
+    if (!fields.length) return;
+
+    fields.forEach((el) => {
+        const url = el.dataset.autosaveUrl;
+        const field = el.dataset.autosaveField || el.name;
+        if (!url || !field) return;
+        let statusEl = null;
+        if (el.dataset.autosaveStatus) {
+            statusEl = document.querySelector(el.dataset.autosaveStatus);
+        } else {
+            const scope = el.closest('.set-row, .card, form');
+            statusEl = scope ? scope.querySelector('.save-status') : null;
+        }
+        let timer = null;
+
+        function setStatus(text, kind) {
+            if (!statusEl) return;
+            statusEl.textContent = text;
+            statusEl.className = 'save-status ' + (kind || '');
+        }
+
+        async function save() {
+            clearTimeout(timer);
+            timer = null;
+            const body = new FormData();
+            body.append(field, el.value);
+            setStatus('Сохраняем…', '');
+            try {
+                const resp = await fetch(url, {
+                    method: 'POST', body, cache: 'no-store',
+                    headers: { 'X-Requested-With': 'fetch' }
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || !data.ok) {
+                    setStatus('⚠ ' + (data.error || 'Не сохранено'), 'err');
+                    return;
+                }
+                setStatus('Сохранено', 'ok');
+            } catch (e) {
+                setStatus('⚠ Нет связи с сервером', 'err');
+            }
+        }
+
+        el.addEventListener('change', save);
+        el.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(save, 700);
+        });
+        el.addEventListener('blur', () => { if (timer) save(); });
+    });
+})();
+
+/* ======================= ТАБЛИЦЫ НА ПЛАНШЕТЕ ======================= */
+(function () {
+    function wrapTables(root) {
+        const scope = root === document ? document.querySelector('main') : root;
+        if (!scope) return;
+        scope.querySelectorAll('table').forEach((table) => {
+            if (table.parentElement && table.parentElement.classList.contains('tw')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'tw';
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+        });
+    }
+    window.wrapTables = wrapTables;
+    wrapTables(document);
+})();
+</script>
+</body>
+</html>

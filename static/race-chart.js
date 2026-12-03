@@ -17,8 +17,8 @@
     let tab = 'gap';
     let robustTouched = false;
     function defaultRobust() {
-        const total = cats().reduce((n, c) => n + c.rows.length, 0);
-        return total > 3;
+        // По умолчанию показываем всех; «выбросы» включаются вручную.
+        return robustChk ? !!robustChk.checked : false;
     }
     let robust = defaultRobust();
 

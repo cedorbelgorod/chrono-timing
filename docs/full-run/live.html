@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Финиш — Хронометраж</title>
+    <style>
+        * { box-sizing: border-box; }
+        html { scrollbar-gutter: stable; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+            margin: 0; background: #111827; color: #f9fafb;
+        }
+        .fs-header {
+            padding: 16px 24px; background: #1f2937;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .fs-header h1 { margin: 0; font-size: 24px; }
+        .fs-container { padding: 16px 24px; }
+        .fs-heat-title { font-size: 28px; font-weight: 700; margin-bottom: 16px; }
+        /* одинаковая сетка колонок во всех таблицах категорий */
+        .fs-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .fs-table .col-num    { width: 8%; }
+        .fs-table .col-name   { width: 35%; }
+        .fs-table .col-laps   { width: 10%; }
+        .fs-table .col-result { width: 17%; }
+        .fs-table .col-gap    { width: 15%; }
+        .fs-table .col-eta    { width: 15%; }
+        .fs-table th, .fs-table td {
+            padding: 12px 16px; text-align: left;
+            border-bottom: 1px solid #374151; font-size: 20px;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .fs-table th {
+            background: #1f2937; color: #9ca3af;
+            font-size: 14px; text-transform: uppercase;
+        }
+        .fs-num  { font-weight: 800; white-space: nowrap; }
+        .fs-name { font-weight: 600; }
+        .fs-laps { color: #9ca3af; white-space: nowrap; }
+        .fs-result { white-space: nowrap; }
+        .fs-ok      { color: #4ade80; font-weight: 700; font-size: 24px; }
+        .fs-running { color: #fbbf24; }
+        .fs-lapped  { color: #fbbf24; }
+        .fs-dnf     { color: #f87171; }
+        .fs-dns     { color: #6b7280; }
+        .fs-gap {
+            color: #fbbf24;
+            font-family: "SF Mono", Consolas, "Liberation Mono", monospace;
+            font-weight: 600; font-size: 18px;
+            white-space: nowrap;
+        }
+        .fs-gap-leader { color: #4ade80; font-weight: 700; font-size: 16px; }
+        .fs-eta {
+            color: #93c5fd; font-weight: 600; font-size: 17px;
+            white-space: nowrap; font-variant-numeric: tabular-nums;
+        }
+        .fs-gap-laps { color: #fbbf24; }
+        .fs-gap-time { color: #fbbf24; }
+
+        .fs-heat-stat { font-size: 16px; color: #9ca3af; font-weight: 500; margin-left: 12px; }
+        .fs-cat { margin-bottom: 20px; }
+        .fs-cat-name {
+            font-size: 18px; font-weight: 700; color: #93c5fd;
+            padding: 6px 0 6px; display: flex; align-items: baseline; gap: 10px;
+        }
+        .fs-cat-count { font-size: 14px; color: #6b7280; font-weight: 500; }
+        .fs-row-ok      { background: #052e16; }
+        .fs-row-running { background: #1c1917; }
+        .fs-empty { text-align: center; padding: 60px; font-size: 24px; color: #6b7280; }
+
+        .fs-head-right { display: flex; align-items: center; gap: 18px; }
+        .fs-page-badge {
+            display: inline-block; padding: 5px 12px; border-radius: 999px;
+            background: #374151; color: #e5e7eb; font-size: 14px; font-weight: 600;
+            white-space: nowrap;
+        }
+        /* фиксируем ширину статуса, чтобы текст не дёргался */
+        #fs-live { display: inline-block; min-width: 170px; text-align: right; }
+
+    
+@media (max-width: 900px) {
+    .fs-table { table-layout: fixed; }
+    .fs-table .col-num { width: 8%; }
+    .fs-table .col-name { width: 38%; }
+    .fs-table .col-laps { width: 12%; }
+    .fs-table .col-result { width: 20%; }
+    .fs-table .col-gap { width: 22%; }
+    .fs-table .col-eta { display: none; }
+    .fs-table th, .fs-table td { padding: 5px 4px; font-size: 15px; }
+    .fs-table th { font-size: 11px; letter-spacing: 0; white-space: normal; }
+    .fs-table td { overflow: visible; text-overflow: clip; }
+    .fs-table th:last-child, .fs-table td:last-child { display: none; }
+    .fs-table th:nth-child(5), .fs-table td:nth-child(5) { display: none; }
+    .fs-table .col-name { width: 42%; }
+    .fs-table .col-laps { width: 17%; }
+    .fs-table .col-result { width: 33%; }
+    .fs-name { white-space: normal; word-break: break-word; }
+    .fs-ok { font-size: 17px; white-space: nowrap; }
+    .fs-result { font-size: 16px; }
+    .fs-table td:first-child { padding-right: 8px; overflow: hidden; text-align: right; }
+    .fs-table th:first-child { text-align: right; }
+    .fs-table td:nth-child(2) { padding-left: 16px; }
+    .fs-table th:nth-child(3) { font-size: 10px; white-space: normal; }
+    .fs-table td { padding-top: 7px; padding-bottom: 7px; }
+    .fs-header h1 { font-size: 18px; }
+    .fs-heat-title { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<div class="fs-header">
+    <h1>🏁 Финиш — Полный прогон 02.12.2026</h1>
+    <div class="fs-head-right">
+        <span id="fs-page" class="fs-page-badge" hidden></span>
+        <span id="fs-live" style="font-size:14px;color:#4ade80">● автообновление</span>
+    </div>
+</div>
+<div class="fs-container" id="fs-container">
+    <div class="fs-empty">Загрузка…</div>
+</div>
+<script>
+(function () {
+    const CID = 1;
+    const PAGE_SECONDS = 10;
+    const container = document.getElementById('fs-container');
+    const indicator = document.getElementById('fs-live');
+    const pageBadge = document.getElementById('fs-page');
+    let isFetching = false;
+    let lastHtml = '';
+    let page = 0;
+    let perPage = 0;
+
+    function cats() {
+        return Array.from(container.querySelectorAll('.fs-cat'));
+    }
+
+    /** Сколько групп помещается в экран без вертикальной прокрутки. */
+    function computePerPage(list) {
+        if (!list.length) return 0;
+        list.forEach(cat => { cat.style.display = ''; });
+        const title = container.querySelector('.fs-heat-title');
+        let titleH = 0;
+        if (title) {
+            titleH = title.getBoundingClientRect().height +
+                (parseFloat(getComputedStyle(title).marginBottom) || 0);
+        }
+        const available = window.innerHeight - container.getBoundingClientRect().top - titleH - 28;
+        let used = 0;
+        let count = 0;
+        for (const cat of list) {
+            const h = cat.getBoundingClientRect().height +
+                (parseFloat(getComputedStyle(cat).marginBottom) || 0);
+            if (count > 0 && used + h > available) break;
+            used += h;
+            count += 1;
+        }
+        return Math.max(1, count);
+    }
+
+    function applyPage() {
+        const list = cats();
+        if (!list.length) {
+            perPage = 0;
+            if (pageBadge) pageBadge.hidden = true;
+            return;
+        }
+        const per = computePerPage(list);
+        perPage = per;
+        const pages = Math.max(1, Math.ceil(list.length / per));
+        if (page >= pages) page = 0;
+        list.forEach((cat, index) => {
+            const visible = index >= page * per && index < (page + 1) * per;
+            cat.style.display = visible ? '' : 'none';
+        });
+        if (pageBadge) {
+            if (pages > 1) {
+                pageBadge.hidden = false;
+                pageBadge.textContent = 'экран ' + (page + 1) + ' из ' + pages;
+            } else {
+                pageBadge.hidden = true;
+            }
+        }
+    }
+
+    function nextPage() {
+        const list = cats();
+        if (!list.length) return;
+        const per = perPage || computePerPage(list);
+        if (!per || list.length <= per) return;   // всё помещается — не листаем
+        page = (page + 1) % Math.max(1, Math.ceil(list.length / per));
+        applyPage();
+    }
+
+    async function refresh() {
+        if (!CID || isFetching) return;
+        isFetching = true;
+        try {
+            const resp = await fetch(`/p/polnyy-progon-02122026/live/data?cid=${CID}`, { cache: 'no-store' });
+            if (resp.ok) {
+                const html = (await resp.text()).trim();
+                if (html === lastHtml) return;   // данные не изменились — не трогаем разметку
+                lastHtml = html;
+                container.innerHTML = html;
+                applyPage();
+                if (indicator) {
+                    indicator.textContent = '● обновлено';
+                    indicator.style.color = '#4ade80';
+                    setTimeout(() => {
+                        if (indicator) indicator.textContent = '● автообновление';
+                    }, 1500);
+                }
+            }
+        } catch (e) {
+            if (indicator) {
+                indicator.textContent = '⚠ ошибка';
+                indicator.style.color = '#f87171';
+            }
+        } finally {
+            isFetching = false;
+        }
+    }
+
+    refresh();
+    setInterval(refresh, 2000);
+    setInterval(nextPage, Math.max(3, PAGE_SECONDS) * 1000);
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(applyPage, 250);
+    });
+})();
+</script>
+</body>
+</html>

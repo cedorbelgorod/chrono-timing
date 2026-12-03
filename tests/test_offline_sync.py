@@ -68,6 +68,18 @@ class OfflineSyncTest(ChronoTestCase):
         self.assertEqual(second['results'][0]['status'], 'duplicate')
         self.assertEqual(len(self._laps(7)), 1)
 
+    def test_duplicate_mark_with_new_uuid_is_not_conflict(self):
+        cid, hid = self._setup((7,))
+        base = datetime.now() - timedelta(seconds=120)
+        first = self._event('dup-a', '7', base)
+        second = self._event('dup-b', '7', base + timedelta(seconds=1))
+        self.assertEqual(self._sync([first]).get_json()['applied'], 1)
+        data = self._sync([second]).get_json()
+        self.assertEqual(data['applied'], 0)
+        self.assertEqual(data['conflicts'], 0)
+        self.assertEqual(data['results'][0]['status'], 'duplicate')
+        self.assertEqual(len(self._laps(7)), 1)
+
     def test_mass_event_has_01_spacing(self):
         cid, hid = self._setup((7, 8))
         base = datetime.now() - timedelta(seconds=120)

@@ -1,15 +1,15 @@
 {
-  "version": "1.7.18",
-  "date": "2026-12-02",
-  "notes": "1.7.18: табло, мобильный протокол и сообщения судьям.",
+  "version": "1.7.23",
+  "date": "2026-12-03",
+  "notes": "1.7.23: из протокола убрана таблица промежуточных отсечек.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.18.zip",
-    "sha256": "a8574e1888ba3180eb6ebb234b4eb0f2ed688981f4e3ef58a89e6ab43ead9796",
-    "size": 380929
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.23.zip",
+    "sha256": "aaaeff3b84264be6e00582a1972f932ba6d2662673b0abcab3fa0488b75d22c0",
+    "size": 381156
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.18.tar.gz",
-    "sha256": "532616d1ca0b23fad11deb9d81893b085771621a9d79eaee6651a36e235d610e",
-    "size": 314747
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.23.tar.gz",
+    "sha256": "71a0bcf24c95a92e8d319a29030fa0d03d9b8a7919433236db611463a572b040",
+    "size": 314878
   }
 }

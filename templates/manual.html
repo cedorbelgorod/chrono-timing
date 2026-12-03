@@ -91,6 +91,7 @@
                 <button type="button" id="offline-refresh" class="m-offline-btn">Обновить</button>
                 <button type="button" id="offline-reset" class="m-offline-btn" hidden>Сбросить очередь</button>
                 <button type="button" id="offline-clear" class="m-offline-btn" hidden>Удалить старые</button>
+                <button type="button" id="offline-clear-conflicts" class="m-offline-btn" hidden>Очистить конфликты</button>
                 <button type="button" id="offline-sync" class="m-offline-btn">Синхронизировать</button>
             </div>
         </div>
@@ -160,6 +161,7 @@
     flex: 0 0 auto;
 }
 .m-live-dot, .m-active-count { white-space: nowrap; }
+.m-active-count { margin-left: 6px; }
 .m-live-dot {
     color: #16a34a;
     font-weight: 600;
@@ -669,6 +671,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const clearBtn = document.getElementById('offline-clear');
         if (clearBtn) clearBtn.hidden = !(conflicts || expired);
+        const clearConflictsBtn = document.getElementById('offline-clear-conflicts');
+        if (clearConflictsBtn) clearConflictsBtn.hidden = !conflicts;
         const resetBtn = document.getElementById('offline-reset');
         if (resetBtn) resetBtn.hidden = !queued;
     }
@@ -921,20 +925,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateOfflineBanner();
             });
         }
-        const clearBtn = document.getElementById('offline-clear');
-        if (clearBtn) {
-            clearBtn.addEventListener('click', async function () {
-                const ok = window.uiConfirm
-                    ? await window.uiConfirm('Удалить старые конфликты и просроченные отметки?',
-                        { okText: 'Удалить', danger: true })
-                    : confirm('Удалить старые конфликты и просроченные отметки?');
-                if (!ok) return;
-                let removed = 0;
-                try { removed = nativeBridge.clearOld(); } catch (e) {}
-                showOfflineMessage(removed ? ('Удалено старых отметок: ' + removed) : 'Старых отметок нет');
-                updateOfflineBanner();
-            });
+        function clearOldDirect() {
+            let removed = 0;
+            try { removed = nativeBridge.clearOld(); } catch (e) {}
+            showOfflineMessage(removed ? ('Очищено старых отметок: ' + removed) : 'Старых отметок нет');
+            updateOfflineBanner();
         }
+        const clearBtn = document.getElementById('offline-clear');
+        if (clearBtn) clearBtn.addEventListener('click', clearOldDirect);
+        const clearConflictsBtn = document.getElementById('offline-clear-conflicts');
+        if (clearConflictsBtn) clearConflictsBtn.addEventListener('click', clearOldDirect);
     }
 
     function fmtElapsed(secs) {

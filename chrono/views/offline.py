@@ -138,8 +138,18 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
             results.append(_manual_record(conn, cid, number, stamp, judge, judge_id))
     applied = [r for r in results if r['ok']]
     failed = [r for r in results if not r['ok']]
+    # Повторная отметка того же номера — это не конфликт данных:
+    # её нужно молча проигнорировать, иначе судья видит ложный «конфликт».
+    def _is_duplicate(row):
+        text = str(row.get('message') or '').lower()
+        return ('дубль' in text or 'уже применена' in text
+                or 'уже финишировал' in text)
+    duplicates = [r for r in failed if _is_duplicate(r)]
+    real_failed = [r for r in failed if not _is_duplicate(r)]
     if not applied:
         messages = '; '.join(f'№{r["number"]}: {r.get("message") or "не найдено"}' for r in failed)
+        if duplicates and not real_failed:
+            return 'duplicate', messages, None, None, approximate
         return 'conflict', messages, None, None, approximate
     race_id = applied[0].get('race_id')
     heat_id = None
@@ -150,7 +160,9 @@ def _apply_event(conn, cid, event, judge, judge_id, now):
         (f'№{r["number"]} ' + (r.get('action') or '') if r['ok']
          else f'№{r["number"]}: {r.get("message") or "не найдено"}')
         for r in results)
-    status = 'applied' if not failed else 'conflict'
+    status = 'applied' if not real_failed else 'conflict'
+    if duplicates:
+        detail = (detail + '; ' if detail else '') + 'повторная отметка проигнорирована'
     if approximate:
         detail = (detail + '; ' if detail else '') + 'время приблизительное'
     return status, detail, heat_id, race_id, approximate

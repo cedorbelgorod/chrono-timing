@@ -376,26 +376,6 @@ def _render_protocol_pdf(comp, data):
                        cat['lap_length'], cat['laps_total'], b['route_display'])
             + [Paragraph(esc(cat['name']), st(11, font=bold, before=2, after=3))]))
         story.append(race_table(b['races']))
-        if b.get('checkpoint_rows'):
-            story.append(Paragraph('Промежуточные отсечки', st(9, font=bold, before=4, after=2)))
-            ck_head = ['№', 'ФИО', 'Отсечка', 'Круг', 'Время']
-            ck_body = [[Paragraph(esc(h), st(8, font=bold, align=TA_CENTER)) for h in ck_head]]
-            for row in b['checkpoint_rows']:
-                ck_body.append([
-                    Paragraph(esc(row.get('number') or '—'), st(8, align=TA_CENTER)),
-                    Paragraph(esc(row.get('full_name') or ''), st(8)),
-                    Paragraph(esc(row.get('checkpoint') or ''), st(8)),
-                    Paragraph(str(row.get('lap') or ''), st(8, align=TA_CENTER)),
-                    Paragraph(esc(row.get('time_display') or ''), st(8, align=TA_CENTER)),
-                ])
-            ck = Table(ck_body, colWidths=[W * .08, W * .42, W * .28, W * .10, W * .12], repeatRows=1)
-            ck.setStyle(TableStyle([
-                ('GRID', (0, 0), (-1, -1), 0.4, colors.black),
-                ('BACKGROUND', (0, 0), (-1, 0), colors.Color(.94, .94, .94)),
-                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                ('LEFTPADDING', (0, 0), (-1, -1), 2), ('RIGHTPADDING', (0, 0), (-1, -1), 2),
-            ]))
-            story.append(ck)
         if b.get('dns_races'):
             story.append(Paragraph('Не стартовали (DNS)', st(9, font=bold, before=4, after=2)))
             dn_body = [[Paragraph(esc(h), st(8, font=bold, align=TA_CENTER)) for h in ['№', 'ФИО', 'Год', 'Город', 'Команда']]]

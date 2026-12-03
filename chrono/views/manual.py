@@ -257,6 +257,15 @@ def _parse_numbers(raw):
     return numbers, None
 
 
+def _finished_race_for_number(conn, cid, number_int):
+    """Есть ли у номера уже завершённый заезд — для понятного «уже финишировал»."""
+    return conn.execute(
+        "SELECT r.id, p.full_name FROM races r "
+        "JOIN participants p ON p.id = r.participant_id "
+        "WHERE r.competition_id = ? AND p.number = ? AND r.status = 'ok' "
+        "ORDER BY r.id DESC LIMIT 1", (cid, number_int)).fetchone()
+
+
 def _manual_record(conn, cid, number_int, now, judge, judge_id):
     """Одна отметка (круг или финиш) на заданное время.
 
@@ -272,7 +281,12 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
         'ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
     if not race:
         with conn:
-            _log_timing(conn, 'manual', 'lap', False, reason='Участник не найден среди активных',
+            finished = _finished_race_for_number(conn, cid, number_int)
+        if finished:
+            return {'ok': False, 'number': number_int, 'full_name': finished['full_name'],
+                    'message': 'участник уже финишировал', 'time': now_ts,
+                    'action_ts': action_ts, 'is_finish': False}
+        _log_timing(conn, 'manual', 'lap', False, reason='Участник не найден среди активных',
                         competition_id=cid, number=number_int, user_login=judge)
         return {'ok': False, 'number': number_int, 'full_name': None,
                 'message': 'не найден среди активных', 'time': now_ts,
@@ -423,7 +437,12 @@ def _manual_checkpoint_record(conn, cid, number_int, checkpoint_id, now, judge, 
         'ORDER BY r.start_time DESC LIMIT 1', (cid, number_int)).fetchone()
     if not race:
         with conn:
-            _log_timing(conn, 'manual', 'checkpoint', False,
+            finished = _finished_race_for_number(conn, cid, number_int)
+        if finished:
+            return {'ok': False, 'number': number_int, 'full_name': finished['full_name'],
+                    'message': 'участник уже финишировал', 'time': now_ts,
+                    'action_ts': action_ts, 'is_finish': False, 'is_finish_lap': False}
+        _log_timing(conn, 'manual', 'checkpoint', False,
                         reason='Участник не найден среди активных', competition_id=cid,
                         number=number_int, user_login=judge)
         return {'ok': False, 'number': number_int, 'full_name': None,

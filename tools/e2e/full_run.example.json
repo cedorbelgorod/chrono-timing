@@ -1,0 +1,67 @@
+{
+  "test_base": "https://test.hrono.cedor.ru",
+  "local_base": "http://127.0.0.1:5002",
+  "test_manage_user": "admin",
+  "test_manage_password": "admin",
+  "local_manage_user": "cedor",
+  "local_manage_password": "cedor",
+  "competition_name": "Полный прогон test-local-test",
+  "competition_slug": "polnyy-progon-test-local-test",
+  "competition_admin": "admin",
+  "competition_admin_password": "admin",
+  "rating": "velokross-season-2026",
+  "laps": [
+    {"name": "Малый круг", "length_km": "0.5", "hd": "10", "ms": "5", "ts": "15"},
+    {"name": "Большой круг", "length_km": "1.0", "hd": "20", "ms": "10", "ts": "20"}
+  ],
+  "categories": [
+    {"name": "Малые девочки", "gender": "F", "age": "8-9", "laps": 4, "lap": "Малый круг"},
+    {"name": "Малые мальчики", "gender": "M", "age": "8-9", "laps": 4, "lap": "Малый круг"},
+    {"name": "Юноши", "gender": "M", "age": "14-15", "laps": 5, "lap": "Большой круг"},
+    {"name": "Девушки", "gender": "F", "age": "14-15", "laps": 5, "lap": "Большой круг"},
+    {"name": "Ветераны 40+", "gender": "M", "age": "40-", "laps": 4, "lap": "Большой круг"},
+    {"name": "Любители 18+", "gender": "M", "age": "18-", "laps": 4, "lap": "Большой круг"}
+  ],
+  "checkpoints": [
+    {"name": "Мост", "pct": "30"},
+    {"name": "Холм", "pct": "60"},
+    {"name": "Спуск", "pct": "85"}
+  ],
+  "users": [
+    {"username": "finish1", "password": "pass1234", "role": "judge", "checkpoints": []},
+    {"username": "finish2", "password": "pass1234", "role": "judge", "checkpoints": []},
+    {"username": "point1", "password": "pass1234", "role": "judge", "checkpoints": ["Мост", "Спуск"]},
+    {"username": "point2", "password": "pass1234", "role": "judge", "checkpoints": ["Холм"]}
+  ],
+  "participants": [
+    {"number": 101, "name": "Лешкова Милана", "year": 2018, "gender": "F", "category": "Малые девочки", "source": "known"},
+    {"number": 102, "name": "Лосев Артем", "year": 2018, "gender": "M", "category": "Малые мальчики", "source": "known"},
+    {"number": 103, "name": "Кириленко Дарина", "year": 2016, "gender": "F", "category": "Малые девочки", "source": "known"},
+    {"number": 104, "name": "Митяев Иван", "year": 2017, "gender": "M", "category": "Малые мальчики", "source": "known"},
+    {"number": 105, "name": "Внешний 105", "year": 2011, "gender": "M", "category": "Юноши", "source": "xlsx"},
+    {"number": 106, "name": "Внешний 106", "year": 2011, "gender": "M", "category": "Юноши", "source": "xlsx"},
+    {"number": 107, "name": "Внешний 107", "year": 2011, "gender": "F", "category": "Девушки", "source": "xlsx"},
+    {"number": 108, "name": "Внешний 108", "year": 2011, "gender": "F", "category": "Девушки", "source": "xlsx"},
+    {"number": 109, "name": "Внешний 109", "year": 1980, "gender": "M", "category": "Ветераны 40+", "source": "xlsx"},
+    {"number": 110, "name": "Внешний 110", "year": 1980, "gender": "M", "category": "Ветераны 40+", "source": "xlsx"},
+    {"number": 111, "name": "Внешний 111", "year": 1995, "gender": "M", "category": "Любители 18+", "source": "xlsx"},
+    {"number": 112, "name": "Внешний 112", "year": 1995, "gender": "M", "category": "Любители 18+", "source": "xlsx"},
+    {"number": 113, "name": "Саморегистрация 113", "year": 2016, "gender": "F", "category": "Малые девочки", "source": "selfreg"},
+    {"number": 114, "name": "Саморегистрация 114", "year": 2016, "gender": "F", "category": "Малые девочки", "source": "selfreg"},
+    {"number": 115, "name": "Саморегистрация 115", "year": 2016, "gender": "M", "category": "Малые мальчики", "source": "selfreg"},
+    {"number": 116, "name": "Саморегистрация 116", "year": 2016, "gender": "M", "category": "Малые мальчики", "source": "selfreg"},
+    {"number": 117, "name": "Саморегистрация 117", "year": 2011, "gender": "M", "category": "Юноши", "source": "selfreg"},
+    {"number": 118, "name": "Саморегистрация 118", "year": 2011, "gender": "F", "category": "Девушки", "source": "selfreg"},
+    {"number": 119, "name": "Админ 119", "year": 2011, "gender": "M", "category": "Юноши", "source": "admin"},
+    {"number": 120, "name": "Админ 120", "year": 2011, "gender": "F", "category": "Девушки", "source": "admin"},
+    {"number": 121, "name": "Админ 121", "year": 1980, "gender": "M", "category": "Ветераны 40+", "source": "admin"},
+    {"number": 122, "name": "Админ 122", "year": 1980, "gender": "M", "category": "Ветераны 40+", "source": "admin"},
+    {"number": 123, "name": "Админ 123", "year": 1995, "gender": "M", "category": "Любители 18+", "source": "admin"},
+    {"number": 124, "name": "Админ 124", "year": 1995, "gender": "M", "category": "Любители 18+", "source": "admin"}
+  ],
+  "heats": [
+    {"name": "Старт 1 Малые", "numbers": [101, 103, 113, 114, 102, 104, 115, 116], "checkpoints": ["Мост"], "laps": 4},
+    {"name": "Старт 2 Юниоры", "numbers": [105, 106, 117, 119, 107, 108, 118, 120], "checkpoints": ["Мост", "Холм"], "laps": 5},
+    {"name": "Старт 3 Ветераны", "numbers": [109, 110, 121, 122, 111, 112, 123, 124], "checkpoints": ["Холм", "Спуск"], "laps": 4}
+  ]
+}
