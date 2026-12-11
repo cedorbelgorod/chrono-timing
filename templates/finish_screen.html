@@ -172,7 +172,7 @@
     let isFetching = false;
     let lastHtml = '';
     let page = 0;
-    let perPage = 0;
+    let pageCount = 0;
 
     function fmtElapsed(ms) {
         if (ms < 0) ms = 0;
@@ -212,48 +212,122 @@
         return Array.from(container.querySelectorAll('.fs-cat'));
     }
 
-    /** Сколько групп помещается в экран без вертикальной прокрутки. */
-    function computePerPage(list) {
-        if (!list.length) return 0;
-        list.forEach(cat => { cat.style.display = ''; });
+    function catRows(cat) {
+        return Array.from(cat.querySelectorAll('tbody tr'));
+    }
+
+    /** Высота, доступная под таблицы (без заголовка старта). */
+    function availableHeight() {
         const title = container.querySelector('.fs-heat-title');
         let titleH = 0;
         if (title) {
             titleH = title.getBoundingClientRect().height +
                 (parseFloat(getComputedStyle(title).marginBottom) || 0);
         }
-        const available = window.innerHeight - container.getBoundingClientRect().top - titleH - 28;
-        let used = 0;
-        let count = 0;
+        return Math.max(120, window.innerHeight - container.getBoundingClientRect().top - titleH - 24);
+    }
+
+    /**
+     * Собирает экраны: маленькие категории по-прежнему могут стоять вместе,
+     * а категория, которая не влезает целиком, режется по строкам.
+     * Время на все экраны одно — PAGE_SECONDS.
+     */
+    function buildPages() {
+        const list = cats();
+        const pages = [];
+        if (!list.length) return pages;
+
+        const available = availableHeight();
+        // Перед измерением показываем все строки и категории.
+        list.forEach(cat => {
+            cat.style.display = '';
+            catRows(cat).forEach(tr => { tr.style.display = ''; });
+        });
+
+        let current = { items: [], used: 0 };
+        const flush = () => {
+            if (current.items.length) {
+                pages.push(current.items);
+                current = { items: [], used: 0 };
+            }
+        };
+
         for (const cat of list) {
-            const h = cat.getBoundingClientRect().height +
-                (parseFloat(getComputedStyle(cat).marginBottom) || 0);
-            if (count > 0 && used + h > available) break;
-            used += h;
-            count += 1;
+            const rows = catRows(cat);
+            const title = cat.querySelector('.fs-cat-name');
+            const head = cat.querySelector('thead');
+            const titleH = title
+                ? title.getBoundingClientRect().height +
+                  (parseFloat(getComputedStyle(title).marginBottom) || 0)
+                : 0;
+            const headH = head ? head.getBoundingClientRect().height : 0;
+            const catMargin = parseFloat(getComputedStyle(cat).marginBottom) || 0;
+            const baseH = titleH + headH + catMargin;
+            const rowHs = rows.map(tr => tr.getBoundingClientRect().height || 34);
+            const fullH = baseH + rowHs.reduce((a, b) => a + b, 0);
+
+            if (fullH <= available) {
+                if (current.items.length && current.used + fullH > available) flush();
+                current.items.push({ cat: cat, start: 0, end: rows.length });
+                current.used += fullH;
+                continue;
+            }
+
+            // Категория больше экрана: по строке на страницу, заголовок
+            // категории повторяется на каждой странице.
+            flush();
+            let start = 0;
+            while (start < rows.length) {
+                let used = baseH;
+                let end = start;
+                while (end < rows.length) {
+                    const h = rowHs[end];
+                    if (end > start && used + h > available) break;
+                    used += h;
+                    end += 1;
+                }
+                if (end === start) end = start + 1;
+                pages.push([{ cat: cat, start: start, end: end }]);
+                start = end;
+            }
+            current = { items: [], used: 0 };
         }
-        return Math.max(1, count);
+        flush();
+        return pages;
     }
 
     function applyPage() {
         const list = cats();
         if (!list.length) {
-            perPage = 0;
+            pageCount = 0;
             if (pageBadge) pageBadge.hidden = true;
             return;
         }
-        const per = computePerPage(list);
-        perPage = per;
-        const pages = Math.max(1, Math.ceil(list.length / per));
-        if (page >= pages) page = 0;
-        list.forEach((cat, index) => {
-            const visible = index >= page * per && index < (page + 1) * per;
-            cat.style.display = visible ? '' : 'none';
+
+        const pages = buildPages();
+        pageCount = pages.length;
+        if (!pageCount) {
+            if (pageBadge) pageBadge.hidden = true;
+            return;
+        }
+        if (page >= pageCount) page = 0;
+
+        // Прячем всё, затем показываем строки текущего экрана.
+        list.forEach(cat => {
+            cat.style.display = 'none';
+            catRows(cat).forEach(tr => { tr.style.display = 'none'; });
         });
+        pages[page].forEach(item => {
+            item.cat.style.display = '';
+            catRows(item.cat).forEach((tr, index) => {
+                tr.style.display = index >= item.start && index < item.end ? '' : 'none';
+            });
+        });
+
         if (pageBadge) {
-            if (pages > 1) {
+            if (pageCount > 1) {
                 pageBadge.hidden = false;
-                pageBadge.textContent = 'экран ' + (page + 1) + ' из ' + pages;
+                pageBadge.textContent = 'экран ' + (page + 1) + ' из ' + pageCount;
             } else {
                 pageBadge.hidden = true;
             }
@@ -261,11 +335,8 @@
     }
 
     function nextPage() {
-        const list = cats();
-        if (!list.length) return;
-        const per = perPage || computePerPage(list);
-        if (!per || list.length <= per) return;   // всё помещается — не листаем
-        page = (page + 1) % Math.max(1, Math.ceil(list.length / per));
+        if (pageCount <= 1) return;
+        page = (page + 1) % pageCount;
         applyPage();
     }
 

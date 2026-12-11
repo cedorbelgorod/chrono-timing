@@ -1,15 +1,15 @@
 {
-  "version": "1.7.95",
+  "version": "1.7.96",
   "date": "2026-12-11",
-  "notes": "1.7.95: длительность гонки по финишу последнего участника.",
+  "notes": "1.7.96: автоперелистывание строк в больших категориях на табло.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.95.zip",
-    "sha256": "2d806eb22ff381cfca2695f7c1a8d34eadca2a277d1512029ff30af985e7aecb",
-    "size": 429795
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.96.zip",
+    "sha256": "082933e32dc359c82f6b9584acd0ab94931033d909f8c5bcd0a423155f015683",
+    "size": 430472
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.95.tar.gz",
-    "sha256": "8e3978dd80ecfb227dbd02bd22af4421d17746488d31fb89dc78fe7e96929b38",
-    "size": 360721
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.96.tar.gz",
+    "sha256": "05d550a122fa82fd07e07c4d2185196550460d62048d59f6d4a4b8eb66100230",
+    "size": 361391
   }
 }
