@@ -13,7 +13,8 @@
         }
         .wrap { max-width: 720px; margin: 0 auto; }
         h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; color: #1f2937; }
-        .sub { color: #6b7280; font-size: 14px; margin-bottom: 22px; }
+        .sub { color: #6b7280; font-size: 14px; margin-bottom: 12px; }
+        .top-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
         .comp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .btn-public { background: #fff; color: #1f2937; border: 1px solid #d1d5db; font-weight: 600; }
 .btn-public:hover { background: #f3f4f6; }
@@ -57,6 +58,10 @@
 <div class="wrap">
     <h1>⏱ Хронометраж</h1>
     <div class="sub">Выберите соревнование, с которым будете работать</div>
+
+    <div class="top-actions">
+        <a class="btn btn-ghost" href="{{ url_for('app_page') }}">📱 Приложение Android</a>
+    </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}

@@ -11,6 +11,7 @@ from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
 from chrono.penalties import has_penalties
 from chrono.results_helpers import (
+    _paginate_details, get_cached_chart_data,
     _build_chart_data, _build_dashboard_heats, _finish_screen_data_response,
     _finish_screen_response, _hub_data, _prepare_results_data, _public_competition,
     _results_response,
@@ -145,6 +146,16 @@ def public_results_details(slug):
         if not target:
             return '', 400
         _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
+        try:
+            page = max(1, request.args.get('page', 1, type=int) or 1)
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            per_page = int(request.args.get('per_page', '25'))
+        except (TypeError, ValueError):
+            per_page = 50
+        per_page = 1000 if per_page >= 1000 else max(10, min(500, per_page))
+        details, _, _, _ = _paginate_details(details, page, per_page)
         resp = make_response(render_template('_results_details.html', details=details,
                                              has_penalties=has_penalties(conn, comp['id'])))
         heat = (info or {}).get('heat') or {}
@@ -169,8 +180,7 @@ def public_results_chart(slug):
         include_auto = request.args.get('include_auto', '1') == '1'
         if not comp or not target:
             return jsonify({'categories': [], 'title': ''})
-        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
-        return jsonify(_build_chart_data(conn, details, info))
+        return jsonify(get_cached_chart_data(conn, comp['id'], target, include_auto))
     finally:
         conn.close()
 

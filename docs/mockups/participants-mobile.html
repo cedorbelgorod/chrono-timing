@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Макет — Участники (телефон)</title>
+<style>
+    :root {
+        --bg: #f4f6f9;
+        --surface: #ffffff;
+        --text: #111827;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --primary: #2563eb;
+        --primary-soft: #eff6ff;
+        --primary-dark: #1d4ed8;
+        --green: #047857;
+        --green-soft: #ecfdf5;
+        --amber: #b45309;
+        --amber-soft: #fff7ed;
+        --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+        background: #e8edf3;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    .app {
+        width: 100%;
+        max-width: 430px;
+        min-height: 100vh;
+        margin: 0 auto;
+        background: var(--bg);
+        overflow-x: hidden;
+        position: relative;
+        box-shadow: 0 0 32px rgba(15, 23, 42, .12);
+    }
+
+    /* ── Верхняя панель ─────────────────────────────────────────── */
+    .appbar {
+        height: 54px;
+        padding: 0 14px;
+        background: #1f2937;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+    .brand-icon {
+        width: 27px; height: 27px;
+        border-radius: 8px;
+        background: rgba(255,255,255,.14);
+        display: grid; place-items: center;
+        flex: 0 0 auto;
+    }
+    .brand { font-size: 16px; font-weight: 650; letter-spacing: -.2px; }
+    .brand-sub { color: #9ca3af; font-size: 12px; margin-left: 2px; }
+    .appbar-spacer { flex: 1; }
+    .admin-chip {
+        border: 1px solid rgba(255,255,255,.22);
+        background: rgba(255,255,255,.08);
+        color: #e5e7eb;
+        border-radius: 999px;
+        padding: 5px 9px;
+        font-size: 11px;
+    }
+
+    /* ── Заголовок соревнования ──────────────────────────────────── */
+    .page-head {
+        background: #fff;
+        padding: 12px 14px 0;
+    }
+    .page-head-row { display: flex; align-items: flex-start; gap: 8px; }
+    .back-btn {
+        width: 34px; height: 34px;
+        margin-left: -5px;
+        margin-top: -2px;
+        border: 0; border-radius: 9px;
+        background: transparent;
+        color: #374151;
+        display: grid; place-items: center;
+        flex: 0 0 auto;
+    }
+    .back-btn:active { background: #f3f4f6; }
+    .page-title { min-width: 0; flex: 1; }
+    .page-title h1 {
+        margin: 0;
+        font-size: 23px;
+        line-height: 1.12;
+        letter-spacing: -.5px;
+        font-weight: 750;
+        display: flex; align-items: center; gap: 7px;
+    }
+    .count-badge {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary-dark);
+        background: var(--primary-soft);
+        border-radius: 999px;
+        padding: 2px 8px;
+        line-height: 1.5;
+    }
+    .page-title p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .head-more {
+        width: 38px; height: 38px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        color: #4b5563;
+        display: grid; place-items: center;
+        flex: 0 0 auto;
+    }
+    .primary-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 0 12px;
+    }
+    .add-btn {
+        height: 40px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 13.5px;
+        font-weight: 650;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        box-shadow: 0 2px 6px rgba(37,99,235,.22);
+    }
+    .add-btn:active { background: var(--primary-dark); }
+    .add-btn svg { width: 16px; height: 16px; }
+    .hint-inline {
+        margin-left: auto;
+        color: #9ca3af;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    /* ── Горизонтальные вкладки ─────────────────────────────────── */
+    .tabs {
+        display: flex;
+        gap: 2px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 0 8px;
+        background: #fff;
+        border-top: 1px solid #f3f4f6;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+        flex: 0 0 auto;
+        border: 0;
+        background: transparent;
+        color: #6b7280;
+        font-size: 13px;
+        font-weight: 550;
+        padding: 11px 9px 10px;
+        border-bottom: 2px solid transparent;
+        white-space: nowrap;
+    }
+    .tab.active { color: var(--primary-dark); border-color: var(--primary); font-weight: 700; }
+
+    /* ── Липкий поиск и фильтры ─────────────────────────────────── */
+    .tools {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(244,246,249,.96);
+        backdrop-filter: blur(8px);
+        padding: 9px 12px 7px;
+        border-bottom: 1px solid #e7ebf0;
+    }
+    .search-row { display: flex; gap: 7px; align-items: center; }
+    .searchbox {
+        height: 42px;
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 10px;
+        border: 1px solid #dbe2ea;
+        border-radius: 11px;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(15,23,42,.03);
+    }
+    .searchbox:focus-within { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(37,99,235,.08); }
+    .searchbox svg { width: 17px; height: 17px; color: #9ca3af; flex: 0 0 auto; }
+    .searchbox input {
+        border: 0; outline: 0; min-width: 0; width: 100%;
+        background: transparent;
+        font-size: 14px;
+        color: var(--text);
+    }
+    .searchbox input::placeholder { color: #9ca3af; }
+    .clear-search {
+        border: 0; background: #eef2f7; color: #64748b;
+        width: 19px; height: 19px; border-radius: 50%;
+        display: none; place-items: center;
+        font-size: 12px; line-height: 1;
+    }
+    .clear-search.show { display: grid; }
+    .tool-square {
+        width: 42px; height: 42px;
+        flex: 0 0 auto;
+        border: 1px solid #dbe2ea;
+        border-radius: 11px;
+        background: #fff;
+        color: #4b5563;
+        display: grid; place-items: center;
+        position: relative;
+    }
+    .tool-square:active { background: #f3f4f6; }
+    .tool-square svg { width: 19px; height: 19px; }
+    .filter-badge {
+        position: absolute;
+        top: -5px; right: -5px;
+        min-width: 17px; height: 17px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        display: none;
+        align-items: center; justify-content: center;
+        border: 2px solid var(--bg);
+    }
+    .filter-badge.show { display: inline-flex; }
+    .result-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 24px;
+        padding: 3px 1px 0;
+    }
+    .result-count { color: #6b7280; font-size: 12px; }
+    .sort-link {
+        border: 0; background: transparent;
+        color: #4b5563; font-size: 11.5px;
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 2px 0;
+    }
+    .sort-link svg { width: 12px; height: 12px; }
+
+    /* ── Список ─────────────────────────────────────────────────── */
+    .list { padding: 2px 12px 26px; }
+    .person {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+        text-align: left;
+        border: 1px solid #e4e9f0;
+        border-radius: var(--radius);
+        background: #fff;
+        padding: 10px 9px 10px 10px;
+        margin: 0 0 8px;
+        box-shadow: 0 1px 2px rgba(15,23,42,.035);
+        transition: background .1s, border-color .1s;
+    }
+    .person:active { background: #f8fafc; border-color: #cbd5e1; }
+    .person[hidden] { display: none; }
+    .bib {
+        width: 47px;
+        min-height: 47px;
+        border-radius: 10px;
+        flex: 0 0 auto;
+        background: var(--primary-soft);
+        color: var(--primary-dark);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -.4px;
+        line-height: 1;
+        padding: 4px;
+        text-align: center;
+    }
+    .bib.missing {
+        background: var(--amber-soft);
+        color: var(--amber);
+        font-size: 19px;
+        font-weight: 500;
+    }
+    .person-info { min-width: 0; flex: 1; padding-top: 1px; }
+    .person-name {
+        font-size: 15.5px;
+        line-height: 1.25;
+        font-weight: 700;
+        color: #111827;
+        overflow-wrap: anywhere;
+    }
+    .person-meta {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+        margin-top: 4px;
+        font-size: 12px;
+        color: #6b7280;
+    }
+    .cat-chip {
+        display: inline-block;
+        border-radius: 5px;
+        padding: 1px 5px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 650;
+        max-width: 150px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .meta-dot { color: #cbd5e1; }
+    .person-sub {
+        margin-top: 5px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+        color: #7c8797;
+        font-size: 11.5px;
+    }
+    .rating { color: #64748b; }
+    .paid {
+        color: var(--green);
+        background: var(--green-soft);
+        border-radius: 5px;
+        padding: 1px 5px;
+        font-weight: 600;
+        font-size: 10.5px;
+    }
+    .unpaid {
+        color: var(--amber);
+        background: var(--amber-soft);
+        border-radius: 5px;
+        padding: 1px 5px;
+        font-weight: 600;
+        font-size: 10.5px;
+    }
+    .row-more {
+        width: 32px; height: 32px;
+        margin: -2px -2px 0 0;
+        flex: 0 0 auto;
+        border: 0; border-radius: 8px;
+        background: transparent;
+        color: #94a3b8;
+        display: grid; place-items: center;
+    }
+    .row-more:active { background: #f1f5f9; color: #475569; }
+    .row-more svg { width: 18px; height: 18px; }
+
+    .empty-search {
+        display: none;
+        text-align: center;
+        color: #6b7280;
+        background: #fff;
+        border: 1px dashed #dbe2ea;
+        border-radius: var(--radius);
+        padding: 28px 16px;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+    .empty-search.show { display: block; }
+    .empty-search b { color: #374151; }
+
+    .list-end {
+        text-align: center;
+        color: #94a3b8;
+        font-size: 11.5px;
+        padding: 13px 0 2px;
+    }
+
+    /* ── Нижние шторки ──────────────────────────────────────────── */
+    .overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, .45);
+        z-index: 50;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .18s;
+    }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .sheet {
+        position: fixed;
+        left: 50%;
+        bottom: 0;
+        transform: translate(-50%, 104%);
+        width: 100%;
+        max-width: 430px;
+        max-height: 86vh;
+        overflow-y: auto;
+        background: #fff;
+        border-radius: 20px 20px 0 0;
+        z-index: 60;
+        padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+        box-shadow: 0 -8px 40px rgba(15,23,42,.18);
+        transition: transform .22s ease;
+    }
+    .sheet.show { transform: translate(-50%, 0); }
+    .sheet-handle {
+        width: 36px; height: 4px;
+        border-radius: 4px;
+        background: #d1d5db;
+        margin: 3px auto 13px;
+    }
+    .sheet-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; margin-bottom: 14px;
+    }
+    .sheet-head h2 { margin: 0; font-size: 19px; letter-spacing: -.3px; }
+    .sheet-close {
+        width: 34px; height: 34px;
+        border: 0; border-radius: 9px;
+        background: #f3f4f6; color: #4b5563;
+        display: grid; place-items: center;
+        font-size: 17px;
+    }
+    .filter-block { margin: 0 0 16px; }
+    .filter-label {
+        display: block; margin: 0 0 7px;
+        color: #6b7280; font-size: 11px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: .45px;
+    }
+    .choice-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .choice {
+        border: 1px solid #dbe2ea;
+        background: #fff;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        color: #475569;
+    }
+    .choice.active {
+        border-color: #93c5fd;
+        color: var(--primary-dark);
+        background: var(--primary-soft);
+        font-weight: 650;
+    }
+    .segmented {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0;
+        border: 1px solid #dbe2ea;
+        border-radius: 9px;
+        overflow: hidden;
+    }
+    .segmented button {
+        border: 0;
+        background: #fff;
+        padding: 8px 4px;
+        color: #64748b;
+        font-size: 12.5px;
+    }
+    .segmented button + button { border-left: 1px solid #e5e7eb; }
+    .segmented button.active { background: var(--primary-soft); color: var(--primary-dark); font-weight: 650; }
+    .year-row { display: flex; align-items: center; gap: 8px; }
+    .year-input {
+        width: 82px; height: 36px;
+        border: 1px solid #dbe2ea;
+        border-radius: 8px;
+        padding: 0 9px;
+        font-size: 13px;
+        color: var(--text);
+        background: #fff;
+    }
+    .year-row span { color: #94a3b8; font-size: 12px; }
+    .sheet-actions {
+        display: flex; gap: 8px; align-items: center;
+        padding-top: 4px;
+    }
+    .btn-primary-wide {
+        flex: 1;
+        height: 44px;
+        border: 0; border-radius: 10px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 14px; font-weight: 650;
+    }
+    .btn-clear-wide {
+        height: 44px;
+        padding: 0 14px;
+        border: 1px solid #dbe2ea;
+        border-radius: 10px;
+        background: #fff;
+        color: #475569;
+        font-size: 13px;
+    }
+
+    /* карточка участника в шторке */
+    .person-sheet-title { display: flex; align-items: center; gap: 11px; }
+    .person-sheet-title .bib { width: 52px; min-height: 52px; font-size: 19px; }
+    .person-sheet-title h2 { margin: 0; font-size: 19px; line-height: 1.25; }
+    .person-sheet-title p { margin: 3px 0 0; color: #6b7280; font-size: 12px; }
+    .details {
+        border-top: 1px solid #f1f5f9;
+        margin-top: 14px;
+        padding-top: 2px;
+    }
+    .detail-row {
+        display: flex; justify-content: space-between; gap: 14px;
+        padding: 10px 0;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 13px;
+    }
+    .detail-row span:first-child { color: #6b7280; }
+    .detail-row span:last-child { color: #111827; font-weight: 600; text-align: right; }
+    .sheet-text-btn {
+        width: 100%;
+        height: 42px;
+        margin-top: 8px;
+        border: 0;
+        background: transparent;
+        color: #b91c1c;
+        font-size: 13px;
+        font-weight: 550;
+    }
+    .menu-list { display: grid; gap: 2px; }
+    .menu-item {
+        display: flex; align-items: center; gap: 10px;
+        width: 100%; text-align: left;
+        border: 0; background: #fff;
+        border-radius: 9px;
+        padding: 12px 10px;
+        color: #374151;
+        font-size: 13.5px;
+    }
+    .menu-item:active { background: #f8fafc; }
+    .menu-item svg { width: 17px; height: 17px; color: #94a3b8; flex: 0 0 auto; }
+
+    @media (min-width: 500px) {
+        .app { min-height: 100vh; }
+    }
+</style>
+</head>
+<body>
+<div class="app">
+
+    <header class="appbar">
+        <span class="brand-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 1.5M9 3h6M12 3v2M19 6l1.5-1.5"></path>
+            </svg>
+        </span>
+        <span class="brand">Хронометраж</span>
+        <span class="brand-sub">Соревнование</span>
+        <span class="appbar-spacer"></span>
+        <span class="admin-chip">admin</span>
+    </header>
+
+    <section class="page-head">
+        <div class="page-head-row">
+            <button class="back-btn" type="button" aria-label="Назад">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+            </button>
+            <div class="page-title">
+                <h1>Участники <span class="count-badge" id="titleCount">4</span></h1>
+                <p>ETA тест · 09.12.2026</p>
+            </div>
+            <button class="head-more" type="button" id="headMore" aria-label="Действия">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>
+            </button>
+        </div>
+        <div class="primary-actions">
+            <button class="add-btn" type="button" id="addBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+                Добавить участника
+            </button>
+            <span class="hint-inline">4 из 4</span>
+        </div>
+    </section>
+
+    <nav class="tabs" aria-label="Разделы соревнования">
+        <button class="tab active" type="button">Участники</button>
+        <button class="tab" type="button">Номера</button>
+        <button class="tab" type="button">Категории</button>
+        <button class="tab" type="button">Старты</button>
+        <button class="tab" type="button">Ещё</button>
+    </nav>
+
+    <div class="tools">
+        <div class="search-row">
+            <label class="searchbox">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+                <input id="searchInput" type="search" inputmode="search" placeholder="Номер или ФИО" autocomplete="off" aria-label="Поиск по номеру или ФИО">
+                <button class="clear-search" type="button" id="clearSearch" aria-label="Очистить поиск">✕</button>
+            </label>
+            <button class="tool-square" type="button" id="sortBtn" aria-label="Сортировка">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h9M8 12h6M8 18h3M5 5v14"></path></svg>
+            </button>
+            <button class="tool-square" type="button" id="filterBtn" aria-label="Фильтры">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
+                <span class="filter-badge" id="filterBadge">0</span>
+            </button>
+        </div>
+        <div class="result-line">
+            <span class="result-count" id="resultCount">4 участника</span>
+            <button class="sort-link" type="button" id="sortLabel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3"></path></svg>
+                По номеру
+            </button>
+        </div>
+    </div>
+
+    <main class="list" id="personList">
+        <article class="person" data-number="" data-name="ETA Test" data-category="ETA" data-gender="M" data-year="1990" data-rating="0" data-paid="false">
+            <span class="bib missing" aria-hidden="true">—</span>
+            <div class="person-info">
+                <div class="person-name">ETA Test</div>
+                <div class="person-meta">
+                    <span class="cat-chip">ETA</span>
+                    <span>1990</span>
+                    <span class="meta-dot">·</span>
+                    <span>М</span>
+                    <span class="meta-dot">·</span>
+                    <span>без номера</span>
+                </div>
+                <div class="person-sub">
+                    <span class="rating">Рейтинг 0</span>
+                    <span class="unpaid">Взнос не отмечен</span>
+                </div>
+            </div>
+            <button class="row-more" type="button" aria-label="Действия с участником">
+                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>
+            </button>
+        </article>
+
+        <article class="person" data-number="102" data-name="ЕТА Тик" data-category="ETA" data-gender="M" data-year="1990" data-rating="0" data-paid="true">
+            <span class="bib" aria-hidden="true">102</span>
+            <div class="person-info">
+                <div class="person-name">ЕТА Тик</div>
+                <div class="person-meta">
+                    <span class="cat-chip">ETA</span>
+                    <span>1990</span>
+                    <span class="meta-dot">·</span>
+                    <span>М</span>
+                </div>
+                <div class="person-sub">
+                    <span class="rating">Рейтинг 0</span>
+                    <span class="paid">Взнос оплачен</span>
+                </div>
+            </div>
+            <button class="row-more" type="button" aria-label="Действия с участником">
+                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>
+            </button>
+        </article>
+
+        <article class="person" data-number="103" data-name="Dedup Test" data-category="Dedup" data-gender="M" data-year="1990" data-rating="0" data-paid="false">
+            <span class="bib" aria-hidden="true">103</span>
+            <div class="person-info">
+                <div class="person-name">Dedup Test</div>
+                <div class="person-meta">
+                    <span class="cat-chip">Dedup</span>
+                    <span>1990</span>
+                    <span class="meta-dot">·</span>
+                    <span>М</span>
+                </div>
+                <div class="person-sub">
+                    <span class="rating">Рейтинг 0</span>
+                    <span class="unpaid">Взнос не отмечен</span>
+                </div>
+            </div>
+            <button class="row-more" type="button" aria-label="Действия с участником">
+                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>
+            </button>
+        </article>
+
+        <article class="person" data-number="104" data-name="Precheck Test" data-category="Precheck" data-gender="M" data-year="1990" data-rating="0" data-paid="false">
+            <span class="bib" aria-hidden="true">104</span>
+            <div class="person-info">
+                <div class="person-name">Precheck Test</div>
+                <div class="person-meta">
+                    <span class="cat-chip">Precheck</span>
+                    <span>1990</span>
+                    <span class="meta-dot">·</span>
+                    <span>М</span>
+                </div>
+                <div class="person-sub">
+                    <span class="rating">Рейтинг 0</span>
+                    <span class="unpaid">Взнос не отмечен</span>
+                </div>
+            </div>
+            <button class="row-more" type="button" aria-label="Действия с участником">
+                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>
+            </button>
+        </article>
+
+        <div class="empty-search" id="emptySearch">
+            <b>Ничего не найдено</b><br>
+            Попробуйте другой номер или часть ФИО.
+        </div>
+        <div class="list-end" id="listEnd">Показаны все участники</div>
+    </main>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<!-- Фильтры -->
+<section class="sheet" id="filterSheet" role="dialog" aria-modal="true" aria-labelledby="filterTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+        <h2 id="filterTitle">Фильтры</h2>
+        <button class="sheet-close" type="button" data-close-sheet aria-label="Закрыть">✕</button>
+    </div>
+
+    <div class="filter-block">
+        <span class="filter-label">Категория</span>
+        <div class="choice-row" id="categoryChoices">
+            <button class="choice active" type="button" data-cat="">Все</button>
+            <button class="choice" type="button" data-cat="ETA">ETA</button>
+            <button class="choice" type="button" data-cat="Dedup">Dedup</button>
+            <button class="choice" type="button" data-cat="Precheck">Precheck</button>
+        </div>
+    </div>
+
+    <div class="filter-block">
+        <span class="filter-label">Пол</span>
+        <div class="segmented" id="genderChoices">
+            <button class="active" type="button" data-gender="">Все</button>
+            <button type="button" data-gender="M">Мужской</button>
+            <button type="button" data-gender="F">Женский</button>
+        </div>
+    </div>
+
+    <div class="filter-block">
+        <span class="filter-label">Год рождения</span>
+        <div class="year-row">
+            <input class="year-input" id="yearFrom" inputmode="numeric" placeholder="от" aria-label="Год от">
+            <span>—</span>
+            <input class="year-input" id="yearTo" inputmode="numeric" placeholder="до" aria-label="Год до">
+        </div>
+    </div>
+
+    <div class="sheet-actions">
+        <button class="btn-clear-wide" type="button" id="resetFilters">Сбросить</button>
+        <button class="btn-primary-wide" type="button" id="applyFilters">Применить</button>
+    </div>
+</section>
+
+<!-- Действия страницы -->
+<section class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+        <h2 id="menuTitle">Действия</h2>
+        <button class="sheet-close" type="button" data-close-sheet aria-label="Закрыть">✕</button>
+    </div>
+    <div class="menu-list">
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M5 21h14"></path></svg>
+            Импорт из Excel
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M8 8l4-4 4 4"></path><path d="M5 20h14"></path></svg>
+            Экспорт участников
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h16v14H4zM4 9h16M8 13h6"></path></svg>
+            Шаблон Excel
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"></path></svg>
+            Авто-категории
+        </button>
+    </div>
+</section>
+
+<!-- Карточка участника -->
+<section class="sheet" id="personSheet" role="dialog" aria-modal="true" aria-labelledby="personTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+        <div class="person-sheet-title">
+            <span class="bib" id="sheetBib">102</span>
+            <div>
+                <h2 id="personTitle">ЕТА Тик</h2>
+                <p id="sheetMeta">ETA · 1990 · М</p>
+            </div>
+        </div>
+        <button class="sheet-close" type="button" data-close-sheet aria-label="Закрыть">✕</button>
+    </div>
+    <div class="details">
+        <div class="detail-row"><span>Номер</span><span id="detailNumber">102</span></div>
+        <div class="detail-row"><span>Категория</span><span id="detailCategory">ETA</span></div>
+        <div class="detail-row"><span>Год рождения</span><span id="detailYear">1990</span></div>
+        <div class="detail-row"><span>Пол</span><span id="detailGender">Мужской</span></div>
+        <div class="detail-row"><span>Рейтинг</span><span id="detailRating">0</span></div>
+        <div class="detail-row"><span>Взнос</span><span id="detailPaid">Не отмечен</span></div>
+    </div>
+    <div class="sheet-actions">
+        <button class="btn-primary-wide" type="button" data-close-sheet>Редактировать</button>
+    </div>
+    <button class="sheet-text-btn" type="button">Удалить участника</button>
+</section>
+
+<script>
+    const overlay = document.getElementById('overlay');
+    const sheets = [...document.querySelectorAll('.sheet')];
+    const cards = [...document.querySelectorAll('.person')];
+    let activeCategory = '';
+    let activeGender = '';
+    let sortAsc = true;
+
+    function openSheet(id) {
+        sheets.forEach(s => s.classList.remove('show'));
+        const sheet = document.getElementById(id);
+        if (!sheet) return;
+        overlay.classList.add('show');
+        sheet.classList.add('show');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeSheets() {
+        sheets.forEach(s => s.classList.remove('show'));
+        overlay.classList.remove('show');
+        document.body.style.overflow = '';
+    }
+    overlay.addEventListener('click', closeSheets);
+    document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', closeSheets));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+    document.getElementById('filterBtn').addEventListener('click', () => openSheet('filterSheet'));
+    document.getElementById('headMore').addEventListener('click', () => openSheet('menuSheet'));
+    document.getElementById('addBtn').addEventListener('click', () => openSheet('menuSheet'));
+
+    function personFromCard(card) {
+        return {
+            number: card.dataset.number || '—',
+            name: card.dataset.name,
+            category: card.dataset.category,
+            year: card.dataset.year,
+            gender: card.dataset.gender === 'F' ? 'Женский' : 'М',
+            rating: card.dataset.rating,
+            paid: card.dataset.paid === 'true' ? 'Оплачен' : 'Не отмечен',
+            missing: !card.dataset.number
+        };
+    }
+    cards.forEach(card => {
+        card.addEventListener('click', e => {
+            if (e.target.closest('.row-more')) return;
+            const p = personFromCard(card);
+            document.getElementById('sheetBib').textContent = p.missing ? '—' : p.number;
+            document.getElementById('sheetBib').classList.toggle('missing', p.missing);
+            document.getElementById('personTitle').textContent = p.name;
+            document.getElementById('sheetMeta').textContent = p.category + ' · ' + p.year + ' · ' + p.gender;
+            document.getElementById('detailNumber').textContent = p.number;
+            document.getElementById('detailCategory').textContent = p.category;
+            document.getElementById('detailYear').textContent = p.year;
+            document.getElementById('detailGender').textContent = p.gender;
+            document.getElementById('detailRating').textContent = p.rating;
+            document.getElementById('detailPaid').textContent = p.paid;
+            openSheet('personSheet');
+        });
+        card.querySelector('.row-more').addEventListener('click', e => {
+            e.stopPropagation();
+            openSheet('menuSheet');
+        });
+    });
+
+    function visibleCards() {
+        return cards.filter(c => !c.hidden);
+    }
+    function applySearch() {
+        const q = document.getElementById('searchInput').value.trim().toLowerCase();
+        cards.forEach(card => {
+            const hay = (card.dataset.number + ' ' + card.dataset.name + ' ' + card.dataset.category).toLowerCase();
+            card.hidden = q !== '' && !hay.includes(q);
+        });
+        updateCounts();
+    }
+    function applyFilters() {
+        cards.forEach(card => {
+            const catOk = !activeCategory || card.dataset.category === activeCategory;
+            const genderOk = !activeGender || card.dataset.gender === activeGender;
+            card.hidden = !(catOk && genderOk);
+        });
+        document.getElementById('filterBadge').textContent = (activeCategory ? 1 : 0) + (activeGender ? 1 : 0);
+        document.getElementById('filterBadge').classList.toggle('show', !!(activeCategory || activeGender));
+        applySearch();
+    }
+    function updateCounts() {
+        const n = cards.filter(c => !c.hidden).length;
+        document.getElementById('resultCount').textContent = n + ' ' + (n === 1 ? 'участник' : (n >= 2 && n <= 4 ? 'участника' : 'участников'));
+        document.getElementById('titleCount').textContent = n;
+        document.getElementById('emptySearch').classList.toggle('show', n === 0);
+        document.getElementById('listEnd').style.display = n ? '' : 'none';
+    }
+    document.getElementById('searchInput').addEventListener('input', () => {
+        document.getElementById('clearSearch').classList.toggle('show', !!document.getElementById('searchInput').value);
+        applySearch();
+    });
+    document.getElementById('clearSearch').addEventListener('click', () => {
+        document.getElementById('searchInput').value = '';
+        document.getElementById('clearSearch').classList.remove('show');
+        applySearch();
+    });
+
+    document.querySelectorAll('#categoryChoices .choice').forEach(b => {
+        b.addEventListener('click', () => {
+            document.querySelectorAll('#categoryChoices .choice').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            activeCategory = b.dataset.cat;
+        });
+    });
+    document.querySelectorAll('#genderChoices button').forEach(b => {
+        b.addEventListener('click', () => {
+            document.querySelectorAll('#genderChoices button').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            activeGender = b.dataset.gender;
+        });
+    });
+    document.getElementById('applyFilters').addEventListener('click', () => {
+        applyFilters();
+        closeSheets();
+    });
+    document.getElementById('resetFilters').addEventListener('click', () => {
+        activeCategory = ''; activeGender = '';
+        document.querySelectorAll('#categoryChoices .choice').forEach(x => x.classList.remove('active'));
+        document.querySelector('#categoryChoices .choice').classList.add('active');
+        document.querySelectorAll('#genderChoices button').forEach(x => x.classList.remove('active'));
+        document.querySelector('#genderChoices button').classList.add('active');
+        document.getElementById('yearFrom').value = '';
+        document.getElementById('yearTo').value = '';
+        applyFilters();
+    });
+
+    document.getElementById('sortBtn').addEventListener('click', () => {
+        sortAsc = !sortAsc;
+        const sorted = [...cards].sort((a, b) => {
+            const an = parseInt(a.dataset.number || '999999', 10);
+            const bn = parseInt(b.dataset.number || '999999', 10);
+            return sortAsc ? an - bn : bn - an;
+        });
+        const list = document.getElementById('personList');
+        sorted.forEach(c => list.insertBefore(c, document.getElementById('emptySearch')));
+        document.getElementById('sortLabel').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3"></path></svg> По номеру ' + (sortAsc ? '↑' : '↓');
+    });
+    document.getElementById('sortLabel').addEventListener('click', () => document.getElementById('sortBtn').click());
+</script>
+</body>
+</html>

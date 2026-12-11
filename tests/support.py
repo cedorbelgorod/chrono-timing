@@ -49,6 +49,11 @@ def _reset_data():
     os.makedirs(chrono.LOG_DIR, exist_ok=True)
     with chrono._settings_lock:
         chrono._settings_cache.clear()
+    try:
+        from chrono.views.manual import reset_mark_limits
+        reset_mark_limits()
+    except Exception:
+        pass
     chrono.init_db()
     chrono._ensure_registry()
 

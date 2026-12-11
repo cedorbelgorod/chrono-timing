@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Результаты и протоколы: данные страниц, погода, публичные разделы."""
 from datetime import datetime
-import json, os
-from flask import redirect, render_template, request, url_for
+import hashlib, json, os, threading, time
+from flask import make_response, redirect, render_template, request, url_for
 from chrono.catalog import (_scalar, _to_float)
-from chrono.db import (_comp_db_path, _get_competition, _registry_find)
+from chrono.db import (_comp_db_path, _db_key, _get_competition, _registry_find)
 from chrono.settings import PROTOCOL_DEFAULTS, _comp_format, get_cached_setting, set_cached_setting
 from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
@@ -75,6 +75,8 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
 
 def _build_chart_data(conn, details, info):
     """Данные для графика гонки: круги, отсечки и накопленные времена."""
+    max_series = 30
+    hidden_rows = 0
     heat = (info or {}).get('heat') or {}
     heat_id = heat.get('id')
     checkpoints = []
@@ -127,6 +129,9 @@ def _build_chart_data(conn, details, info):
                 'splits': marks,
             })
         if rows:
+            if len(rows) > max_series:
+                hidden_rows += len(rows) - max_series
+                rows = rows[:max_series]
             cat = block.get('category') or {}
             categories.append({
                 'name': cat.get('name') or 'Без категории',
@@ -135,7 +140,136 @@ def _build_chart_data(conn, details, info):
             })
     title = heat.get('name') or (f"Старт №{heat.get('heat_number')}" if heat.get('heat_number') else 'Старт')
     return {'title': title, 'mode': (info or {}).get('mode', ''), 'checkpoints': checkpoints,
-            'categories': categories}
+            'categories': categories, 'hidden_rows': hidden_rows}
+
+
+def _db_stamp(conn):
+    try:
+        st = os.stat(_db_key(conn))
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (0, 0)
+
+
+def _paginate_details(details, page, per_page):
+    total = sum(len(b.get('rows') or []) for b in details or [])
+    if per_page <= 0:
+        return details, total, 1, 1
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = min(max(1, page), pages)
+    start = (page - 1) * per_page
+    end = start + per_page
+    out = []
+    offset = 0
+    for block in details or []:
+        rows = block.get('rows') or []
+        lo = max(0, start - offset)
+        hi = min(len(rows), end - offset)
+        if lo < hi:
+            nb = dict(block)
+            nb['rows'] = rows[lo:hi]
+            out.append(nb)
+        offset += len(rows)
+    return out, total, page, pages
+
+
+def _page_url(page, per_page, target, include_auto, public_view, public_slug):
+    endpoint = 'public_results' if public_view else 'results_page'
+    kwargs = {'page': page, 'per_page': per_page,
+              'target': target, 'include_auto': '1' if include_auto else '0'}
+    if public_view:
+        kwargs['slug'] = public_slug
+    try:
+        return url_for(endpoint, **kwargs)
+    except Exception:
+        return '?' + '&'.join(f'{k}={v}' for k, v in kwargs.items())
+
+
+def _pagination_info(page, per_page, total, pages, target, include_auto,
+                     public_view, public_slug):
+    start = (page - 1) * per_page + 1 if total else 0
+    end = min(total, page * per_page)
+    links = []
+    if pages <= 7:
+        nums = range(1, pages + 1)
+    else:
+        nums = sorted(set([1, 2, page - 1, page, page + 1, pages - 1, pages]))
+        nums = [n for n in nums if 1 <= n <= pages]
+    for n in nums:
+        links.append({'n': n, 'url': _page_url(n, per_page, target, include_auto,
+                                                public_view, public_slug),
+                      'current': n == page})
+    return {
+        'page': page, 'per_page': per_page, 'total': total, 'pages': pages,
+        'start': start, 'end': end,
+        'prev_url': _page_url(page - 1, per_page, target, include_auto,
+                              public_view, public_slug) if page > 1 else None,
+        'next_url': _page_url(page + 1, per_page, target, include_auto,
+                              public_view, public_slug) if page < pages else None,
+        'all_url': _page_url(1, 1000, target, include_auto,
+                             public_view, public_slug) if total > per_page else None,
+        'links': links,
+        'size_links': [
+            {'n': n, 'label': str(n),
+             'url': _page_url(1, n, target, include_auto, public_view, public_slug),
+             'current': n == per_page}
+            for n in (25, 50, 100)
+        ],
+    }
+
+
+_RESULTS_CACHE = {}
+_RESULTS_CACHE_LOCK = threading.Lock()
+_RESULTS_CACHE_TTL = 30
+
+
+def _results_cache_key(conn, cid, target, include_auto, slug, page=1, per_page=0):
+    try:
+        version = conn.execute('PRAGMA data_version').fetchone()[0]
+    except Exception:
+        version = 0
+    return (_db_key(conn), _db_stamp(conn), cid, target, bool(include_auto), slug, version, page, per_page)
+
+
+_CHART_CACHE = {}
+_CHART_CACHE_LOCK = threading.Lock()
+
+
+def _chart_cache_key(conn, cid, target, include_auto):
+    try:
+        version = conn.execute('PRAGMA data_version').fetchone()[0]
+    except Exception:
+        version = 0
+    return (_db_key(conn), _db_stamp(conn), cid, target, bool(include_auto), version)
+
+
+def get_cached_chart_data(conn, cid, target, include_auto):
+    """Данные графика с коротким кэшем: на живом старте 3 с, на финише 30 с."""
+    if not target:
+        return {'title': '', 'mode': '', 'checkpoints': [], 'categories': []}
+    ttl = 3
+    if target.startswith('heat:'):
+        try:
+            hid = int(target.split(':', 1)[1])
+        except (TypeError, ValueError):
+            hid = None
+        if hid:
+            row = conn.execute('SELECT status FROM heats WHERE id = ?', (hid,)).fetchone()
+            if row and row['status'] == 'finished':
+                ttl = 30
+    key = _chart_cache_key(conn, cid, target, include_auto)
+    with _CHART_CACHE_LOCK:
+        cached = _CHART_CACHE.get(key)
+    if cached and (time.time() - cached[0]) < ttl:
+        return cached[1]
+    _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
+    data = _build_chart_data(conn, details, info)
+    with _CHART_CACHE_LOCK:
+        _CHART_CACHE[key] = (time.time(), data)
+        if len(_CHART_CACHE) > 128:
+            oldest = min(_CHART_CACHE, key=lambda k: _CHART_CACHE[k][0])
+            _CHART_CACHE.pop(oldest, None)
+    return data
 
 
 def _results_response(conn, cid, target, include_auto, public_view=False, public_slug=None):
@@ -146,14 +280,70 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
             "SELECT id FROM heats WHERE competition_id = ? "
             "ORDER BY (finished_at IS NULL), finished_at DESC, id DESC LIMIT 1", (cid,)).fetchone()
         if last: target = f'heat:{last["id"]}'
-    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target, include_auto)
+    try:
+        page = max(1, request.args.get('page', 1, type=int) or 1)
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        per_page = int(request.args.get('per_page', '25'))
+    except (TypeError, ValueError):
+        per_page = 25
+    per_page = 1000 if per_page >= 1000 else max(10, min(500, per_page))
 
-    return render_template('results.html', competition=competition, heats=heats, categories=categories,
+    # Кэш проверяем до тяжёлой подготовки данных: иначе кэш экономит только Jinja.
+    cache_key = None
+    cache_ttl = 0
+    if public_view and target.startswith('heat:'):
+        try:
+            hid = int(target.split(':', 1)[1])
+        except (TypeError, ValueError):
+            hid = None
+        if hid:
+            row = conn.execute('SELECT status FROM heats WHERE id = ?', (hid,)).fetchone()
+            cache_ttl = 30 if (row and row['status'] == 'finished') else 2
+            cache_key = _results_cache_key(conn, cid, target, include_auto, public_slug, page, per_page)
+            with _RESULTS_CACHE_LOCK:
+                cached = _RESULTS_CACHE.get(cache_key)
+            if cached and (time.time() - cached[0]) < cache_ttl:
+                etag = cached[2] if len(cached) > 2 else hashlib.sha1(cached[1].encode('utf-8')).hexdigest()
+                policy = 'public, max-age=30' if cache_ttl >= 30 else 'public, max-age=2'
+                if request.if_none_match.contains(etag):
+                    resp = make_response('', 304)
+                else:
+                    resp = make_response(cached[1])
+                resp.headers['ETag'] = etag
+                resp.headers['Cache-Control'] = policy
+                return resp
+
+    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target, include_auto)
+    details, total, page, pages = _paginate_details(details, page, per_page)
+    pagination = _pagination_info(page, per_page, total, pages, target, include_auto,
+                                  public_view, public_slug)
+    html = render_template('results.html', competition=competition, heats=heats, categories=categories,
                            details=details, info=info, target=target, include_auto=include_auto,
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            public_view=public_view, public_slug=public_slug,
+                           pagination=pagination,
                            has_penalties=has_penalties(conn, cid),
-                           chart_data=_build_chart_data(conn, details, info))
+                           chart_available=bool(details))
+    resp = make_response(html)
+    if public_view and cache_ttl:
+        etag = hashlib.sha1(html.encode('utf-8')).hexdigest()
+        policy = 'public, max-age=30' if cache_ttl >= 30 else 'public, max-age=2'
+        resp.headers['ETag'] = etag
+        resp.headers['Cache-Control'] = policy
+        if request.if_none_match.contains(etag):
+            resp = make_response('', 304)
+            resp.headers['ETag'] = etag
+            resp.headers['Cache-Control'] = policy
+            return resp
+        if cache_key:
+            with _RESULTS_CACHE_LOCK:
+                _RESULTS_CACHE[cache_key] = (time.time(), html, etag)
+                if len(_RESULTS_CACHE) > 128:
+                    oldest = min(_RESULTS_CACHE, key=lambda k: _RESULTS_CACHE[k][0])
+                    _RESULTS_CACHE.pop(oldest, None)
+    return resp
 
 def _read_log_tail(path, lines=40):
     """Последние строки лог-файла (без чтения всего файла)."""
@@ -447,7 +637,7 @@ def _finish_screen_response(conn, data_url=None):
     """Экран финиша для базы подключения (публично и внутри)."""
     competition = _get_competition(conn)
     try:
-        page_seconds = max(3, min(120, int(float(get_cached_setting('board_page_seconds', '10') or 10))))
+        page_seconds = max(3, min(120, int(float(get_cached_setting('board_page_seconds', '10', conn=conn) or 10))))
     except (TypeError, ValueError):
         page_seconds = 10
     return render_template('finish_screen.html', competition=competition, cid=competition['id'],
@@ -483,8 +673,17 @@ def _finish_screen_data_response(conn, cid):
         r['eta_finish_10'] = _fmt_eta_10(r.get('eta_finish_secs'))
     order = {'ok': 0, 'running': 1, 'lapped': 2, 'dnf': 3, 'dsq': 4}
     for g in view['categories']:
+        # Сначала лидер по числу пройденных кругов, затем отстающие.
         g['races'].sort(key=lambda r: (order.get(r['status'], 5),
+                                       -len(r.get('laps') or []),
                                        r.get('sort_time', float('inf')), r['number']))
+        position = 0
+        for r in g['races']:
+            if r.get('status') in ('ok', 'running', 'lapped'):
+                position += 1
+                r['position_display'] = position
+            else:
+                r['position_display'] = ''
     return render_template('_finish_screen_data.html', heat=view, categories=view['categories'])
 
 def _hub_data(conn, entry):
@@ -519,7 +718,7 @@ def _hub_data(conn, entry):
         'name': comp['name'],
         'date_display': date_display,
         'heats': heats,
-        'registration': get_cached_setting('reg_enabled', '0') == '1',
+        'registration': get_cached_setting('reg_enabled', '0', conn=conn) == '1',
         'participants': conn.execute(
             'SELECT COUNT(*) FROM participants WHERE competition_id = ?', (cid,)).fetchone()[0],
         'finished_heats': sum(1 for h in heats if h['status'] == 'finished'),

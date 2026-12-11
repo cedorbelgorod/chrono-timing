@@ -260,7 +260,12 @@ def offline_sync():
 
 
 def offline_time():
-    return jsonify({'ok': True, 'server_time': datetime.now().isoformat(timespec='seconds')})
+    now = datetime.now()
+    return jsonify({
+        'ok': True,
+        'server_time': now.isoformat(timespec='seconds'),
+        'server_epoch': now.timestamp(),
+    })
 
 
 RULES = [

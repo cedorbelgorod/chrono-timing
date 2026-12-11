@@ -1,0 +1,15 @@
+[Unit]
+Description=Chrono Docker update agent
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=APP_DIR=/opt/chrono
+Environment=DATA_DIR=/opt/chrono-data
+ExecStart=/usr/bin/bash /opt/chrono/tools/docker_update_agent.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

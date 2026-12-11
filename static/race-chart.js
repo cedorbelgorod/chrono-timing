@@ -208,6 +208,7 @@
             ' · участников: ' + rows.length + ' · категорий: ' + cats().length +
             (defs.length > 1 && defs.some(d => d.cp) ? ' · отсечек: ' + (data.checkpoints || []).length : '');
         note.textContent = 'Y — секунды отставания от лучшего времени на этой точке. 0 сверху. Последняя точка — финиш участника.' + (mode === 'all' ? ' Цвет — категория, оттенки — участники.' : '');
+        if (data.hidden_rows) note.textContent += ' Показано ' + Math.max(0, rows.length) + ' из ' + (rows.length + data.hidden_rows) + ' участников графика.';
         showOutliers(hidden);
         renderLegend(rows);
     }
@@ -259,6 +260,7 @@
         meta.textContent = 'Время кругов · ' + data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name) +
             ' · участников: ' + rows.length;
         note.textContent = 'Точка — время круга, а не момент старта. Первая точка — круг 1; все участники стартовали вместе.';
+        if (data.hidden_rows) note.textContent += ' Показано ' + Math.max(0, rows.length) + ' из ' + (rows.length + data.hidden_rows) + ' участников графика.';
         showOutliers(hidden);
         renderLegend(rows);
     }
@@ -285,6 +287,7 @@
             });
             meta.textContent = 'Финиш · ' + data.title + ' · общий старт · разные дистанции';
             note.textContent = 'В общем старте категории едут разное число кругов — показано время финиша и дистанция.';
+        if (data.hidden_rows) note.textContent += ' Показано ' + Math.max(0, rows.length) + ' из ' + (rows.length + data.hidden_rows) + ' участников графика.';
             renderLegend(finished);
         } else {
             const n = maxLaps();
@@ -306,6 +309,7 @@
             });
             meta.textContent = 'Финиш · ' + data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name);
             note.textContent = 'Итоговое отставание от победителя.';
+        if (data.hidden_rows) note.textContent += ' Показано ' + Math.max(0, rows.length) + ' из ' + (rows.length + data.hidden_rows) + ' участников графика.';
             renderLegend(rows);
         }
     }

@@ -20,7 +20,7 @@
 <form method="get" class="num-search" id="num-search-form"
       action="{{ url_for('numbers_page', cid=competition.id) }}">
     <input type="text" name="q" id="num-q" value="{{ q }}"
-           placeholder="Начните вводить ФИО, ID или номер…" autofocus
+           placeholder="ФИО, ID или номер…"
            autocomplete="off" spellcheck="false">
     <a class="link" id="num-reset" href="{{ url_for('numbers_page', cid=competition.id) }}"
        {% if not q %}hidden{% endif %}>Сбросить</a>
@@ -54,9 +54,62 @@
         </form>
     {% endfor %}
 </div>
+
+<div class="m-num-list">
+    {% for p in rows %}
+    <article class="m-num-card {{ 'no-num' if not p.number }}"
+             data-pid="{{ p.id }}"
+             data-name="{{ p.full_name|e }}"
+             data-number="{{ p.number or '' }}"
+             data-meta="{{ p.birth_year or '' }}{% if p.category_name %} · {{ p.category_name|e }}{% endif %}{% if p.city %} · {{ p.city|e }}{% endif %}"
+             data-search="{{ p.full_name|e }} {{ p.id }} {{ p.number or '' }}"
+             role="button" tabindex="0"
+             aria-label="Выдать номер: {{ p.full_name|e }}">
+        <span class="m-num-bib {{ 'empty' if not p.number }}">{{ p.number or '—' }}</span>
+        <span class="m-num-main">
+            <span class="m-num-name">{{ p.full_name }}</span>
+            <span class="m-num-meta">
+                ID {{ p.id }}{% if p.birth_year %} · {{ p.birth_year }}{% endif %}
+                {% if p.category_name %} · {{ p.category_name }}{% endif %}
+                {% if p.city %} · {{ p.city }}{% endif %}
+            </span>
+            <span class="m-num-current {{ 'empty' if not p.number }}">
+                {{ 'Сейчас №' ~ p.number if p.number else 'Номер ещё не выдан' }}
+            </span>
+        </span>
+        <button type="button" class="m-num-action">
+            {{ 'Изменить' if p.number else 'Выдать' }}
+        </button>
+    </article>
+    {% endfor %}
+</div>
 {% else %}
     <div class="empty">{% if q %}Никого не найдено{% else %}В соревновании пока нет участников{% endif %}</div>
 {% endif %}
+</div>
+
+<div class="num-sheet-overlay" id="num-sheet-overlay" hidden></div>
+<div class="num-sheet" id="num-sheet" hidden>
+    <form method="post" class="num-sheet-form">
+        <div class="num-sheet-head">
+            <div>
+                <b id="num-sheet-title">Номер участника</b>
+                <small id="num-sheet-meta"></small>
+            </div>
+            <button type="button" class="num-sheet-close" id="num-sheet-close" aria-label="Закрыть">✕</button>
+        </div>
+        <input type="hidden" name="pid" id="num-sheet-pid">
+        <input type="hidden" name="q" value="{{ q }}">
+        <label class="num-sheet-field">
+            <span>Стартовый номер</span>
+            <input type="number" name="number" id="num-sheet-input" min="1" inputmode="numeric" placeholder="{{ next_number }}">
+        </label>
+        <div class="num-sheet-hint">Следующий свободный: <b>{{ next_number }}</b></div>
+        <div class="num-sheet-actions">
+            <button type="button" class="num-sheet-cancel" id="num-sheet-cancel">Отмена</button>
+            <button type="submit" class="num-sheet-save" id="num-sheet-save">Выдать номер</button>
+        </div>
+    </form>
 </div>
 
 <script>
@@ -123,6 +176,63 @@
 })();
 </script>
 
+<script>
+/* Мобильная выдача номера в нижней шторке */
+(function () {
+    const sheet = document.getElementById('num-sheet');
+    if (!sheet) return;
+    const overlay = document.getElementById('num-sheet-overlay');
+    const form = sheet.querySelector('form');
+    const title = document.getElementById('num-sheet-title');
+    const meta = document.getElementById('num-sheet-meta');
+    const input = document.getElementById('num-sheet-input');
+    const pidInput = document.getElementById('num-sheet-pid');
+    const save = document.getElementById('num-sheet-save');
+    const closeBtn = document.getElementById('num-sheet-close');
+    const cancelBtn = document.getElementById('num-sheet-cancel');
+
+    function open(card) {
+        title.textContent = card.dataset.name || 'Номер участника';
+        meta.textContent = card.dataset.meta || '';
+        pidInput.value = card.dataset.pid;
+        input.value = card.dataset.number || '';
+        save.textContent = card.dataset.number ? 'Сохранить' : 'Выдать номер';
+        const q = document.getElementById('num-q');
+        form.querySelector('input[name="q"]').value = q ? q.value : '';
+        sheet.hidden = false;
+        overlay.hidden = false;
+        document.body.classList.add('modal-open');
+        setTimeout(() => { try { input.focus(); input.select(); } catch (e) {} }, 60);
+    }
+    function close() {
+        try { input.blur(); } catch (e) {}
+        sheet.hidden = true;
+        overlay.hidden = true;
+        document.body.classList.remove('modal-open');
+    }
+
+    document.addEventListener('click', e => {
+        const card = e.target.closest('.m-num-card');
+        if (!card) return;
+        if (e.target.closest('a')) return;
+        open(card);
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('.m-num-card');
+        if (!card) return;
+        e.preventDefault();
+        open(card);
+    });
+    overlay.addEventListener('click', close);
+    closeBtn.addEventListener('click', close);
+    cancelBtn.addEventListener('click', close);
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !sheet.hidden) close();
+    });
+})();
+</script>
+
 <style>
 .num-summary { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .pill { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; }
@@ -172,6 +282,123 @@
     .num-now { order: 2; }
     .num-input { order: 3; }
     .num-input input { flex: 1; width: auto; }
+}
+
+/* ── компактная выдача номеров на телефоне ──────────────────── */
+.m-num-list { display: none; }
+.num-sheet-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(15, 23, 42, .45);
+}
+.num-sheet-overlay[hidden] { display: none; }
+.num-sheet {
+    position: fixed; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: 430px;
+    max-height: 92dvh; overflow-y: auto;
+    z-index: 80; background: #fff;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+}
+.num-sheet[hidden] { display: none; }
+.num-sheet-form { padding: 0 0 env(safe-area-inset-bottom); }
+.num-sheet-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 9px; padding: 15px 16px 11px;
+    border-bottom: 1px solid #eef2f7;
+}
+.num-sheet-head b { display: block; font-size: 16px; line-height: 1.3; }
+.num-sheet-head small { display: block; margin-top: 3px; color: #6b7280; font-size: 11.5px; }
+.num-sheet-close {
+    width: 34px; height: 34px; flex: 0 0 auto;
+    border: 0; border-radius: 9px;
+    background: #f3f4f6; color: #4b5563; font-size: 16px;
+}
+.num-sheet-field {
+    display: flex; flex-direction: column; gap: 5px;
+    padding: 14px 16px 3px;
+}
+.num-sheet-field span {
+    color: #6b7280; font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .045em;
+}
+.num-sheet-field input {
+    width: 100%; padding: 10px 11px;
+    border: 2px solid #d1d5db; border-radius: 9px;
+    font-size: 21px; font-weight: 700;
+    text-align: center; font-variant-numeric: tabular-nums;
+}
+.num-sheet-field input:focus {
+    outline: none; border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.14);
+}
+.num-sheet-hint { padding: 4px 16px 10px; color: #94a3b8; font-size: 11.5px; }
+.num-sheet-hint b { color: #475569; }
+.num-sheet-actions {
+    display: flex; gap: 8px;
+    padding: 11px 16px calc(15px + env(safe-area-inset-bottom));
+    border-top: 1px solid #eef2f7;
+}
+.num-sheet-cancel {
+    height: 42px; padding: 0 13px;
+    border: 1px solid #dbe2ea; border-radius: 9px;
+    background: #fff; color: #475569; font-size: 12.5px;
+}
+.num-sheet-save {
+    flex: 1; height: 42px; border: 0; border-radius: 9px;
+    background: #16a34a; color: #fff;
+    font-size: 13.5px; font-weight: 700;
+}
+
+@media (max-width: 640px) {
+    .num-summary { gap: 7px; margin-bottom: 9px; }
+    .num-summary .pill { font-size: 11.5px; padding: 4px 8px; }
+    .num-summary .hint { font-size: 11.5px; }
+
+    .num-search {
+        position: sticky; top: 0; z-index: 20;
+        gap: 6px; margin-bottom: 9px;
+        padding: 6px 0;
+        background: rgba(244, 246, 249, .97);
+    }
+    .num-search input {
+        min-width: 0; padding: 9px 11px;
+        font-size: 14px; border-width: 1px; border-radius: 9px;
+    }
+    .num-search .link { font-size: 11px; }
+
+    .num-list { display: none; }
+    .m-num-list { display: block; }
+    .m-num-card {
+        display: flex; align-items: center; gap: 9px;
+        width: 100%; padding: 9px 9px 9px 10px;
+        margin-bottom: 7px;
+        border: 1px solid #e4e9f0; border-left: 3px solid #16a34a;
+        border-radius: 11px; background: #fff;
+        box-shadow: 0 1px 2px rgba(15,23,42,.035);
+        text-align: left;
+    }
+    .m-num-card.no-num { border-left-color: #f59e0b; background: #fffdf8; }
+    .m-num-bib {
+        width: 42px; height: 42px; flex: 0 0 auto;
+        border-radius: 9px; background: #ecfdf5; color: #047857;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 14px; font-weight: 800;
+        font-variant-numeric: tabular-nums;
+    }
+    .m-num-bib.empty { background: #fff7ed; color: #b45309; font-size: 19px; font-weight: 500; }
+    .m-num-main { flex: 1; min-width: 0; }
+    .m-num-name { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    .m-num-meta { display: block; margin-top: 2px; color: #6b7280; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-num-current { display: block; margin-top: 3px; color: #047857; font-size: 10.5px; font-weight: 600; }
+    .m-num-current.empty { color: #b45309; }
+    .m-num-action {
+        height: 34px; padding: 0 9px; flex: 0 0 auto;
+        border: 1px solid #dbe2ea; border-radius: 8px;
+        background: #fff; color: #475569;
+        font-size: 11px; font-weight: 650;
+    }
+    .m-num-card.no-num .m-num-action { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
 }
 </style>
 {% endblock %}

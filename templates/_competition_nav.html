@@ -6,7 +6,9 @@
     <a href="{{ url_for('categories_list', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'categories' }}">Категории</a>
     <a href="{{ url_for('participants_list', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'participants' }}">Участники</a>
     <a href="{{ url_for('numbers_page', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'numbers' }}">Номера</a>
-    <a href="{{ url_for('bib_tags_page', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'tags' }}">Метки</a>
+    {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('integration_page', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'integration' }}">Интеграция</a>
+    {% endif %}
     <a href="{{ url_for('races_page') }}" class="{{ 'on' if comp_nav_active == 'races' }}">Старты</a>
     <a href="{{ url_for('protocol_page') }}" class="{{ 'on' if comp_nav_active == 'protocol' }}">Протокол</a>
     <a href="{{ url_for('competition_links', cid=_cid) }}" class="{{ 'on' if comp_nav_active == 'links' }}">Ссылки</a>

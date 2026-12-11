@@ -446,6 +446,61 @@ def init_db(path=None):
                 FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
             );
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS integration_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                serial_number TEXT NOT NULL,
+                name TEXT,
+                target_type TEXT NOT NULL DEFAULT 'checkpoint',
+                checkpoint_id INTEGER,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                last_seen_at TEXT,
+                last_event_at TEXT,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE SET NULL,
+                UNIQUE (competition_id, serial_number)
+            );
+            CREATE TABLE IF NOT EXISTS integration_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                device_id INTEGER NOT NULL,
+                key_id TEXT NOT NULL UNIQUE,
+                name TEXT,
+                key_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                created_by TEXT,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                FOREIGN KEY (device_id) REFERENCES integration_devices(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS integration_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                device_id INTEGER NOT NULL,
+                key_id INTEGER,
+                event_id TEXT NOT NULL,
+                number TEXT NOT NULL,
+                detected_at TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                sequence INTEGER,
+                target_type TEXT,
+                checkpoint_id INTEGER,
+                race_id INTEGER,
+                status TEXT NOT NULL,
+                reason TEXT,
+                raw_json TEXT,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                FOREIGN KEY (device_id) REFERENCES integration_devices(id) ON DELETE CASCADE,
+                FOREIGN KEY (key_id) REFERENCES integration_keys(id) ON DELETE SET NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_integration_devices_comp ON integration_devices(competition_id, active);
+            CREATE INDEX IF NOT EXISTS idx_integration_keys_device ON integration_keys(device_id, expires_at);
+            CREATE INDEX IF NOT EXISTS idx_integration_events_device ON integration_events(device_id, detected_at);
+            CREATE INDEX IF NOT EXISTS idx_integration_events_comp ON integration_events(competition_id, status, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_integration_events_uid ON integration_events(device_id, event_id);
         ''')
         _create_timing_log(conn)
 

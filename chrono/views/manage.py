@@ -9,7 +9,7 @@ import secrets
 import urllib.error
 from datetime import datetime
 
-from flask import flash, redirect, render_template, request, send_file, session, url_for
+from flask import flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import generate_password_hash
 
 from chrono.db import (
@@ -726,8 +726,54 @@ def manage_sync_unfreeze():
     return redirect(url_for('manage_page'))
 
 
+def manage_time():
+    """Показать расхождение времени и, на Raspberry Pi, установить системное время."""
+    if not _manage_ok():
+        return jsonify({'ok': False, 'error': 'Требуется вход в управление'}), 403
+
+    from chrono.time_sync import (can_set_system_time, set_system_time,
+                                  snapshot, validate_client_epoch)
+
+    if request.method == 'GET':
+        return jsonify(snapshot())
+
+    data = request.get_json(silent=True) or {}
+    try:
+        client_epoch = validate_client_epoch(data.get('client_epoch'))
+    except ValueError as ex:
+        return jsonify({'ok': False, 'error': str(ex)}), 400
+
+    before = snapshot()
+    delta = client_epoch - before['server_epoch']
+
+    if data.get('action') == 'set':
+        if not can_set_system_time():
+            return jsonify({'ok': False, 'error': 'Установка системного времени здесь недоступна',
+                            'can_set': False, 'delta': delta}), 403
+        if not data.get('confirm'):
+            return jsonify({'ok': False, 'error': 'Нужно подтверждение установки времени',
+                            'can_set': True, 'delta': delta}), 400
+        try:
+            set_system_time(client_epoch)
+        except Exception as ex:
+            _app_logger.exception('system time set failed')
+            return jsonify({'ok': False, 'error': str(ex), 'can_set': True,
+                            'delta': delta}), 500
+        _app_logger.warning('System time set from client: delta=%.3fs ip=%s',
+                            delta, request.remote_addr)
+        after = snapshot()
+        return jsonify({'ok': True, 'changed': True, **after,
+                        'client_epoch': client_epoch,
+                        'delta': client_epoch - after['server_epoch']})
+
+    return jsonify({'ok': True, **before,
+                    'client_epoch': client_epoch,
+                    'delta': delta})
+
+
 RULES = [
     ('/manage', 'manage_page', manage_page, ['GET']),
+    ('/manage/time', 'manage_time', manage_time, ['GET', 'POST']),
     ('/manage/people', 'manage_people_refresh', manage_people_refresh, ['POST']),
     ('/manage/login', 'manage_login', manage_login, ['POST']),
     ('/manage/account', 'manage_account', manage_account, ['POST']),

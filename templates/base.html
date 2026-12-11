@@ -134,7 +134,7 @@
         .nav-menu .menu-exit { color: #b91c1c; }
         .nav-menu .menu-exit:hover { background: #fef2f2; }
 
-        /* вкладки «Ручной / RFID» */
+        /* вкладки хронометража */
         .timing-tabs {
             display: flex; gap: 6px; padding: 6px; margin-bottom: 14px;
             background: #fff; border-radius: 10px;
@@ -230,6 +230,22 @@
         }
         .comp-nav a:hover { background: var(--surface-2); color: var(--text-2); }
         .comp-nav a.on { background: var(--primary-soft); color: #1e40af; }
+        @media (max-width: 900px) {
+            .comp-nav {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                scrollbar-width: none;
+                gap: 2px;
+                margin-bottom: 10px;
+                padding: 4px 6px;
+            }
+            .comp-nav::-webkit-scrollbar { display: none; }
+            .comp-nav a {
+                flex: 0 0 auto;
+                padding: 8px 9px;
+                font-size: 12.5px;
+            }
+        }
 
         /* сворачиваемая справка */
         .page-help {
@@ -541,18 +557,16 @@
                 {% if current_cid %}
                     <a class="{{ 'on' if ep.startswith('categor') }}" href="{{ url_for('categories_list', cid=current_cid) }}">🗂️ Категории</a>
                     <a class="{{ 'on' if ep.startswith('checkpoint') }}" href="{{ url_for('checkpoints_page') }}">📍 Отсечки</a>
+                    {% if session.get('role') == 'admin' %}
+                    <a class="{{ 'on' if ep.startswith('integration') }}" href="{{ url_for('integration_page', cid=current_cid) }}">🔌 Интеграция</a>
+                    {% endif %}
                     <a class="{{ 'on' if ep.startswith('participant') }}" href="{{ url_for('participants_list', cid=current_cid) }}">👥 Участники</a>
                     <a class="{{ 'on' if ep.startswith('numbers_page') }}" href="{{ url_for('numbers_page', cid=current_cid) }}">🔢 Выдать номера</a>
-                    <a class="{{ 'on' if ep.startswith('bib_tags_page') }}" href="{{ url_for('bib_tags_page', cid=current_cid) }}">📡 Метки</a>
                     <a class="{{ 'on' if ep.startswith('registration') }}" href="{{ url_for('registration_page') }}">📝 Саморегистрация</a>
                 <a class="{{ 'on' if ep == 'competition_links' }}" href="{{ url_for('competition_links', cid=current_cid) }}">🔗 Ссылки</a>
                     <a class="{{ 'on' if ep.startswith('registrations') }}" href="{{ url_for('registrations_page') }}">📋 Журнал заявок</a>
                 {% endif %}
                 <a class="{{ 'on' if ep.startswith('competition') }}" href="{{ url_for('competitions_list') }}">⚙️ Настройки</a>
-                <a href="{{ url_for('app_page') }}">📱 Приложение Android</a>
-                {% if session.get('is_admin') %}
-                <a href="{{ url_for('update_page') }}">⬆ Обновление сервера</a>
-                {% endif %}
             </div>
         </div>
 
@@ -935,6 +949,79 @@
     }
     window.wrapTables = wrapTables;
     wrapTables(document);
+})();
+</script>
+<script>
+/* На телефоне верхнее меню раздела — одна строка с горизонтальной прокруткой. */
+(function () {
+    function centerActiveNav() {
+        if (!window.matchMedia('(max-width: 900px)').matches) return;
+        document.querySelectorAll('.comp-nav').forEach(function (nav) {
+            var active = nav.querySelector('a.on');
+            if (!active) return;
+            var left = active.offsetLeft;
+            var width = active.offsetWidth;
+            nav.scrollLeft = Math.max(0, left - (nav.clientWidth - width) / 2);
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', centerActiveNav);
+    } else {
+        centerActiveNav();
+    }
+    window.addEventListener('resize', centerActiveNav);
+})();
+</script>
+<script>
+/* Нижние шторки не должны уходить под экранную клавиатуру. */
+(function () {
+    const selector = '.m-sheet, .cat-sheet, .lap-sheet, .cp-sheet, .num-sheet, .create-heat.mobile-open';
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let sheet = null;
+    let frame = 0;
+
+    function apply() {
+        if (!sheet) return;
+        const keyboard = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+        sheet.style.bottom = keyboard + 'px';
+        sheet.style.maxHeight = Math.max(280, vv.height - 12) + 'px';
+    }
+    function schedule() {
+        if (!sheet || frame) return;
+        frame = requestAnimationFrame(function () {
+            frame = 0;
+            apply();
+        });
+    }
+    function reset() {
+        if (!sheet) return;
+        sheet.style.bottom = '';
+        sheet.style.maxHeight = '';
+        sheet = null;
+    }
+
+    document.addEventListener('focusin', function (e) {
+        const target = e.target;
+        if (!target || !target.closest) return;
+        const found = target.closest(selector);
+        if (!found) return;
+        sheet = found;
+        apply();
+        schedule();
+    });
+    document.addEventListener('focusout', function () {
+        setTimeout(function () {
+            if (!sheet) return;
+            if (!document.activeElement || !sheet.contains(document.activeElement)) reset();
+        }, 80);
+    });
+    vv.addEventListener('resize', schedule, { passive: true });
+    vv.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) reset();
+    });
 })();
 </script>
 </body>

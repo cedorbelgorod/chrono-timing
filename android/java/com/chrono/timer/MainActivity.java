@@ -12,10 +12,13 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.webkit.CookieManager;
 import android.webkit.SslErrorHandler;
@@ -28,11 +31,16 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -59,6 +67,8 @@ public class MainActivity extends Activity {
     private static final String KEY_PASS = "app_password";
     private static final String KEY_SAVE_PASS = "save_password";
     private static final String KEY_COMP = "comp_slug";
+    private static final String KEY_SERVERS = "servers_json";
+    private static final String KEY_SERVER_DATA = "server_data_json";
 
     /** Встроенные адреса: Ethernet (локальная сеть) и точка доступа Wi-Fi этого ПК. */
     private static final String[] DEFAULT_SERVERS = {
@@ -79,6 +89,11 @@ public class MainActivity extends Activity {
     private CheckBox savePassBox;
     private TextView setupStatus;
     private Button connectButton;
+    private LinearLayout workShell;
+    private Button switchServerButton;
+    private Button logoutButton;
+    private Spinner serverSpinner;
+    private List<String> savedServers = new ArrayList<String>();
     private String baseUrl;          // рабочий адрес без слэша на конце
     private boolean dialogShowing;   // чтобы не плодить диалоги
     private boolean pageLoaded;      // была ли уже успешная загрузка
@@ -159,8 +174,107 @@ public class MainActivity extends Activity {
         offlineBridge = new OfflineBridge(this, web, offlineQueue);
         web.addJavascriptInterface(offlineBridge, "ChronoOfflineNative");
 
+        buildWorkShell();
         showSetup(null);
-        maybeAutoResume();
+    }
+
+    /** Экран работы: тонкая нативная панель управления сервером + WebView. */
+    private void buildWorkShell() {
+        workShell = new LinearLayout(this);
+        workShell.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(6), dp(2), dp(6), dp(2));
+        bar.setBackgroundColor(0xFFF3F4F6);
+
+        switchServerButton = new Button(this);
+        switchServerButton.setText("Сменить сервер");
+        switchServerButton.setTextSize(11);
+        switchServerButton.setAllCaps(false);
+        switchServerButton.setMinWidth(0);
+        switchServerButton.setMinimumWidth(0);
+        switchServerButton.setMinHeight(0);
+        switchServerButton.setMinimumHeight(0);
+        switchServerButton.setPadding(dp(8), 0, dp(8), 0);
+        switchServerButton.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) { confirmSwitchServer(); }
+        });
+        bar.addView(switchServerButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+
+        logoutButton = new Button(this);
+        logoutButton.setText("Выйти");
+        logoutButton.setTextSize(11);
+        logoutButton.setAllCaps(false);
+        logoutButton.setMinWidth(0);
+        logoutButton.setMinimumWidth(0);
+        logoutButton.setMinHeight(0);
+        logoutButton.setMinimumHeight(0);
+        logoutButton.setPadding(dp(8), 0, dp(8), 0);
+        logoutButton.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) { confirmLogout(); }
+        });
+        LinearLayout.LayoutParams logoutLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        logoutLp.leftMargin = dp(4);
+        bar.addView(logoutButton, logoutLp);
+
+        workShell.addView(bar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        workShell.addView(web, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    private void showWorkShell() {
+        if (workShell == null) buildWorkShell();
+        setContentView(workShell);
+    }
+
+    private void confirmSwitchServer() {
+        new AlertDialog.Builder(this)
+                .setTitle("Сменить сервер")
+                .setMessage("Текущая сессия будет закрыта. Выбрать другой сервер?")
+                .setPositiveButton("Сменить", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        leaveCurrentServer();
+                        showSetup("Введите адрес другого сервера и войдите.");
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void confirmLogout() {
+        new AlertDialog.Builder(this)
+                .setTitle("Выйти")
+                .setMessage("Выйти из текущего сервера? Сохранённые серверы, логины и пароли останутся.")
+                .setPositiveButton("Выйти", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        // Выход завершает сессию, но сохранённые серверы,
+                        // логины и пароли остаются для следующего входа.
+                        leaveCurrentServer();
+                        prefs.edit().remove(KEY_COMP).apply();
+                        showSetup("Вы вышли. Сервер и сохранённые данные остаются.");
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void leaveCurrentServer() {
+        try {
+            if (web != null) {
+                web.stopLoading();
+                web.clearCache(true);
+            }
+            CookieManager.getInstance().removeAllCookies(null);
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
+        baseUrl = null;
+        prefs.edit().remove(KEY_COMP).apply();
     }
 
     /** Подбор адреса: сохранённый → встроенные → диалог. */
@@ -177,6 +291,7 @@ public class MainActivity extends Activity {
                             offlineBridge.setBaseUrl(baseUrl);
                             offlineBridge.refreshAnchor();
                             openStart();
+                            showWorkShell();
                         } else {
                             askServer(null);
                         }
@@ -295,6 +410,7 @@ public class MainActivity extends Activity {
                             offlineBridge.setBaseUrl(baseUrl);
                             offlineBridge.refreshAnchor();
                             openStart();
+                            showWorkShell();
                         } else {
                             Toast.makeText(MainActivity.this,
                                     "Сервер не отвечает: " + candidate, Toast.LENGTH_LONG).show();
@@ -329,7 +445,118 @@ public class MainActivity extends Activity {
     }
 
     private void saveServer(String url) {
-        prefs.edit().putString(KEY_SERVER, url).apply();
+        String base = normalize(url);
+        prefs.edit().putString(KEY_SERVER, base).apply();
+        rememberServerUrl(base);
+    }
+
+    private JSONObject readServerData() {
+        try {
+            return new JSONObject(prefs.getString(KEY_SERVER_DATA, "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private void writeServerData(JSONObject data) {
+        prefs.edit().putString(KEY_SERVER_DATA, data.toString()).apply();
+    }
+
+    private List<String> loadSavedServers() {
+        List<String> out = new ArrayList<String>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_SERVERS, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                String s = normalize(arr.optString(i, ""));
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        } catch (Exception ignored) {
+        }
+        String oldRaw = prefs.getString(KEY_SERVER, "");
+        String old = oldRaw.isEmpty() ? "" : normalize(oldRaw);
+        if (!old.isEmpty() && !out.contains(old)) out.add(0, old);
+
+        // миграция старого одиночного логина/пароля в запись сервера
+        if (!old.isEmpty()) {
+            JSONObject data = readServerData();
+            if (!data.has(old)) {
+                try {
+                    JSONObject rec = new JSONObject();
+                    rec.put("user", prefs.getString(KEY_USER, ""));
+                    rec.put("save", prefs.getBoolean(KEY_SAVE_PASS, true));
+                    String pass = prefs.getString(KEY_PASS, "");
+                    if (prefs.getBoolean(KEY_SAVE_PASS, true) && !pass.isEmpty()) rec.put("pass", pass);
+                    data.put(old, rec);
+                    writeServerData(data);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        persistServerList(out);
+        savedServers = out;
+        return out;
+    }
+
+    private void persistServerList(List<String> servers) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (String s : servers) arr.put(s);
+            prefs.edit().putString(KEY_SERVERS, arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void rememberServerUrl(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return;
+        String base = normalize(raw);
+        if (base.isEmpty()) return;
+        List<String> list = loadSavedServers();
+        list.remove(base);
+        list.add(0, base);
+        persistServerList(list);
+        savedServers = list;
+        prefs.edit().putString(KEY_SERVER, base).apply();
+    }
+
+    private void rememberServerCredentials(String raw, String user, String pass, boolean save) {
+        String base = normalize(raw);
+        if (base.isEmpty()) return;
+        rememberServerUrl(base);
+        JSONObject data = readServerData();
+        try {
+            JSONObject rec = data.optJSONObject(base);
+            if (rec == null) rec = new JSONObject();
+            rec.put("user", user == null ? "" : user);
+            rec.put("save", save);
+            if (save && pass != null && !pass.isEmpty()) rec.put("pass", pass);
+            else rec.remove("pass");
+            data.put(base, rec);
+            writeServerData(data);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void forgetServerCredentials(String raw) {
+        String base = normalize(raw);
+        if (base.isEmpty()) return;
+        JSONObject data = readServerData();
+        data.remove(base);
+        writeServerData(data);
+    }
+
+    private void fillFromSavedServer(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return;
+        String base = normalize(raw);
+        if (base.isEmpty()) return;
+        if (serverInput != null) serverInput.setText(base);
+        JSONObject data = readServerData();
+        JSONObject rec = data.optJSONObject(base);
+        String user = rec == null ? "" : rec.optString("user", "");
+        String pass = rec == null ? "" : rec.optString("pass", "");
+        boolean save = rec == null || rec.optBoolean("save", true);
+        if (userInput != null) userInput.setText(user);
+        if (passInput != null) passInput.setText(save ? pass : "");
+        if (savePassBox != null) savePassBox.setChecked(save);
     }
 
     /** Разрешены только страницы хронометража и вход; всё остальное — блокируем. */
@@ -393,6 +620,31 @@ public class MainActivity extends Activity {
         serverInput.setText(prefs.getString(KEY_SERVER, "https://hrono.cedor.ru"));
         box.addView(serverInput);
 
+        final List<String> storedServers = loadSavedServers();
+        if (!storedServers.isEmpty()) {
+            box.addView(setupLabel("Сохранённые серверы", 12, false));
+            serverSpinner = new Spinner(this);
+            ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                    this, android.R.layout.simple_spinner_item, storedServers);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            serverSpinner.setAdapter(adapter);
+            int current = storedServers.indexOf(prefs.getString(KEY_SERVER, ""));
+            serverSpinner.setSelection(current >= 0 ? current : 0);
+            serverSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, android.view.View view,
+                                           int position, long id) {
+                    if (position >= 0 && position < storedServers.size()) {
+                        fillFromSavedServer(storedServers.get(position));
+                    }
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) { }
+            });
+            box.addView(serverSpinner);
+        }
+
         box.addView(setupLabel("Логин", 13, true));
         userInput = new EditText(this);
         userInput.setSingleLine(true);
@@ -412,6 +664,13 @@ public class MainActivity extends Activity {
         savePassBox.setText("Сохранять пароль");
         savePassBox.setChecked(savePass);
         box.addView(savePassBox);
+
+        // Поля уже созданы: подставляем логин/пароль выбранного сервера.
+        if (!savedServers.isEmpty()) {
+            String current = prefs.getString(KEY_SERVER, "");
+            int idx = savedServers.indexOf(current);
+            fillFromSavedServer(savedServers.get(idx >= 0 ? idx : 0));
+        }
 
         connectButton = new Button(this);
         connectButton.setText("Подключиться");
@@ -465,6 +724,7 @@ public class MainActivity extends Activity {
             if (connectButton != null) connectButton.setText("Подключиться");
             return;
         }
+        saveServer(server);
         if (connectButton != null) {
             connectButton.setEnabled(false);
             connectButton.setText("Подключение…");
@@ -476,14 +736,9 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (!probe.ok) {
-                            if (OfflineSnapshot.exists(MainActivity.this)) {
-                                Toast.makeText(MainActivity.this,
-                                        "Сервер недоступен — открыта последняя офлайн-сессия",
-                                        Toast.LENGTH_LONG).show();
-                                openOfflineSnapshot();
-                            } else {
-                                failConnect(probe.error);
-                            }
+                            // Не уходим в офлайн автоматически: только по кнопке
+                            // «Продолжить офлайн» после явного решения пользователя.
+                            failConnect(probe.error);
                             return;
                         }
                         chooseCompetition(probe, user, pass, save);
@@ -542,27 +797,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void maybeAutoResume() {
-        if (!OfflineSnapshot.exists(this)) return;
-        final String server = prefs.getString(KEY_SERVER, "");
-        if (server.isEmpty()) return;
-        new Thread(new Runnable() {
-            public void run() {
-                final boolean online = AppAuth.reachable(server, 3000);
-                if (online) return;
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (baseUrl != null) return;
-                        Toast.makeText(MainActivity.this,
-                                "Сервер недоступен — открыта последняя офлайн-сессия",
-                                Toast.LENGTH_LONG).show();
-                        openOfflineSnapshot();
-                    }
-                });
-            }
-        }).start();
-    }
-
     private void openOfflineSnapshot() {
         OfflineSnapshot.Snapshot snap = OfflineSnapshot.load(this);
         if (snap == null) {
@@ -575,7 +809,7 @@ public class MainActivity extends Activity {
         offlineBridge.refreshAnchor();
         offlineBridge.syncNow();
         web.loadDataWithBaseURL(baseUrl, snap.html, "text/html", "UTF-8", null);
-        setContentView(web);
+        showWorkShell();
     }
 
     private void doLogin(final String base, final String slug, final String user,
@@ -598,15 +832,33 @@ public class MainActivity extends Activity {
                         if (save) e.putString(KEY_PASS, pass);
                         else e.remove(KEY_PASS);
                         e.apply();
+                        rememberServerCredentials(result.base, user, pass, save);
                         baseUrl = result.base;
                         offlineBridge.setBaseUrl(baseUrl);
                         offlineBridge.refreshAnchor();
                         web.loadUrl(baseUrl + "/manual?embed=1");
-                        setContentView(web);
+                        showWorkShell();
+                        warnIfClockSkew(result);
                     }
                 });
             }
         }).start();
+    }
+
+    private void warnIfClockSkew(AppAuth.LoginResult result) {
+        if (result == null || result.serverEpoch <= 0) return;
+        double delta = System.currentTimeMillis() / 1000.0 - result.serverEpoch;
+        long seconds = Math.round(Math.abs(delta));
+        if (seconds <= 15) return;
+        String direction = delta > 0 ? "телефон впереди сервера" : "телефон отстаёт от сервера";
+        new AlertDialog.Builder(this)
+                .setTitle("Проверьте время")
+                .setMessage("Время сервера и телефона отличается на " + seconds + " с.\n"
+                        + direction + ".\n\n"
+                        + "Это может привести к конфликтам и неверным отметкам. "
+                        + "Проверьте часы сервера и телефона.")
+                .setPositiveButton("Понятно", null)
+                .show();
     }
 
     @Override

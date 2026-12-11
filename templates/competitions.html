@@ -163,10 +163,6 @@
                href="{{ url_for('numbers_page', cid=competition.id) }}">
                 Номера <b>{{ stats.numbers }} / {{ stats.participants }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if stats.participants and stats.tagged >= stats.participants else ('todo' if not stats.tagged else '') }}"
-               href="{{ url_for('bib_tags_page', cid=competition.id) }}">
-                Метки <b>{{ stats.tagged }} / {{ stats.participants }}</b>
-            </a>
             <a class="status-chip {{ 'ready' if stats.heats else 'todo' }}"
                href="{{ url_for('races_page') }}">
                 Старты <b>{{ stats.heats }}</b>

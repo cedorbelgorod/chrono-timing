@@ -10,10 +10,15 @@
 </div>
 {% include '_competition_nav.html' %}
 
+<div class="m-cp-toolbar">
+    <button type="button" class="btn btn-primary" id="m-cp-add">＋ Отсечка</button>
+    <span class="save-status" id="cp-status-mobile"></span>
+</div>
+
 {% if not competition %}
 <div class="empty">Соревнование не выбрано.</div>
 {% else %}
-<section class="card">
+<section class="card cp-add-card">
     <div class="card-head"><h3>Новая отсечка</h3></div>
     <div class="card-body">
         <form method="post" action="{{ url_for('checkpoint_save') }}" class="toolbar cp-add">
@@ -27,11 +32,49 @@
     </div>
 </section>
 
-<section class="card">
+<section class="card cp-list-card">
     <div class="card-head"><h3>Список отсечек</h3></div>
     <div class="card-body">
         <div class="table-tools"><span class="save-status" id="cp-status"></span></div>
         {% if checkpoints %}
+        <div class="m-cp-list" id="m-cp-list">
+            {% for cp in checkpoints %}
+            <article class="m-cp-card {{ 'inactive' if not cp.active }}"
+                     data-id="{{ cp.id }}"
+                     data-name="{{ cp.name|e }}"
+                     data-sort="{{ cp.sort_order }}"
+                     data-pct="{{ ('%.2f'|format(cp.relative_pct)).rstrip('0').rstrip('.') if cp.relative_pct_manual and cp.relative_pct is not none else '' }}"
+                     data-auto="{{ '%.2f'|format(cp.relative_pct) if cp.relative_pct is not none else '' }}"
+                     data-manual="{{ 1 if cp.relative_pct_manual else 0 }}"
+                     data-active="{{ 1 if cp.active else 0 }}"
+                     data-save-url="{{ url_for('checkpoint_row_save') }}"
+                     data-del-url="{{ url_for('checkpoint_delete') }}">
+                <div class="m-cp-main">
+                    <span class="m-cp-order">{{ cp.sort_order }}</span>
+                    <div class="m-cp-title">
+                        <b>{{ cp.name }}</b>
+                        <span>
+                            {% if cp.relative_pct is not none %}
+                                {{ ('%.2f'|format(cp.relative_pct)).rstrip('0').rstrip('.') }}% круга
+                            {% else %}
+                                доля не задана
+                            {% endif %}
+                            · {{ 'ручная' if cp.relative_pct_manual else 'авто' }}
+                        </span>
+                    </div>
+                    <span class="m-cp-active">{{ 'вкл' if cp.active else 'выкл' }}</span>
+                </div>
+                <div class="m-cp-actions">
+                    <button type="button" class="m-cp-edit">Изменить</button>
+                    <button type="button" class="m-cp-del">Удалить</button>
+                    <span class="m-cp-arrows">
+                        <button type="button" data-cp-up>↑</button>
+                        <button type="button" data-cp-down>↓</button>
+                    </span>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
         <div class="tw">
         <table class="data-table" id="cp-table" data-reorder-url="{{ url_for('checkpoints_reorder') }}">
             <thead>
@@ -84,6 +127,51 @@
 </section>
 {% endif %}
 
+<div class="cp-sheet-overlay" id="cp-sheet-overlay" hidden></div>
+
+<div class="cp-sheet" id="m-cp-add-sheet" hidden>
+    <form method="post" action="{{ url_for('checkpoint_save') }}">
+        <input type="hidden" name="active" value="1">
+        <div class="cp-sheet-head">
+            <b>Новая отсечка</b>
+            <button type="button" class="cp-sheet-close" id="m-cp-add-close" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="cp-sheet-body">
+            <label class="cp-fld"><span>Название</span><input type="text" name="name" required maxlength="80" placeholder="Например, Мост"></label>
+            <div class="cp-fld-row">
+                <label class="cp-fld"><span>Порядок</span><input type="number" name="sort_order" value="{{ next_order }}" min="0" step="1"></label>
+                <label class="cp-fld"><span>Доля круга, %</span><input type="text" name="relative_pct" inputmode="decimal" placeholder="авто"></label>
+            </div>
+            <p class="cp-hint">Пустая доля считается автоматически между соседними точками.</p>
+        </div>
+        <div class="cp-sheet-foot">
+            <button type="button" class="cp-btn-ghost" id="m-cp-add-cancel">Отмена</button>
+            <button type="submit" class="cp-btn-primary">Добавить</button>
+        </div>
+    </form>
+</div>
+
+<div class="cp-sheet" id="m-cp-edit-sheet" hidden>
+    <div class="cp-sheet-head">
+        <b>Отсечка</b>
+        <button type="button" class="cp-sheet-close" id="m-cp-edit-close" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="cp-sheet-body">
+        <input type="hidden" id="m-cp-id">
+        <label class="cp-fld"><span>Название</span><input type="text" id="m-cp-name" maxlength="80"></label>
+        <div class="cp-fld-row">
+            <label class="cp-fld"><span>Порядок</span><input type="number" id="m-cp-sort" min="0" step="1"></label>
+            <label class="cp-fld"><span>Доля круга, %</span><input type="text" id="m-cp-pct" inputmode="decimal" placeholder="авто"></label>
+        </div>
+        <label class="cp-active-row"><input type="checkbox" id="m-cp-active"> Активна</label>
+        <div class="cp-status" id="m-cp-status"></div>
+    </div>
+    <div class="cp-sheet-foot">
+        <button type="button" class="cp-btn-danger" id="m-cp-delete">Удалить</button>
+        <button type="button" class="cp-btn-primary" id="m-cp-save">Сохранить</button>
+    </div>
+</div>
+
 <style>
 .cp-add { margin-bottom: 6px; }
 .cp-add input { padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 14px; }
@@ -95,6 +183,107 @@
 .drag-handle:hover { background:#eef2f7; color:#475569; }
 .drag-handle:active { cursor:grabbing; }
 #cp-table tr.dragging { opacity:.5; background:#eff6ff; }
+
+.m-cp-toolbar, .m-cp-list { display: none; }
+.cp-sheet-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(15, 23, 42, .45);
+}
+.cp-sheet-overlay[hidden] { display: none; }
+.cp-sheet {
+    position: fixed; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: 430px; max-height: 92vh;
+    overflow-y: auto; z-index: 80;
+    background: #fff; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+}
+.cp-sheet[hidden] { display: none; }
+.cp-sheet form { margin: 0; }
+.cp-sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 14px 16px; border-bottom: 1px solid #eef2f7;
+}
+.cp-sheet-head b { font-size: 16px; }
+.cp-sheet-close {
+    width: 34px; height: 34px; border: 0; border-radius: 9px;
+    background: #f3f4f6; color: #4b5563; font-size: 16px;
+}
+.cp-sheet-body { padding: 13px 16px; display: flex; flex-direction: column; gap: 10px; }
+.cp-fld { display: flex; flex-direction: column; gap: 4px; }
+.cp-fld > span {
+    color: #6b7280; font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .04em;
+}
+.cp-fld input {
+    width: 100%; padding: 8px 9px;
+    border: 1px solid #d1d5db; border-radius: 8px;
+    background: #fff; color: #111827; font-size: 14px;
+}
+.cp-fld input:focus {
+    outline: none; border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+}
+.cp-fld-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.cp-hint { color: #94a3b8; font-size: 10.5px; line-height: 1.35; margin: 0; }
+.cp-active-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #374151; }
+.cp-active-row input { width: 17px; height: 17px; accent-color: #2563eb; }
+.cp-status { min-height: 17px; font-size: 12px; color: #6b7280; }
+.cp-status.ok { color: #047857; }
+.cp-status.err { color: #b91c1c; }
+.cp-sheet-foot {
+    display: flex; gap: 8px; align-items: center;
+    padding: 11px 16px calc(15px + env(safe-area-inset-bottom));
+    border-top: 1px solid #eef2f7; background: #fafbfc;
+}
+.cp-btn-primary, .cp-btn-ghost, .cp-btn-danger {
+    height: 42px; border-radius: 9px; font-size: 13px; font-weight: 650;
+}
+.cp-btn-primary { flex: 1; border: 0; background: #2563eb; color: #fff; }
+.cp-btn-ghost { padding: 0 13px; border: 1px solid #dbe2ea; background: #fff; color: #475569; }
+.cp-btn-danger { padding: 0 12px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; }
+
+@media (max-width: 900px) {
+    .m-cp-toolbar { display: flex; align-items: center; gap: 7px; margin: 4px 0 9px; }
+    .m-cp-toolbar .btn { flex: 1; min-height: 39px; }
+    .m-cp-toolbar .save-status { font-size: 11px; }
+    .cp-add-card { display: none; }
+    .cp-list-card { border: 0; box-shadow: none; background: transparent; margin-bottom: 0; }
+    .cp-list-card .card-head { display: none; }
+    .cp-list-card .card-body { padding: 0; background: transparent; }
+    .cp-add, #cp-table, .table-tools, .cp-list-card .tw { display: none; }
+    .m-cp-list { display: block; margin-bottom: 4px; }
+    .m-cp-card {
+        background: #fff; border: 1px solid #e4e9f0;
+        border-radius: 11px; padding: 9px 10px;
+        margin-bottom: 7px; box-shadow: 0 1px 2px rgba(15,23,42,.035);
+    }
+    .m-cp-card.inactive { opacity: .65; }
+    .m-cp-main { display: flex; align-items: flex-start; gap: 8px; }
+    .m-cp-order {
+        width: 26px; height: 26px; flex: 0 0 auto;
+        border-radius: 7px; background: #eff6ff; color: #1d4ed8;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 11px; font-weight: 750;
+    }
+    .m-cp-title { flex: 1; min-width: 0; }
+    .m-cp-title b { display: block; font-size: 14.5px; line-height: 1.25; }
+    .m-cp-title span { display: block; color: #6b7280; font-size: 10.5px; margin-top: 2px; }
+    .m-cp-active {
+        flex: 0 0 auto; border-radius: 5px; padding: 1px 5px;
+        background: #ecfdf5; color: #047857; font-size: 10px; font-weight: 650;
+    }
+    .m-cp-card.inactive .m-cp-active { background: #f3f4f6; color: #6b7280; }
+    .m-cp-actions { display: flex; align-items: center; gap: 6px; margin: 7px 0 0 34px; }
+    .m-cp-actions button {
+        height: 28px; padding: 0 8px;
+        border: 1px solid #dbe2ea; border-radius: 7px;
+        background: #fff; color: #475569; font-size: 10.5px;
+    }
+    .m-cp-actions .m-cp-del { color: #b91c1c; border-color: #fecaca; }
+    .m-cp-arrows { display: flex; gap: 2px; margin-left: auto; }
+    .m-cp-arrows button { width: 27px; padding: 0; }
+}
 </style>
 
 <script>
@@ -203,6 +392,160 @@
             });
         });
     });
+})();
+</script>
+
+<script>
+/* Мобильные отсечки: карточки и нижние шторки */
+(function () {
+    const list = document.getElementById('m-cp-list');
+    const addSheet = document.getElementById('m-cp-add-sheet');
+    const editSheet = document.getElementById('m-cp-edit-sheet');
+    const overlay = document.getElementById('cp-sheet-overlay');
+    const addBtn = document.getElementById('m-cp-add');
+    if (!addSheet || !editSheet) return;
+
+    let current = null;
+    const fId = document.getElementById('m-cp-id');
+    const fName = document.getElementById('m-cp-name');
+    const fSort = document.getElementById('m-cp-sort');
+    const fPct = document.getElementById('m-cp-pct');
+    const fActive = document.getElementById('m-cp-active');
+    const statusEl = document.getElementById('m-cp-status');
+    const mobileStatus = document.getElementById('cp-status-mobile');
+
+    function setStatus(el, text, kind) {
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = (el === statusEl ? 'cp-status ' : 'save-status ') + (kind || '');
+    }
+    function show(sheet) {
+        addSheet.hidden = true;
+        editSheet.hidden = true;
+        sheet.hidden = false;
+        overlay.hidden = false;
+        document.body.classList.add('modal-open');
+    }
+    function close() {
+        addSheet.hidden = true;
+        editSheet.hidden = true;
+        overlay.hidden = true;
+        document.body.classList.remove('modal-open');
+    }
+    addBtn.addEventListener('click', () => {
+        show(addSheet);
+        const first = addSheet.querySelector('input[name="name"]');
+        if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 60);
+    });
+    document.getElementById('m-cp-add-close').addEventListener('click', close);
+    document.getElementById('m-cp-add-cancel').addEventListener('click', close);
+    document.getElementById('m-cp-edit-close').addEventListener('click', close);
+    overlay.addEventListener('click', close);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+    function openEdit(card) {
+        current = card;
+        fId.value = card.dataset.id;
+        fName.value = card.dataset.name || '';
+        fSort.value = card.dataset.sort || '';
+        fPct.value = card.dataset.pct || '';
+        fActive.checked = card.dataset.active === '1';
+        setStatus(statusEl, '', '');
+        show(editSheet);
+        setTimeout(() => { try { fName.focus(); } catch (e) {} }, 60);
+    }
+    function updateCard(card, data) {
+        card.dataset.name = data.name;
+        card.dataset.sort = data.sort;
+        card.dataset.pct = data.pct;
+        card.dataset.active = data.active ? '1' : '0';
+        card.dataset.manual = data.pct ? '1' : '0';
+        card.querySelector('.m-cp-title b').textContent = data.name;
+        const pct = data.pct ? data.pct + '% круга' : (data.auto ? data.auto + '% круга' : 'доля не задана');
+        card.querySelector('.m-cp-title span').textContent = pct + ' · ' + (data.pct ? 'ручная' : 'авто');
+        card.querySelector('.m-cp-order').textContent = data.sort;
+        card.querySelector('.m-cp-active').textContent = data.active ? 'вкл' : 'выкл';
+        card.classList.toggle('inactive', !data.active);
+    }
+
+    if (list) {
+        list.addEventListener('click', e => {
+            const card = e.target.closest('.m-cp-card');
+            if (!card) return;
+            if (e.target.closest('.m-cp-del')) { e.stopPropagation(); deleteCp(card); return; }
+            if (e.target.closest('[data-cp-up]') || e.target.closest('[data-cp-down]')) {
+                e.stopPropagation();
+                reorder(card, e.target.closest('[data-cp-up]') ? -1 : 1);
+                return;
+            }
+            if (e.target.closest('.m-cp-edit') || e.target.closest('.m-cp-main')) {
+                e.stopPropagation();
+                openEdit(card);
+            }
+        });
+    }
+
+    document.getElementById('m-cp-save').addEventListener('click', async () => {
+        if (!current) return;
+        const body = new FormData();
+        body.append('checkpoint_id', current.dataset.id);
+        body.append('name', fName.value.trim());
+        body.append('sort_order', fSort.value);
+        body.append('relative_pct', fPct.value.trim());
+        if (fActive.checked) body.append('active', '1');
+        setStatus(statusEl, 'Сохраняем…', '');
+        try {
+            const r = await fetch(current.dataset.saveUrl, {
+                method: 'POST', body: body,
+                headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store'
+            });
+            const data = await r.json();
+            if (!data.ok) { setStatus(statusEl, data.error || 'Не сохранено', 'err'); return; }
+            updateCard(current, {
+                name: fName.value.trim(), sort: fSort.value,
+                pct: fPct.value.trim(), auto: current.dataset.auto,
+                active: fActive.checked
+            });
+            setStatus(statusEl, 'Сохранено', 'ok');
+            setTimeout(close, 350);
+        } catch (e) { setStatus(statusEl, 'Нет связи с сервером', 'err'); }
+    });
+
+    async function deleteCp(card) {
+        const ok = await window.uiConfirm('Удалить отсечку «' + (card.dataset.name || '') + '»?',
+            { okText: 'Удалить', danger: true });
+        if (!ok) return;
+        const body = new FormData();
+        body.append('checkpoint_id', card.dataset.id);
+        try {
+            const r = await fetch(card.dataset.delUrl, {
+                method: 'POST', body: body, cache: 'no-store',
+                headers: { 'X-Requested-With': 'fetch' }
+            });
+            if (r.ok || r.redirected) location.reload();
+            else setStatus(mobileStatus, 'Не удалось удалить', 'err');
+        } catch (e) { setStatus(mobileStatus, 'Нет связи с сервером', 'err'); }
+    }
+
+    async function reorder(card, dir) {
+        const cards = [...list.querySelectorAll('.m-cp-card')];
+        const i = cards.indexOf(card);
+        const j = i + dir;
+        if (j < 0 || j >= cards.length) return;
+        cards.splice(j, 0, cards.splice(i, 1)[0]);
+        const order = cards.map(c => c.dataset.id).join(',');
+        const table = document.getElementById('cp-table');
+        const body = new FormData();
+        body.append('order', order);
+        try {
+            const r = await fetch(table.dataset.reorderUrl, {
+                method: 'POST', body: body, cache: 'no-store',
+                headers: { 'X-Requested-With': 'fetch' }
+            });
+            const data = await r.json();
+            if (data.ok) location.reload();
+        } catch (e) { /* ignore */ }
+    }
 })();
 </script>
 {% endblock %}

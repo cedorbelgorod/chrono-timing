@@ -28,7 +28,7 @@ class CompetitionsDashboardTest(ChronoTestCase):
         self.add_participant(1, 'Первый', cat)
         self.add_participant(2, 'Второй', cat)
         html = self.client.get('/competitions').get_data(as_text=True)
-        self.assertIn('0 / 2', html)       # номера: выдано 0 из 2
+        self.assertIn('Участники <b>2</b>', html)
         self.assertIn('заполнить', html)   # протокол ещё не заполнен
 
     def test_protocol_save_returns_to_protocol(self):

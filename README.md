@@ -196,3 +196,51 @@ requirements-docker.txt # образ без USB-зависимостей (RFID-�
 ## Лицензия
 
 Проект распространяется по лицензии MIT — см. [LICENSE](LICENSE).
+
+## Выбор сервера обновлений и установка из веб-интерфейса
+
+Страница `/update` (только администратор) позволяет:
+
+- выбрать источник обновлений из списка:
+  - `hrono.cedor.ru` — production;
+  - `test.hrono.cedor.ru` — test;
+- сохранить выбор;
+- проверить последнюю версию;
+- нажать «Установить обновление».
+
+Установка:
+
+- пакет скачивается с выбранного сервера;
+- SHA-256 сверяется с манифестом;
+- версия проверяется, откат на старую запрещён;
+- source-установка заменяет код и перезапускает сервис;
+- данные, БД, сертификаты и логи не затрагиваются.
+
+Для Docker автоустановка изнутри контейнера запрещена: обновление выполняется
+на хосте командой `bash update.sh` (кнопка покажет это сообщение).
+### Docker-обновление кнопкой
+
+В Docker приложение не обновляет контейнер изнутри. Оно скачивает Docker-пакет,
+проверяет SHA-256 и кладёт в том `/data`:
+
+- `update-request.json`;
+- `update-package.tar.gz`.
+
+На хосте должен работать агент:
+
+```bash
+sudo cp tools/docker_update_agent.sh /opt/chrono/tools/
+sudo cp tools/chrono-docker-update-agent.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now chrono-docker-update-agent
+```
+
+Для тестового стенда пути задаются в unit-файле:
+
+```ini
+Environment=APP_DIR=/opt/chrono-test
+Environment=DATA_DIR=/opt/chrono-test-data
+```
+
+Агент пересобирает `docker compose`, пишет результат в
+`/data/update-result.json`; страница `/update` опрашивает его и показывает итог.

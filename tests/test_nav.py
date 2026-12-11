@@ -2,8 +2,8 @@
 """Регрессии рефакторинга: навигация и пропущенные импорты."""
 from tests.support import ChronoTestCase
 
-MENU_ITEMS = ('Категории', 'Участники', 'Выдать номера', 'Метки', 'Саморегистрация',
-              'Ссылки', 'Журнал заявок', 'Настройки', 'Приложение Android')
+MENU_ITEMS = ('Категории', 'Участники', 'Выдать номера', 'Саморегистрация',
+              'Ссылки', 'Журнал заявок', 'Настройки')
 
 
 class NavRegressionTest(ChronoTestCase):
@@ -17,10 +17,16 @@ class NavRegressionTest(ChronoTestCase):
         for label in MENU_ITEMS:
             self.assertIn(label, menu, label)
 
-    def test_auto_device_page_renders(self):
-        """Регрессия: /auto/device использует SWRFID_AVAILABLE — без NameError."""
+    def test_main_page_has_android_link(self):
+        html = self.client.get('/').get_data(as_text=True)
+        self.assertIn('Приложение Android', html)
+        self.assertIn('/app', html)
+
+    def test_retired_auto_device_redirects_to_integration(self):
         self.login_admin()
-        self.assertEqual(self.client.get('/auto/device').status_code, 200)
+        resp = self.client.get('/auto/device')
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/integration', resp.headers['Location'])
 
 
 class MissingImportsRegressionTest(ChronoTestCase):

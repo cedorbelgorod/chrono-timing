@@ -31,23 +31,22 @@
                     <tbody>
                     {% for row in block.rows %}
                         <tr class="{% if row.race.status == 'dns' %}row-dns{% elif row.race.status == 'dnf' or row.race.status == 'dsq' %}row-dnf{% elif row.race.status == 'ok' %}row-ok{% endif %}">
-                            <td class="mono" style="font-weight:700">{{ row.place if row.race.status == 'ok' else '' }}</td>
-                            <td class="mono" style="text-align:center;color:#6b7280">{{ row.place_now or '—' }}</td>
-                            <td class="mono" style="font-weight:700">{{ row.race.number or "—" }}</td>
+                            <td class="mono rt-num">{{ row.place if row.race.status == 'ok' else '' }}</td>
+                            <td class="mono rt-center rt-muted">{{ row.place_now or '—' }}</td>
+                            <td class="mono rt-num">{{ row.race.number or "—" }}</td>
                             <td>
                                 {{ row.race.full_name }}
                                 {% if row.race.birth_year %}<small>({{ row.race.birth_year }})</small>{% endif %}
                                 {% if row.race.gender %}<small>{{ 'М' if row.race.gender == 'M' else 'Ж' }}</small>{% endif %}
                             </td>
-                            <td class="mono" style="text-align:center">{{ row.laps_done }} / {{ row.laps_total }}</td>
-                            <td class="mono" style="text-align:center">{{ row.start_display or '—' }}</td>
-                            <td class="mono" style="text-align:center">{{ row.finish_display or '—' }}</td>
-                            {% if has_penalties %}<td class="mono" style="text-align:right;color:#b45309">{{ row.race.penalty_display or '—' }}</td>{% endif %}
-                            <td class="mono" style="text-align:right;font-weight:700;
-                                color:{{ '#16a34a' if row.race.status == 'ok' else '#4b5563' }}">
+                            <td class="mono rt-center">{{ row.laps_done }} / {{ row.laps_total }}</td>
+                            <td class="mono rt-center">{{ row.start_display or '—' }}</td>
+                            <td class="mono rt-center">{{ row.finish_display or '—' }}</td>
+                            {% if has_penalties %}<td class="mono rt-gap">{{ row.race.penalty_display or '—' }}</td>{% endif %}
+                            <td class="mono rt-total {{ 'rt-total-ok' if row.race.status == 'ok' else 'rt-total-other' }}">
                                 {{ row.total_display or '—' }}
                             </td>
-                            <td class="mono" style="text-align:right;color:#b45309">
+                            <td class="mono rt-gap">
                                 {{ row.gap_display or '' }}
                             </td>
                         </tr>
@@ -75,34 +74,33 @@
                     <tbody>
                     {% for row in block.rows %}
                         <tr class="{% if row.race.status == 'dns' %}row-dns{% elif row.race.status == 'dnf' or row.race.status == 'dsq' %}row-dnf{% elif row.race.status == 'lapped' %}row-lapped{% elif row.race.status == 'ok' %}row-ok{% endif %}">
-                            <td class="mono" style="font-weight:700">{{ row.race.number or "—" }}</td>
+                            <td class="mono rt-num">{{ row.race.number or "—" }}</td>
                             <td>
                                 {{ row.race.full_name }}
                                 {% if row.race.birth_year %}<small>({{ row.race.birth_year }})</small>{% endif %}
                                 {% if row.race.gender %}<small>{{ 'М' if row.race.gender == 'M' else 'Ж' }}</small>{% endif %}
                             </td>
                             {% for i in range(block.laps_total) %}
-                                <td style="text-align:center">
+                                <td class="rt-center">
                                     {% if row.laps[i] %}
                                         <span class="mono" style="font-size:13px">{{ row.laps[i].cumulative }}</span>
                                         {% if row.laps[i].source == 'A' %}
-                                            <small class="mono" style="font-size:11px; font-weight:700; color:#0e7490;">AUTO</small>
+                                            <small class="mono rt-source rt-source-auto">AUTO</small>
                                         {% else %}
-                                            <small class="mono" style="font-size:11px; font-weight:700; color:#b45309;">{{ row.laps[i].user or 'M' }}</small>
+                                            <small class="mono rt-source">{{ row.laps[i].user or 'M' }}</small>
                                         {% endif %}
                                         <br>
-                                        <small class="mono" style="color:#6b7280;font-size:12px">({{ row.laps[i].split }})</small>
+                                        <small class="mono rt-split">({{ row.laps[i].split }})</small>
                                     {% else %}
-                                        <span style="color:#d1d5db">—</span>
+                                        <span class="rt-dash">—</span>
                                     {% endif %}
                                 </td>
                             {% endfor %}
-                            {% if has_penalties %}<td class="mono" style="text-align:right;color:#b45309">{{ row.race.penalty_display or '—' }}</td>{% endif %}
-                            <td class="mono" style="text-align:right;font-weight:700;
-                                color:{{ '#16a34a' if row.race.status == 'ok' else '#4b5563' }}">
+                            {% if has_penalties %}<td class="mono rt-gap">{{ row.race.penalty_display or '—' }}</td>{% endif %}
+                            <td class="mono rt-total {{ 'rt-total-ok' if row.race.status == 'ok' else 'rt-total-other' }}">
                                 {{ row.total_display or '—' }}
                             </td>
-                            <td class="mono" style="text-align:right;color:#b45309">
+                            <td class="mono rt-gap">
                                 {{ row.gap_display or '' }}
                             </td>
                         </tr>

@@ -37,15 +37,15 @@
         <tbody class="so-body">
         {% for r in h.start_rows %}
             <tr class="so-row so-{{ r.status }}" data-pid="{{ r.participant_id }}" data-status="{{ r.status }}">
-                <td class="so-drag">{% if r.status == 'waiting' %}<span class="so-handle" draggable="true"
+                <td class="so-drag" data-label="">{% if r.status == 'waiting' %}<span class="so-handle" draggable="true"
                         role="button" tabindex="-1" title="Перетащите, чтобы изменить порядок">⋮⋮</span>{% endif %}</td>
-                <td class="so-pos mono">{{ r.position if r.position else '—' }}</td>
-                <td class="mono" style="font-weight:700">{{ r.number if r.number is not none else '—' }}</td>
-                <td class="mono so-rating">{{ r.rating|int if r.rating == r.rating|int else r.rating }}</td>
-                <td class="so-name">{{ r.full_name }}{% if r.birth_year %} <small>({{ r.birth_year }})</small>{% endif %}</td>
-                <td class="muted">{{ r.category or '—' }}</td>
-                <td class="mono so-time">{{ r.actual_display or r.planned_display or '—' }}</td>
-                <td class="so-st">
+                <td class="so-pos mono" data-label="№">{{ r.position if r.position else '—' }}</td>
+                <td class="mono" data-label="Номер" style="font-weight:700">{{ r.number if r.number is not none else '—' }}</td>
+                <td class="mono so-rating" data-label="Рейтинг">{{ r.rating|int if r.rating == r.rating|int else r.rating }}</td>
+                <td class="so-name" data-label="ФИО">{{ r.full_name }}{% if r.birth_year %} <small>({{ r.birth_year }})</small>{% endif %}</td>
+                <td class="muted" data-label="Категория">{{ r.category or '—' }}</td>
+                <td class="mono so-time" data-label="Старт">{{ r.actual_display or r.planned_display or '—' }}</td>
+                <td class="so-st" data-label="Статус">
                     {% if r.status == 'running' %}<span class="tag tag-active">на дистанции</span>
                     {% elif r.status == 'finished' %}<span class="tag tag-ok">финиш {{ r.finish_display }}</span>
                     {% elif r.status == 'dns' %}
@@ -84,17 +84,17 @@
     <tbody>
     {% for r in races %}
         <tr class="{% if r.status == 'dns' %}row-dns{% elif r.status == 'dnf' %}row-dnf{% elif r.status == 'lapped' %}row-lapped{% elif r.status == 'ok' %}row-ok{% endif %}">
-            <td class="mono" style="font-weight:700">{{ r.number_display }}
+            <td class="mono" data-label="№" style="font-weight:700">{{ r.number_display }}
                 <a href="{{ url_for('penalties_page', heat=r.heat_id, race=r.id) }}"
                    title="Штраф" style="text-decoration:none;font-size:12px">⚖️</a>
             </td>
-            <td>
+            <td data-label="ФИО">
                 {{ r.full_name }}
                 {% if r.birth_year %}<small>({{ r.birth_year }})</small>{% endif %}
                 {% if r.gender %}<small>{{ 'М' if r.gender == 'M' else 'Ж' }}</small>{% endif %}
             </td>
-            <td>{{ r.category_name or '—' }}</td>
-            <td>
+            <td data-label="Категория">{{ r.category_name or '—' }}</td>
+            <td data-label="Круги">
                 {{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}
                 {% if r.laps %}
                 <details>
@@ -104,7 +104,7 @@
                         {% set prev_iso = (r.laps[loop.index0 - 1]['lap_time'][:19] if loop.index0 > 0 else r.start_time[:19]) %}
                         <li style="margin-bottom:2px">
                             К{{ lap.lap_number }}: {{ lap.elapsed_display }} ({{ lap.split_display }})
-                            {% if lap.source == 'A' %}<small class="muted">авто</small>{% endif %}
+                            
                             {% if lap.source == 'M' and lap.id %}
                             <button type="button"
                                     onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
@@ -121,7 +121,7 @@
                 </details>
                 {% endif %}
             </td>
-            <td>
+            <td data-label="Результат">
                 {% if r.status == 'ok' %}
                     <span class="mono" style="color:#16a34a;font-weight:700">
                         {{ r.total_display }}
@@ -147,7 +147,7 @@
                     <span class="mono">{{ r.total_display or '—' }}</span>
                 {% endif %}
             </td>
-            <td>
+            <td data-label="DNF">
                 {% if r.status != 'dns' %}
                     <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
                         <input type="checkbox" name="dnf_race_ids" value="{{ r.id }}"
@@ -205,6 +205,10 @@
                         </span>
                     {% endif %}
                     {% if h.status == 'running' %}
+                        {% if h.started_epoch_ms %}
+                        <span class="heat-race-timer mono" data-start-ms="{{ h.started_epoch_ms }}"
+                              title="Сколько прошло с момента старта">00:00:00</span>
+                        {% endif %}
                         <span class="heat-progress">{{ h.races_finished }} / {{ h.races_total }} финиш.</span>
                     {% endif %}
                     <a href="{{ url_for('startlist_page', hid=h.id) }}" class="heat-startlist"
@@ -267,11 +271,7 @@
                                     <button type="submit" class="btn-start">▶ СТАРТ</button>
                                 </form>
                                 <small style="color:#6b7280;align-self:center">
-                                    {% if h.auto_enabled %}
-                                        При старте автохронометраж включится автоматически
-                                    {% else %}
-                                        Активные участники стартуют одновременно, DNS — пропускают заезд
-                                    {% endif %}
+                                    Активные участники стартуют одновременно, DNS — пропускают заезд
                                 </small>
                             </div>
                         {% else %}
@@ -303,17 +303,17 @@
                             {% for r in h.races %}
                                 {% if r.status != 'dns' %}
                                 <tr class="{% if r.status != 'running' %}row-finished{% endif %}">
-                                    <td class="mono" style="font-weight:700">{{ r.number_display }}
+                                    <td class="mono" data-label="№" style="font-weight:700">{{ r.number_display }}
                                         <a href="{{ url_for('penalties_page', heat=h.id, race=r.id) }}"
                                            title="Штраф" style="text-decoration:none;font-size:12px">⚖️</a>
                                     </td>
-                                    <td>
+                                    <td data-label="ФИО">
                                         {{ r.full_name }}
                                         {% if r.birth_year %}<small>({{ r.birth_year }})</small>{% endif %}
                                         {% if r.gender %}<small>{{ 'М' if r.gender == 'M' else 'Ж' }}</small>{% endif %}
                                     </td>
-                                    <td>{{ r.category_name or '—' }}</td>
-                                    <td>
+                                    <td data-label="Категория">{{ r.category_name or '—' }}</td>
+                                    <td data-label="Прошло">
                                         {% if r.status == 'running' %}
                                             <span data-start-ms="{{ r.start_epoch_ms }}"
                                                   class="mono timer-live" style="font-size:18px;font-weight:600">
@@ -343,7 +343,7 @@
                                             {% endif %}
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Круги">
                                         {{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}
                                         {% if r.laps %}
                                         <details>
@@ -353,7 +353,7 @@
                                                 {% set prev_iso = (r.laps[loop.index0 - 1]['lap_time'][:19] if loop.index0 > 0 else r.start_time[:19]) %}
                                                 <li style="margin-bottom:2px">
                                                     К{{ lap.lap_number }}: {{ lap.elapsed_display }} ({{ lap.split_display }})
-                                                    {% if lap.source == 'A' %}<small class="muted">авто</small>{% endif %}
+                                                    
                                                     {% if lap.source == 'M' and lap.id %}
                                                     <button type="button"
                                                             onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
@@ -379,9 +379,6 @@
                         <div class="heat-actions">
                             <a href="{{ url_for('manual_page', cid=competition.id) }}" class="btn btn-sm btn-ghost">
                                 📱 Хронометраж
-                            </a>
-                            <a href="{{ url_for('auto_page', cid=competition.id, hid=h.id) }}" class="btn btn-sm btn-secondary">
-                                📡 Авто
                             </a>
                             <form method="post" action="{{ url_for('heat_force_finish_and_next', hid=h.id) }}"
                                   data-finish-check="{{ h.running_list|tojson|forceescape }}"
@@ -421,9 +418,6 @@
                                     🔗 Объединить категории
                                 </a>
                                 {% endif %}
-                                <a href="{{ url_for('auto_page', cid=competition.id, hid=h.id) }}" class="btn btn-sm btn-secondary">
-                                    📡 Авто
-                                </a>
                                 <small style="color:#6b7280;align-self:center">
                                     Отметьте DNF для тех, кто не финишировал по уважительной причине.
                                     Остальные сохранят свой результат.

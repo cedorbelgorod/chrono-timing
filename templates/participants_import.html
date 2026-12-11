@@ -8,7 +8,7 @@
         <h3 style="margin-top:0">Загрузка файла</h3>
         <p style="color:#374151">
             Файл <b>.xlsx</b> с колонками: <b>ФИО</b>, <b>Год рождения</b>, <b>Категория</b>,
-            <b>Пол</b>, <b>RFID-метка</b> (опционально).
+            <b>Пол</b>.
         </p>
         <p>
             <a href="{{ url_for('participants_template', cid=competition.id) }}" class="link">
@@ -63,7 +63,6 @@
                     <th style="width:80px">Год</th>
                     <th style="width:170px">Категория</th>
                     <th style="width:70px">Пол</th>
-                    <th style="width:180px">RFID-метка</th>
                     <th style="width:220px">Статус</th>
                 </tr>
             </thead>
@@ -108,20 +107,12 @@
                         </select>
                     </td>
                     <td>
-                        <input type="text"
-                               name="row_{{ loop.index0 }}_rfid_tag"
-                               value="{{ row.rfid_tag or '' }}"
-                               placeholder="—"
-                               class="mono"
-                               style="width:100%;font-size:12px">
                         <input type="hidden" name="row_{{ loop.index0 }}_city" value="{{ row.city or '' }}">
                         <input type="hidden" name="row_{{ loop.index0 }}_team" value="{{ row.team or '' }}">
                     </td>
                     <td>
                         {% if row.dup_kind %}
                             <span class="badge-dup">{{ row.dup_msg }}</span>
-                        {% elif row.tag_conflict %}
-                            <span class="badge-dup">метка занята — строка будет пропущена</span>
                         {% elif not row.category_id %}
                             {% if not row.category_name %}
                                 <span style="color:#6b7280">без категории</span>

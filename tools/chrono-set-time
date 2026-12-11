@@ -1,0 +1,26 @@
+#!/bin/bash
+# Root helper: set the system clock from an epoch supplied on stdin.
+# Only this exact helper is allowed through sudoers; input is strictly validated.
+set -euo pipefail
+
+EPOCH=$(cat)
+case "$EPOCH" in
+    ''|*[!0-9]*) echo "invalid epoch" >&2; exit 2 ;;
+esac
+
+if [ "${#EPOCH}" -lt 10 ] || [ "${#EPOCH}" -gt 12 ]; then
+    echo "invalid epoch length" >&2
+    exit 2
+fi
+if [ "$EPOCH" -lt 1500000000 ] || [ "$EPOCH" -gt 4000000000 ]; then
+    echo "epoch out of range" >&2
+    exit 2
+fi
+
+# Keep NTP from immediately undoing the manual setting.
+/usr/bin/timedatectl set-ntp false >/dev/null 2>&1 || true
+/usr/bin/date -u -s "@$EPOCH" >/dev/null
+# Pi 3 has no RTC; ignore failure if hwclock is unavailable.
+/usr/sbin/hwclock --systohc >/dev/null 2>&1 || true
+
+echo "ok"

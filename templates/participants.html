@@ -16,7 +16,8 @@
         <h2>Участники <small>— {{ competition.name }}</small></h2>
         <div class="page-summary">
             {% if shown != total %}показано <b>{{ shown }}</b> из <b>{{ total }}</b>{% else %}всего участников: <b>{{ total }}</b>{% endif %}
-            {% if has_none_category %}<span class="summary-warn">· есть участники без категории</span>{% endif %}
+            <span class="summary-warn" id="none-category-warning"
+                  {% if not has_none_category %}hidden{% endif %}>· есть участники без категории</span>
         </div>
     </div>
     <div class="page-actions">
@@ -35,6 +36,10 @@
             </form>
             <button type="button" class="btn btn-primary" id="toggle-add">＋ Добавить участника</button>
         {% endif %}
+    </div>
+    <div class="mobile-toolbar">
+        <button type="button" class="btn btn-primary" id="mobile-add">＋ Добавить</button>
+        <button type="button" class="btn btn-ghost" id="mobile-actions" aria-label="Дополнительные действия">⋯</button>
     </div>
 </div>
 {% set comp_nav_active = 'participants' %}
@@ -105,11 +110,14 @@
 <section class="controls-card">
     <div class="search-row">
         <input type="text" id="fio-filter"
-               value="{{ q }}" placeholder="Быстрый поиск по ФИО — начните вводить…"
-               autocomplete="off" spellcheck="false" autofocus
-               aria-label="Фильтр по ФИО" aria-controls="participants-table">
+               value="{{ q }}" placeholder="Номер или ФИО"
+               autocomplete="off" spellcheck="false"
+               aria-label="Поиск по номеру или ФИО" aria-controls="participants-table">
         <button type="button" id="fio-clear" class="clear-btn" hidden>✕ Сбросить</button>
         <span id="fio-count" class="filter-count" aria-live="polite"></span>
+        <button type="button" class="mobile-filter-btn" id="mobile-filters-toggle" aria-expanded="false">
+            Фильтры
+        </button>
     </div>
 
     <form method="get" class="filters-bar" id="filters-form">
@@ -255,7 +263,7 @@
                 <td data-label="">
                     <span class="part-actions">
                         <button type="button" class="icon-btn" data-part-modal="part-modal-{{ p.id }}"
-                                title="Город, команда и метки участника">⚙</button>
+                                title="Город и команда участника">⚙</button>
                         <button type="button" class="icon-btn trash del-btn"
                                 data-del-url="{{ url_for('participant_delete', pid=p.id) }}"
                                 data-confirm="Удалить участника {{ p.full_name }}?"
@@ -268,7 +276,54 @@
     </table>
     </div>
 
-    {# город, команда и метки — в окошке, чтобы таблица была компактной #}
+    {# компактный список для телефона; на ПК скрыт #}
+    <div class="m-part-list" id="m-part-list">
+        {% for p in participants %}
+        <div class="m-person {{ 'm-row-mismatch' if p.id in mismatch_reasons }}"
+             data-pid="{{ p.id }}"
+             data-number="{{ p.number or '' }}"
+             data-name="{{ p.full_name|e }}"
+             data-year="{{ p.birth_year or '' }}"
+             data-gender="{{ p.gender }}"
+             data-cat-id="{{ p.category_id or '' }}"
+             data-cat-name="{{ p.category_name or '' }}"
+             data-city="{{ p.city or '' }}"
+             data-team="{{ p.team or '' }}"
+             data-fee="{{ 1 if p.fee_paid else 0 }}"
+             data-rating="{{ ratings.get(p.id, 0) }}"
+             data-del-url="{{ url_for('participant_delete', pid=p.id) }}"
+             role="button"
+             tabindex="0"
+             aria-label="Участник {{ p.full_name|e }}">
+            <span class="m-bib {{ 'missing' if not p.number }}">{{ p.number or '—' }}</span>
+            <span class="m-person-main">
+                <span class="m-person-name">{{ p.full_name }}</span>
+                <span class="m-person-meta">
+                    {% if p.category_name %}
+                        <span class="m-cat">{{ p.category_name }}</span>
+                    {% else %}
+                        <span class="m-cat muted">Без категории</span>
+                    {% endif %}
+                    {% if p.birth_year %}<span>{{ p.birth_year }}</span>{% endif %}
+                    <span>{{ 'М' if p.gender == 'M' else 'Ж' }}</span>
+                    {% if not p.number %}<span class="m-warn">без номера</span>{% endif %}
+                </span>
+                <span class="m-person-sub">
+                    {% if rating_column %}<span>Рейтинг {{ ratings.get(p.id, 0)|int }}</span>{% endif %}
+                    <span class="{{ 'm-paid' if p.fee_paid else 'm-unpaid' }}">
+                        {{ 'Взнос оплачен' if p.fee_paid else 'Взнос не отмечен' }}
+                    </span>
+                    {% if p.id in mismatch_reasons %}<span class="m-warn">⚠ категория</span>{% endif %}
+                </span>
+            </span>
+            <button type="button" class="m-row-more"
+                    data-mobile-person="{{ p.id }}"
+                    aria-label="Действия с участником {{ p.full_name|e }}">⋯</button>
+        </div>
+        {% endfor %}
+    </div>
+
+    {# город и команда — в окошке, чтобы таблица была компактной #}
     {% for p in participants %}
         <div class="part-modal" id="part-modal-{{ p.id }}" data-for="{{ p.id }}" hidden>
             <div class="part-modal-box" role="dialog" aria-modal="true"
@@ -284,20 +339,6 @@
                     <label class="fld"><span>Команда</span>
                         <input type="text" name="team_{{ p.id }}" value="{{ p.team or '' }}" autocomplete="off">
                     </label>
-                    <div class="fld"><span>Метки номера</span>
-                        <div class="part-tags">
-                            {% set tags = tags_by_number.get(p.number) if p.number else None %}
-                            {% if tags %}
-                                {% for t in tags %}
-                                    <span class="tag-chip {{ 'tag-main' if loop.first else 'tag-spare' }}"
-                                          title="{{ 'основная' if loop.first else 'резервная' }} метка">{{ t }}</span>
-                                {% endfor %}
-                            {% else %}
-                                <span class="muted">— меток нет</span>
-                            {% endif %}
-                            <a class="link" href="{{ url_for('bib_tags_page', cid=competition.id) }}">настроить метки →</a>
-                        </div>
-                    </div>
                 </div>
                 <div class="part-modal-foot">
                     
@@ -306,6 +347,56 @@
             </div>
         </div>
     {% endfor %}
+
+    {# нижняя карточка участника для телефона #}
+    <div class="m-sheet" id="m-edit-sheet" hidden>
+        <div class="m-sheet-box" role="dialog" aria-modal="true" aria-labelledby="m-edit-title">
+            <div class="m-sheet-head">
+                <b id="m-edit-title">Участник</b>
+                <button type="button" class="m-sheet-close" id="m-edit-close" aria-label="Закрыть">✕</button>
+            </div>
+            <div class="m-sheet-body">
+                <input type="hidden" id="m-edit-pid">
+                <label class="m-fld"><span>Номер</span>
+                    <input type="number" id="m-edit-number" min="1" placeholder="не выдан">
+                </label>
+                <label class="m-fld"><span>ФИО</span>
+                    <input type="text" id="m-edit-name" autocomplete="off" required>
+                </label>
+                <div class="m-fld-row">
+                    <label class="m-fld"><span>Год рождения</span>
+                        <input type="number" id="m-edit-year" min="1900" max="2100" inputmode="numeric">
+                    </label>
+                    <label class="m-fld"><span>Пол</span>
+                        <select id="m-edit-gender">
+                            <option value="M">М</option>
+                            <option value="F">Ж</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="m-fld"><span>Категория</span>
+                    <select id="m-edit-category">
+                        <option value="">— без категории —</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.id }}">{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="m-fld"><span>Город</span>
+                    <input type="text" id="m-edit-city" autocomplete="off">
+                </label>
+                <label class="m-fld"><span>Команда</span>
+                    <input type="text" id="m-edit-team" autocomplete="off">
+                </label>
+                <label class="m-check"><input type="checkbox" id="m-edit-fee"> Взнос оплачен</label>
+                <div class="m-edit-status" id="m-edit-status"></div>
+            </div>
+            <div class="m-sheet-foot">
+                <button type="button" class="m-btn-danger" id="m-edit-delete">Удалить</button>
+                <button type="button" class="m-btn-primary" id="m-edit-save">Сохранить</button>
+            </div>
+        </div>
+    </div>
 
     <div class="save-bar">
         <span class="autosave-note">💾 Изменения сохраняются автоматически</span>
@@ -331,7 +422,8 @@
 .page-head h2 { margin: 0 0 2px; }
 .page-summary { font-size: 13px; color: #6b7280; }
 .page-summary b { color: #111827; }
-.summary-warn { color: #b45309; }
+.summary-warn { color: #b91c1c; font-weight: 600; }
+        .summary-warn[hidden] { display: none; }
 .page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn {
     display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
@@ -539,6 +631,282 @@ tr.row-selected td { background: #eff6ff; }
     #participants-table td > select { flex: 1 1 auto; width: auto !important; min-width: 0; }
     #participants-table td > button { width: 100%; }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Мобильный просмотр участников: компактные карточки.
+   На ПК используется прежняя таблица.
+   ───────────────────────────────────────────────────────────── */
+.mobile-toolbar,
+.mobile-filter-btn,
+.m-part-list { display: none; }
+
+.m-person {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 9px 10px 10px;
+    margin: 0 0 8px;
+    border: 1px solid #e4e9f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+    cursor: pointer;
+    text-align: left;
+}
+.m-person:active { background: #f8fafc; }
+.m-person.is-hidden { display: none !important; }
+.m-person.m-row-mismatch { border-color: #fcd34d; background: #fffbeb; }
+.m-bib {
+    width: 47px;
+    min-height: 47px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -.4px;
+}
+.m-bib.missing { background: #fff7ed; color: #b45309; font-size: 19px; font-weight: 500; }
+.m-person-main { flex: 1; min-width: 0; padding-top: 1px; }
+.m-person-name {
+    display: block;
+    color: #111827;
+    font-size: 15.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.m-person-meta,
+.m-person-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.m-person-meta { margin-top: 4px; color: #6b7280; font-size: 12px; }
+.m-person-sub { margin-top: 5px; color: #7c8797; font-size: 11.5px; }
+.m-cat {
+    display: inline-block;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 650;
+}
+.m-cat.muted { color: #b91c1c; background: #fef2f2; font-weight: 650; }
+.m-warn { color: #b45309; font-size: 10.5px; }
+.m-paid,
+.m-unpaid { border-radius: 5px; padding: 1px 5px; font-size: 10.5px; font-weight: 600; }
+.m-paid { color: #047857; background: #ecfdf5; }
+.m-unpaid { color: #b45309; background: #fff7ed; }
+.m-row-more {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    margin: -2px -2px 0 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 20px;
+    line-height: 1;
+}
+.m-row-more:active { background: #f1f5f9; color: #475569; }
+
+.m-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: flex-end;
+    padding: 12px;
+    background: rgba(15, 23, 42, .45);
+}
+.m-sheet[hidden] { display: none; }
+.m-sheet-box {
+    width: 100%;
+    max-width: 470px;
+    max-height: 92vh;
+    overflow: auto;
+    margin: 0 auto;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 20px 60px rgba(15, 23, 42, .3);
+}
+.m-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid #eef0f3;
+}
+.m-sheet-head b { font-size: 17px; }
+.m-sheet-close {
+    width: 34px; height: 34px;
+    border: 0; border-radius: 9px;
+    background: #f3f4f6; color: #4b5563;
+    font-size: 17px;
+}
+.m-sheet-body {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 14px 16px;
+}
+.m-fld { display: flex; flex-direction: column; gap: 4px; }
+.m-fld span { color: #6b7280; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.m-fld input,
+.m-fld select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    color: #111827;
+    font-size: 14px;
+}
+.m-fld input:focus,
+.m-fld select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+}
+.m-fld-row { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.m-check { display: flex; align-items: center; gap: 8px; color: #374151; font-size: 13px; }
+.m-check input { width: 17px; height: 17px; }
+.m-edit-status { min-height: 18px; font-size: 12px; color: #6b7280; }
+.m-edit-status.err { color: #b91c1c; }
+.m-edit-status.ok { color: #047857; }
+.m-sheet-foot {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid #eef0f3;
+    background: #fafbfc;
+    border-radius: 0 0 16px 16px;
+}
+.m-btn-primary,
+.m-btn-danger {
+    height: 42px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    font-weight: 650;
+}
+.m-btn-primary { flex: 1; border: 0; background: #2563eb; color: #fff; }
+.m-btn-danger { border: 1px solid #fecaca; background: #fff; color: #b91c1c; padding: 0 12px; }
+
+@media (max-width: 900px) {
+    .page-head { gap: 8px; margin-bottom: 9px; }
+    .page-head h2 { font-size: 23px; letter-spacing: -.4px; }
+    .page-head h2 small {
+        display: block;
+        margin-top: 2px;
+        color: #6b7280;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0;
+    }
+    .page-summary { font-size: 12px; }
+    .page-actions { display: none; }
+    .page-actions.mobile-open { display: flex; width: 100%; gap: 6px; flex-wrap: wrap; }
+    .page-actions.mobile-open .btn,
+    .page-actions.mobile-open button { font-size: 12px; padding: 7px 9px; }
+    .mobile-toolbar { display: flex; gap: 7px; align-items: center; margin-top: 9px; }
+    .mobile-toolbar .btn { padding: 8px 12px; font-size: 13px; }
+    #mobile-actions { width: 40px; padding: 0; }
+
+    .comp-nav {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 2px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin-bottom: 7px;
+        padding-bottom: 1px;
+    }
+    .comp-nav::-webkit-scrollbar { display: none; }
+    .comp-nav a {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        padding: 8px 9px;
+        font-size: 12.5px;
+    }
+
+    .controls-card {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        margin-bottom: 8px;
+        padding: 9px 11px 7px;
+        border-left: 0;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, .06);
+    }
+    .search-row {
+        flex-wrap: nowrap;
+        gap: 6px;
+        padding-bottom: 0;
+        margin-bottom: 0;
+        border-bottom: 0;
+    }
+    .search-row input[type=text] {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: none;
+        padding: 8px 10px;
+        font-size: 14px;
+    }
+    .search-row .clear-btn { padding: 7px 8px; font-size: 12px; }
+    .filter-count { margin-left: 0; font-size: 11px; }
+    .mobile-filter-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 34px;
+        padding: 0 9px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        background: #fff;
+        color: #374151;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+    .mobile-filter-btn[aria-expanded="true"] {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+    .controls-card .filters-bar { display: none; }
+    .controls-card .filters-bar.mobile-open { display: flex; margin-top: 9px; padding-top: 9px; border-top: 1px solid #f1f5f9; }
+    .filters-bar .f-item { flex: 1 1 120px; }
+    .filters-bar .f-item input,
+    .filters-bar .f-item select { width: 100%; }
+    .filters-bar .f-year { flex: 0 1 62px; }
+
+    .tw { display: none !important; }
+    .m-part-list { display: block; padding: 0; margin: 0 0 4px; }
+    .m-person:last-child { margin-bottom: 0; }
+    .save-bar { display: none; }
+
+    .add-panel { padding: 13px 12px; }
+    .add-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 9px; }
+    .add-grid label.wide { grid-column: 1 / -1; }
+    .add-actions { margin-top: 10px; }
+    .part-modal { padding: 12px; }
+}
 </style>
 
 <script>
@@ -549,6 +917,7 @@ tr.row-selected td { background: #eff6ff; }
     if (!input || !table) return;
 
     const rows = [...table.querySelectorAll('tr.part-row')];
+    const mobileCards = [...document.querySelectorAll('.m-person')];
     const countEl = document.getElementById('fio-count');
     const clearBtn = document.getElementById('fio-clear');
     const emptyEl = document.getElementById('fio-empty');
@@ -562,7 +931,13 @@ tr.row-selected td { background: #eff6ff; }
 
     function nameOf(row) {
         const el = row.querySelector('input[name^="full_name_"]');
-        return norm(el ? el.value : row.textContent);
+        const num = row.querySelector('input[name^="number_"]');
+        return norm((el ? el.value : row.textContent) + ' ' + (num ? num.value : ''));
+    }
+
+    function mobileSearchText(card) {
+        return norm((card.dataset.number || '') + ' ' + (card.dataset.name || '')
+            + ' ' + (card.dataset.catName || ''));
     }
 
     function apply() {
@@ -575,6 +950,17 @@ tr.row-selected td { background: #eff6ff; }
             row.classList.toggle('is-hidden', !match);
             if (match) shown++;
         });
+
+        let shownMobile = 0;
+        mobileCards.forEach((card) => {
+            const match = !tokens.length || tokens.every(t => mobileSearchText(card).includes(t));
+            card.classList.toggle('is-hidden', !match);
+            if (match) shownMobile++;
+        });
+        // На телефоне строки таблицы скрыты, считаем по карточкам.
+        if (mobileCards.length && window.matchMedia('(max-width: 900px)').matches) {
+            shown = shownMobile;
+        }
 
         if (clearBtn) clearBtn.hidden = !term;
         if (countEl) {
@@ -648,7 +1034,41 @@ tr.row-selected td { background: #eff6ff; }
         'both': '⚠ не по возрасту и полу'
     };
 
+    function syncMobileMismatch(row, on, reason) {
+        const pid = row.dataset.pid;
+        const card = document.querySelector('.m-person[data-pid="' + pid + '"]');
+        if (!card) return;
+        card.classList.toggle('m-row-mismatch', !!on);
+        const sub = card.querySelector('.m-person-sub');
+        let note = sub ? sub.querySelector('.m-person-mismatch') : null;
+        if (on) {
+            if (!note && sub) {
+                note = document.createElement('span');
+                note.className = 'm-warn m-person-mismatch';
+                sub.appendChild(note);
+            }
+            if (note) note.textContent = MISMATCH_LABELS[reason] || '⚠ не подходит под условия';
+        } else if (note) {
+            note.remove();
+        }
+        const select = row.querySelector('select[name^="category_id_"]');
+        if (select) {
+            const catName = select.value
+                ? (select.options[select.selectedIndex] || {}).textContent.trim()
+                : '';
+            card.dataset.catId = select.value || '';
+            card.dataset.catName = catName;
+            const chip = card.querySelector('.m-cat');
+            if (chip) {
+                chip.textContent = catName || 'Без категории';
+                chip.classList.toggle('muted', !catName);
+            }
+        }
+        if (window.refreshNoCategoryWarning) window.refreshNoCategoryWarning();
+    }
+
     function setMismatch(row, on, reason) {
+        syncMobileMismatch(row, on, reason);
         row.classList.toggle('row-mismatch', !!on);
         const cell = row.querySelector('td[data-label="Категория"]');
         if (!cell) return;
@@ -851,6 +1271,272 @@ tr.row-selected td { background: #eff6ff; }
     });
 })();
 </script>
+<script>
+/* Мобильный просмотр и редактирование участников */
+(function () {
+    const list = document.getElementById('m-part-list');
+    const form = document.getElementById('save-all-form');
+    if (!list || !form) return;
+
+    const sheet = document.getElementById('m-edit-sheet');
+    const fPid = document.getElementById('m-edit-pid');
+    const fNumber = document.getElementById('m-edit-number');
+    const fName = document.getElementById('m-edit-name');
+    const fYear = document.getElementById('m-edit-year');
+    const fGender = document.getElementById('m-edit-gender');
+    const fCategory = document.getElementById('m-edit-category');
+    const fCity = document.getElementById('m-edit-city');
+    const fTeam = document.getElementById('m-edit-team');
+    const fFee = document.getElementById('m-edit-fee');
+    const statusEl = document.getElementById('m-edit-status');
+    const saveUrl = form.dataset.autosaveUrl;
+    let currentCard = null;
+
+    // Фильтры на телефоне: не занимают полэкрана постоянно.
+    const filters = document.getElementById('filters-form');
+    const filtersToggle = document.getElementById('mobile-filters-toggle');
+    if (filters && filtersToggle) {
+        filtersToggle.addEventListener('click', () => {
+            const open = filters.classList.toggle('mobile-open');
+            filtersToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    }
+
+    // Дополнительные действия страницы.
+    const pageActions = document.querySelector('.page-actions');
+    const mobileActions = document.getElementById('mobile-actions');
+    if (pageActions && mobileActions) {
+        mobileActions.addEventListener('click', () => {
+            pageActions.classList.toggle('mobile-open');
+        });
+    }
+    const mobileAdd = document.getElementById('mobile-add');
+    if (mobileAdd) {
+        mobileAdd.addEventListener('click', () => {
+            const add = document.getElementById('toggle-add');
+            if (add) add.click();
+        });
+    }
+
+    function text(tag, cls, value) {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        el.textContent = value;
+        return el;
+    }
+
+    const MISMATCH_TEXT = {
+        gender: '⚠ не тот пол',
+        age: '⚠ не по возрасту',
+        both: '⚠ не по возрасту и полу'
+    };
+
+    function setCard(card, data, mismatch, reason) {
+        card.dataset.number = data.number || '';
+        card.dataset.name = data.full_name;
+        card.dataset.year = data.birth_year || '';
+        card.dataset.gender = data.gender;
+        card.dataset.catId = data.category_id || '';
+        card.dataset.catName = data.category_name || '';
+        card.dataset.city = data.city || '';
+        card.dataset.team = data.team || '';
+        card.dataset.fee = data.fee_paid ? '1' : '0';
+
+        const bib = card.querySelector('.m-bib');
+        bib.textContent = data.number || '—';
+        bib.classList.toggle('missing', !data.number);
+        card.querySelector('.m-person-name').textContent = data.full_name;
+
+        const meta = card.querySelector('.m-person-meta');
+        meta.innerHTML = '';
+        meta.appendChild(text('span', 'm-cat' + (data.category_name ? '' : ' muted'), data.category_name || 'Без категории'));
+        if (data.birth_year) meta.appendChild(text('span', '', data.birth_year));
+        meta.appendChild(text('span', '', data.gender === 'F' ? 'Ж' : 'М'));
+        if (!data.number) meta.appendChild(text('span', 'm-warn', 'без номера'));
+
+        const sub = card.querySelector('.m-person-sub');
+        const rating = card.dataset.rating || '0';
+        const feeText = data.fee_paid ? 'Взнос оплачен' : 'Взнос не отмечен';
+        sub.innerHTML = '';
+        sub.appendChild(text('span', '', 'Рейтинг ' + rating));
+        sub.appendChild(text('span', data.fee_paid ? 'm-paid' : 'm-unpaid', feeText));
+        card.classList.toggle('m-row-mismatch', !!mismatch);
+        if (mismatch) {
+            sub.appendChild(text('span', 'm-warn m-person-mismatch',
+                MISMATCH_TEXT[reason] || '⚠ не подходит под условия'));
+        }
+    }
+
+    function setStatus(textValue, kind) {
+        statusEl.textContent = textValue || '';
+        statusEl.className = 'm-edit-status ' + (kind || '');
+    }
+
+    function syncTable(card, data, mismatch, reason) {
+        const pid = card.dataset.pid;
+        const row = form.querySelector('tr[data-pid="' + pid + '"]');
+        if (!row) return;
+        row.classList.toggle('row-mismatch', !!mismatch);
+        const catCell = row.querySelector('td[data-label="Категория"]');
+        if (catCell) {
+            let note = catCell.querySelector('.mismatch-note');
+            if (mismatch) {
+                if (!note) {
+                    note = document.createElement('span');
+                    note.className = 'mismatch-note';
+                    note.title = 'Участник не попадает в условия этой категории';
+                    catCell.appendChild(note);
+                }
+                note.textContent = MISMATCH_TEXT[reason] || '⚠ не подходит под условия';
+            } else if (note) {
+                note.remove();
+            }
+        }
+        const set = (name, value) => {
+            const el = row.querySelector('[name="' + name + '_' + pid + '"]');
+            if (el) el.value = value;
+        };
+        set('number', data.number || '');
+        set('full_name', data.full_name);
+        set('birth_year', data.birth_year || '');
+        set('category_id', data.category_id || '');
+        set('gender', data.gender);
+        const fee = row.querySelector('[name="fee_paid_' + pid + '"]');
+        if (fee) fee.checked = !!data.fee_paid;
+        const modal = document.querySelector('.part-modal[data-for="' + pid + '"]');
+        if (modal) {
+            const city = modal.querySelector('[name="city_' + pid + '"]');
+            const team = modal.querySelector('[name="team_' + pid + '"]');
+            if (city) city.value = data.city || '';
+            if (team) team.value = data.team || '';
+        }
+    }
+
+    function openCard(card) {
+        currentCard = card;
+        fPid.value = card.dataset.pid;
+        fNumber.value = card.dataset.number || '';
+        fName.value = card.dataset.name || '';
+        fYear.value = card.dataset.year || '';
+        fGender.value = card.dataset.gender || 'M';
+        fCategory.value = card.dataset.catId || '';
+        fCity.value = card.dataset.city || '';
+        fTeam.value = card.dataset.team || '';
+        fFee.checked = card.dataset.fee === '1';
+        setStatus('', '');
+        sheet.hidden = false;
+        document.body.classList.add('modal-open');
+        fName.focus();
+    }
+
+    function closeCard() {
+        sheet.hidden = true;
+        currentCard = null;
+        document.body.classList.remove('modal-open');
+    }
+
+    list.addEventListener('click', (e) => {
+        const card = e.target.closest('.m-person');
+        if (card) openCard(card);
+    });
+    list.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('.m-person');
+        if (!card) return;
+        e.preventDefault();
+        openCard(card);
+    });
+    sheet.addEventListener('click', (e) => {
+        if (e.target === sheet || e.target.closest('#m-edit-close')) closeCard();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !sheet.hidden) closeCard();
+    });
+
+    document.getElementById('m-edit-save').addEventListener('click', () => {
+        if (!currentCard) return;
+        const pid = currentCard.dataset.pid;
+        const name = fName.value.trim();
+        if (!name) {
+            setStatus('Укажите ФИО', 'err');
+            fName.focus();
+            return;
+        }
+        const body = new FormData();
+        body.append('pid', pid);
+        body.append('number', fNumber.value.trim());
+        body.append('full_name', name);
+        body.append('birth_year', fYear.value.trim());
+        body.append('category_id', fCategory.value);
+        body.append('gender', fGender.value);
+        body.append('city', fCity.value.trim());
+        body.append('team', fTeam.value.trim());
+        body.append('fee_paid', fFee.checked ? '1' : '0');
+
+        setStatus('Сохраняем…', '');
+        fetch(saveUrl, {
+            method: 'POST', body: body,
+            headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store'
+        })
+            .then(r => r.json())
+            .then(data => {
+                if (!data.ok) {
+                    setStatus(data.error || 'Не удалось сохранить', 'err');
+                    return;
+                }
+                const selected = fCategory.options[fCategory.selectedIndex];
+                const updated = {
+                    number: fNumber.value.trim(),
+                    full_name: name,
+                    birth_year: fYear.value.trim(),
+                    gender: fGender.value,
+                    category_id: fCategory.value,
+                    category_name: selected ? (fCategory.value ? selected.textContent : '') : '',
+                    city: fCity.value.trim(),
+                    team: fTeam.value.trim(),
+                    fee_paid: fFee.checked ? 1 : 0
+                };
+                setCard(currentCard, updated, data.mismatch, data.mismatch_reason);
+                syncTable(currentCard, updated, data.mismatch, data.mismatch_reason);
+                if (window.refreshNoCategoryWarning) window.refreshNoCategoryWarning();
+                setStatus('Сохранено', 'ok');
+                setTimeout(closeCard, 350);
+            })
+            .catch(() => setStatus('Нет связи с сервером', 'err'));
+    });
+
+    document.getElementById('m-edit-delete').addEventListener('click', async () => {
+        if (!currentCard) return;
+        const ok = await window.uiConfirm('Удалить участника ' + (currentCard.dataset.name || '') + '?',
+            { okText: 'Удалить', danger: true });
+        if (!ok) return;
+        try {
+            const resp = await fetch(currentCard.dataset.delUrl, {
+                method: 'POST', cache: 'no-store',
+                headers: { 'X-Requested-With': 'fetch' }
+            });
+            if (resp.ok || resp.redirected) {
+                location.reload();
+            } else {
+                setStatus('Не удалось удалить', 'err');
+            }
+        } catch (e) {
+            setStatus('Нет связи с сервером', 'err');
+        }
+    });
+})();
+</script>
+
+<script>
+window.refreshNoCategoryWarning = function () {
+    const warning = document.getElementById('none-category-warning');
+    if (!warning) return;
+    const cards = [...document.querySelectorAll('.m-person')];
+    if (!cards.length) return;
+    warning.hidden = !cards.some(card => !card.dataset.catId);
+};
+</script>
+
 <script src="{{ url_for('static', filename='people.js') }}"></script>
 <script>
 /* автоподстановка данных из списка ранее регистрировавшихся (панель «Добавить участника») */

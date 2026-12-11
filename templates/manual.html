@@ -163,12 +163,20 @@
 .m-live-dot, .m-active-count { white-space: nowrap; }
 .m-active-count { margin-left: 6px; }
 .m-live-dot {
+    display: inline-block;
+    min-width: 88px;
+    text-align: left;
     color: #16a34a;
     font-weight: 600;
 }
 .m-active-count {
     font-weight: 600;
     color: #4b5563;
+}
+#active-count-label {
+    display: inline-block;
+    min-width: 2ch;
+    text-align: right;
 }
 .m-switch {
     font-size: 12px; font-weight: 700; color: #2563eb;
@@ -786,48 +794,119 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function queueOffline(raw) {
-        if (!nativeBridge || !raw) return false;
-        const tokens = String(raw).split(/[,.]/).map(function (t) { return t.trim(); }).filter(Boolean);
+    // Не отправляем повторную фиксацию того же номера раньше 5 секунд.
+    const CLIENT_DEDUP_MS = 5000;
+
+    function dedupKey(number) {
+        return 'manual-last:' + String(cid) + ':' + String(number);
+    }
+
+    function isRecentlyMarked(number) {
+        try {
+            const raw = localStorage.getItem(dedupKey(number));
+            const ts = parseInt(raw || '', 10);
+            return !isNaN(ts) && (Date.now() - ts) < CLIENT_DEDUP_MS;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function markAttempts(numbers) {
+        try {
+            const now = Date.now();
+            numbers.forEach(function (n) {
+                localStorage.setItem(dedupKey(n), String(now));
+            });
+        } catch (e) { }
+    }
+
+    function filterRecentlyMarked(tokens) {
         const accepted = [];
-        const fast = [];
-        const already = [];
-        const tooSoon = [];
+        const skipped = [];
         tokens.forEach(function (t) {
+            if (isRecentlyMarked(t)) skipped.push(t);
+            else accepted.push(t);
+        });
+        return { accepted: accepted, skipped: skipped };
+    }
+
+    // Предварительные проверки до очереди/HTTP-запроса.
+    function precheckMarkTokens(tokens) {
+        const accepted = [];
+        const duplicate = [];
+        const unknown = [];
+        const finished = [];
+        const fast = [];
+        const limit = [];
+        const seen = new Set();
+        tokens.forEach(function (t) {
+            if (seen.has(t)) {
+                duplicate.push(t);
+                return;
+            }
+            seen.add(t);
             const row = rowForNumber(t);
             const st = stateFor(row);
-            if (row && st && st.laps >= st.total) {
-                already.push(t);
-            } else if (row && st && !minLapOk(row, st)) {
-                fast.push(t);
-            } else if (row && st && st.lastMono
-                       && (performance.now() - st.lastMono) < 700) {
-                tooSoon.push(t);
+            if (!row) {
+                const fin = container && container.querySelector(
+                    '.m-finished-row[data-number="' + String(t) + '"]');
+                (fin ? finished : unknown).push(t);
+                return;
+            }
+            if (CHECKPOINT_ID) {
+                if (st.cpLaps >= st.total) limit.push(t);
+                else if (!minLapOk(row, st)) fast.push(t);
+                else accepted.push(t);
             } else {
-                accepted.push(t);
+                if (st.laps >= st.total) finished.push(t);
+                else if (!minLapOk(row, st)) fast.push(t);
+                else accepted.push(t);
             }
         });
-        if (!accepted.length) {
-            if (fast.length) {
-                showOfflineMessage('Слишком быстро: ' + fast.join(', ') + ' — отметка не принята');
-            } else if (already.length) {
-                showOfflineMessage('Уже финишировал: ' + already.join(', ') + ' — обновляю список…');
-                refreshActive(true);
-            } else if (tooSoon.length) {
-                showOfflineMessage('Слишком частые нажатия: ' + tooSoon.join(', '));
-            }
+        return {
+            accepted: accepted, duplicate: duplicate, unknown: unknown,
+            finished: finished, fast: fast, limit: limit
+        };
+    }
+
+    function precheckMessage(pre) {
+        const parts = [];
+        if (pre.duplicate.length) parts.push('повтор ввода: ' + pre.duplicate.join(', '));
+        if (pre.unknown.length) parts.push('нет в старте: ' + pre.unknown.join(', '));
+        if (pre.finished.length) parts.push('уже финишировали: ' + pre.finished.join(', '));
+        if (pre.fast.length) parts.push('слишком быстро: ' + pre.fast.join(', '));
+        if (pre.limit.length) parts.push('лимит кругов: ' + pre.limit.join(', '));
+        return parts.join('; ');
+    }
+
+    function queueOffline(raw) {
+        if (!nativeBridge || !raw) return false;
+        let tokens = String(raw).split(/[,.]/).map(function (t) { return t.trim(); }).filter(Boolean);
+        const dedup = filterRecentlyMarked(tokens);
+        tokens = dedup.accepted;
+        if (!tokens.length) {
+            showOfflineMessage('Повторная фиксация: ' + dedup.skipped.join(', ')
+                + ' — подождите 5 секунд');
+            return false;
+        }
+        const pre = precheckMarkTokens(tokens);
+        tokens = pre.accepted;
+        if (!tokens.length) {
+            showOfflineMessage(precheckMessage(pre) || 'Отметка не принята');
+            if (pre.finished.length) refreshActive(true);
             return false;
         }
         try {
             const eventPayload = {
-                raw_input: accepted.join(','), kind: CHECKPOINT_ID ? 'checkpoint' : 'mark',
+                raw_input: tokens.join(','), kind: CHECKPOINT_ID ? 'checkpoint' : 'mark',
                 competition_id: String(cid)
             };
             if (CHECKPOINT_ID) eventPayload.checkpoint_id = String(CHECKPOINT_ID);
             const id = nativeBridge.queueEvent(JSON.stringify(eventPayload));
             if (id === -1) return false;
+            markAttempts(tokens);
             let anyFinish = false;
-            accepted.forEach(function (t) {
+            tokens.forEach(function (t) {
                 const row = rowForNumber(t);
                 const st = stateFor(row);
                 if (row && st) {
@@ -846,9 +925,9 @@ document.addEventListener('DOMContentLoaded', () => {
             updateOfflineBanner();
             saveOfflineSnapshot(true);
             const skipped = [];
-            if (fast.length) skipped.push('слишком быстро: ' + fast.join(', '));
-            if (already.length) skipped.push('уже финишировали: ' + already.join(', '));
-            if (tooSoon.length) skipped.push('слишком часто: ' + tooSoon.join(', '));
+            if (dedup.skipped.length) skipped.push('повторно: ' + dedup.skipped.join(', '));
+            const preMsg = precheckMessage(pre);
+            if (preMsg) skipped.push(preMsg);
             if (skipped.length) showOfflineMessage('Пропущено (' + skipped.join('; ') + ')');
             return true;
         } catch (e) {
@@ -954,6 +1033,83 @@ document.addEventListener('DOMContentLoaded', () => {
         return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     }
 
+    // ETA считаем локально по монотонным часам; раз в 30 секунд уточняем
+    // базовое значение с сервера. Часы телефона/ПК здесь не участвуют.
+    const ETA_TTL_MS = 30000;
+    let etaCache = null;
+    let etaCachedAt = 0;
+
+    function etaRowKey(row) {
+        return (row.dataset.raceId || '') + '|' +
+            (row.dataset.laps || '') + '|' +
+            (row.dataset.checkpointLaps || '');
+    }
+
+    function etaPrefix(row) {
+        const label = row.dataset.nextLabel || '';
+        const finishing = row.dataset.isFinishing === '1';
+        return finishing ? '🏁 финиш: ' : (label ? label + ': ' : '');
+    }
+
+    function rememberEta() {
+        const out = {};
+        const now = performance.now();
+        if (container) {
+            container.querySelectorAll('.m-active-row').forEach(function (row) {
+                const key = etaRowKey(row);
+                if (!key || key === '||') return;
+                const next = parseFloat(row.dataset.etaNextSecs || '');
+                const finish = parseFloat(row.dataset.etaFinishSecs || '');
+                out[key] = {
+                    nextBase: isNaN(next) ? null : next,
+                    finishBase: isNaN(finish) ? null : finish,
+                    at: now
+                };
+            });
+        }
+        etaCache = out;
+        etaCachedAt = now;
+    }
+
+    function ensureEtaCache() {
+        if (!container) return;
+        const now = performance.now();
+        if (!etaCache) {
+            etaCache = {};
+            etaCachedAt = now;
+        }
+        container.querySelectorAll('.m-active-row').forEach(function (row) {
+            const key = etaRowKey(row);
+            if (!key || key === '||' || etaCache[key]) return;
+            const next = parseFloat(row.dataset.etaNextSecs || '');
+            const finish = parseFloat(row.dataset.etaFinishSecs || '');
+            etaCache[key] = {
+                nextBase: isNaN(next) ? null : next,
+                finishBase: isNaN(finish) ? null : finish,
+                at: now
+            };
+        });
+    }
+
+    function updateEtaTimers() {
+        if (!container) return;
+        ensureEtaCache();
+        const now = performance.now();
+        container.querySelectorAll('.m-active-row').forEach(function (row) {
+            const cached = etaCache[etaRowKey(row)];
+            if (!cached) return;
+            const elapsed = (now - cached.at) / 1000;
+            const nextEl = row.querySelector('.m-eta-next');
+            if (nextEl && cached.nextBase !== null) {
+                nextEl.textContent = etaPrefix(row) + fmtEtaShort(cached.nextBase - elapsed);
+            }
+            const finishEl = row.querySelector('.m-eta-finish-live');
+            if (finishEl && cached.finishBase !== null) {
+                finishEl.textContent = '🏁 ~' + fmtEtaShort(cached.finishBase - elapsed);
+            }
+        });
+    }
+
     function updateLiveTimers() {
         if (!container) return;
         const now = Date.now();
@@ -963,23 +1119,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (elapsedEl && !isNaN(start)) {
                 elapsedEl.textContent = '⏱ в пути: ' + fmtElapsed((now - start) / 1000);
             }
-            const rendered = parseInt(row.dataset.renderedMs || '', 10);
-            if (isNaN(rendered)) return;
-            const delta = (now - rendered) / 1000;
-            const nextBase = parseFloat(row.dataset.etaNextSecs || '');
-            const finishBase = parseFloat(row.dataset.etaFinishSecs || '');
-            const nextEl = row.querySelector('.m-eta-next');
-            if (nextEl && !isNaN(nextBase)) {
-                const label = row.dataset.nextLabel || '';
-                const finishing = row.dataset.isFinishing === '1';
-                nextEl.textContent = (finishing ? '🏁 финиш: ' : (label ? label + ': ' : ''))
-                    + fmtEtaShort(nextBase - delta);
-            }
-            const finishEl = row.querySelector('.m-eta-finish-live');
-            if (finishEl && !isNaN(finishBase)) {
-                finishEl.textContent = '🏁 ~' + fmtEtaShort(finishBase - delta);
-            }
         });
+        updateEtaTimers();
     }
 
     let isFetching = false;
@@ -1018,6 +1159,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (resp.ok) {
                 container.innerHTML = await resp.text();
+                // До 30 секунд базу ETA не меняем, но локальный счётчик
+                // продолжает тикать. После 30 секунд берём свежий ETA сервера.
+                if (!etaCache || performance.now() - etaCachedAt >= ETA_TTL_MS) {
+                    rememberEta();
+                } else {
+                    ensureEtaCache();
+                }
+                updateEtaTimers();
                 if (nativeBridge) {
                     const st = nativeStatus();
                     // сервер — источник истины: сбрасываем локальные счётчики,
@@ -1111,9 +1260,20 @@ document.addEventListener('DOMContentLoaded', () => {
         mainForm.addEventListener('submit', async (e) => {
             e.preventDefault(); // Отменяем перезагрузку страницы
             if (!inp.value) return;
-            const rawValue = String(inp.value).trim();
-            const tokens = rawValue.split(/[,.]/).map(t => t.trim()).filter(Boolean);
-            const isMass = tokens.length > 1;
+            let rawValue = String(inp.value).trim();
+            let tokens = rawValue.split(/[,.]/).map(t => t.trim()).filter(Boolean);
+            const dup = filterRecentlyMarked(tokens);
+            if (dup.skipped.length) {
+                showOfflineMessage('Повторная фиксация: ' + dup.skipped.join(', ')
+                    + ' — подождите 5 секунд');
+            }
+            tokens = dup.accepted;
+            if (!tokens.length) return;
+            if (dup.skipped.length) {
+                rawValue = tokens.join(',');
+                inp.value = rawValue;
+            }
+            let isMass = tokens.length > 1;
 
             // номер уже финишировавшего: не отправляем, показываем «Отменить финиш»
             if (!isMass && tokens.length === 1 && container) {
@@ -1129,6 +1289,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
             }
+
+            const pre = precheckMarkTokens(tokens);
+            const preMsg = precheckMessage(pre);
+            if (preMsg) showOfflineMessage(preMsg);
+            tokens = pre.accepted;
+            if (!tokens.length) return;
+            if (preMsg) {
+                rawValue = tokens.join(',');
+                inp.value = rawValue;
+            }
+            isMass = tokens.length > 1;
 
             // Приложение: очередь-сначала — отметка принимается мгновенно,
             // синхронизация и проверки идут в фоне.
@@ -1146,6 +1317,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            markAttempts(tokens);
             const btn = mainForm.querySelector('button[type="submit"]');
             if (btn) btn.disabled = true;
             
@@ -1335,6 +1507,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                     return;
                 }
+                const raw0 = String(fd.get('number') || '').trim();
+                const tokens0 = raw0.split(/[,.]/).map(t => t.trim()).filter(Boolean);
+                const dedup0 = filterRecentlyMarked(tokens0);
+                const pre0 = precheckMarkTokens(dedup0.accepted);
+                const message0 = precheckMessage(pre0);
+                if (dedup0.skipped.length || message0) {
+                    showOfflineMessage((dedup0.skipped.length
+                        ? 'Повторная фиксация: ' + dedup0.skipped.join(', ')
+                        : '') + (message0 ? (dedup0.skipped.length ? '; ' : '') + message0 : ''));
+                }
+                if (!pre0.accepted.length) return;
+                if (dedup0.skipped.length || message0) {
+                    fd.set('number', pre0.accepted.join(','));
+                }
+                markAttempts(pre0.accepted);
                 const btn = form.querySelector('button[type="submit"]');
                 if (btn) btn.disabled = true;
                 try {

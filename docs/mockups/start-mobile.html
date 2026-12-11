@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Макет — Старт (телефон)</title>
+<style>
+    :root {
+        --bg: #f4f6f9;
+        --surface: #fff;
+        --text: #111827;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --primary: #2563eb;
+        --primary-soft: #eff6ff;
+        --primary-dark: #1d4ed8;
+        --green: #047857;
+        --green-soft: #ecfdf5;
+        --amber: #b45309;
+        --amber-soft: #fff7ed;
+        --red: #b91c1c;
+        --red-soft: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+        background: #e8edf3;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .app {
+        width: 100%;
+        max-width: 430px;
+        min-height: 100vh;
+        margin: 0 auto;
+        background: var(--bg);
+        position: relative;
+        overflow-x: hidden;
+        box-shadow: 0 0 32px rgba(15, 23, 42, .12);
+    }
+
+    /* app bar */
+    .appbar {
+        height: 54px; padding: 0 14px;
+        background: #1f2937; color: #fff;
+        display: flex; align-items: center; gap: 9px;
+    }
+    .brand-icon {
+        width: 27px; height: 27px; border-radius: 8px;
+        background: rgba(255,255,255,.14);
+        display: grid; place-items: center; flex: 0 0 auto;
+    }
+    .brand { font-size: 16px; font-weight: 650; letter-spacing: -.2px; }
+    .brand-sub { color: #9ca3af; font-size: 12px; margin-left: 2px; }
+    .appbar-spacer { flex: 1; }
+    .admin-chip {
+        border: 1px solid rgba(255,255,255,.22);
+        background: rgba(255,255,255,.08);
+        color: #e5e7eb;
+        border-radius: 999px; padding: 5px 9px; font-size: 11px;
+    }
+
+    /* page head */
+    .page-head { background: #fff; padding: 12px 14px 0; }
+    .page-title-row { display: flex; align-items: flex-start; gap: 8px; }
+    .page-title { flex: 1; min-width: 0; }
+    .page-title h1 {
+        margin: 0; font-size: 23px; line-height: 1.12;
+        letter-spacing: -.5px; font-weight: 750;
+    }
+    .page-title p {
+        margin: 4px 0 0; color: var(--muted); font-size: 12.5px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .new-start-btn {
+        height: 38px; padding: 0 11px;
+        border: 1px solid #bfdbfe; border-radius: 10px;
+        background: var(--primary-soft); color: var(--primary-dark);
+        font-size: 12.5px; font-weight: 700;
+        display: inline-flex; align-items: center; gap: 4px;
+        flex: 0 0 auto;
+    }
+    .new-start-btn:active { background: #dbeafe; }
+
+    /* tabs */
+    .comp-tabs {
+        display: flex; gap: 2px; overflow-x: auto;
+        scrollbar-width: none;
+        padding: 7px 8px 0;
+        background: #fff;
+        border-top: 1px solid #f3f4f6;
+    }
+    .comp-tabs::-webkit-scrollbar { display: none; }
+    .comp-tab {
+        flex: 0 0 auto; border: 0; background: transparent;
+        color: #6b7280; font-size: 12.5px; font-weight: 550;
+        padding: 8px 8px 9px; border-bottom: 2px solid transparent;
+        white-space: nowrap;
+    }
+    .comp-tab.active { color: var(--primary-dark); border-color: var(--primary); font-weight: 700; }
+
+    /* next start */
+    .content { padding: 10px 12px 28px; }
+    .next-card {
+        background: #fff;
+        border: 1px solid #dbeafe;
+        border-left: 4px solid var(--primary);
+        border-radius: 12px;
+        padding: 12px 12px 11px;
+        box-shadow: 0 1px 3px rgba(15,23,42,.05);
+        margin-bottom: 12px;
+    }
+    .eyebrow {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        color: var(--primary-dark); font-size: 10.5px;
+        font-weight: 750; text-transform: uppercase; letter-spacing: .055em;
+    }
+    .num-chip {
+        background: var(--primary-soft); color: var(--primary-dark);
+        border: 1px solid #bfdbfe; border-radius: 999px;
+        padding: 1px 8px; font-size: 10.5px; font-weight: 700;
+        letter-spacing: 0; text-transform: none;
+    }
+    .next-title {
+        margin: 7px 0 3px;
+        font-size: 18px; line-height: 1.2; font-weight: 750;
+        letter-spacing: -.25px;
+    }
+    .next-meta {
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        color: var(--muted); font-size: 12px;
+    }
+    .next-meta b { color: #374151; font-weight: 650; }
+    .meta-sep { color: #cbd5e1; }
+    .next-actions {
+        display: flex; gap: 7px; align-items: center; margin-top: 10px;
+    }
+    .next-primary {
+        height: 38px; flex: 1;
+        border: 0; border-radius: 9px;
+        background: var(--primary); color: #fff;
+        font-size: 13px; font-weight: 700;
+    }
+    .next-primary:active { background: var(--primary-dark); }
+    .next-secondary {
+        height: 38px; padding: 0 11px;
+        border: 1px solid #dbe2ea; border-radius: 9px;
+        background: #fff; color: #374151;
+        font-size: 12.5px; font-weight: 550;
+    }
+
+    /* section head */
+    .section-head {
+        display: flex; align-items: center; gap: 6px;
+        margin: 15px 1px 8px;
+    }
+    .section-head h2 {
+        margin: 0; font-size: 17px; letter-spacing: -.2px;
+    }
+    .section-count {
+        color: #94a3b8; font-size: 12px; margin-left: 1px;
+    }
+    .section-filter {
+        margin-left: auto;
+        border: 1px solid #dbe2ea; background: #fff;
+        border-radius: 7px; color: #475569;
+        padding: 4px 8px; font-size: 11px;
+    }
+
+    /* start cards */
+    .start-card {
+        display: block; width: 100%;
+        text-align: left;
+        background: #fff;
+        border: 1px solid #e4e9f0;
+        border-radius: 12px;
+        padding: 11px 11px 10px;
+        margin: 0 0 8px;
+        box-shadow: 0 1px 2px rgba(15,23,42,.035);
+    }
+    .start-card:active { background: #f8fafc; }
+    .start-card-head {
+        display: flex; align-items: flex-start; gap: 8px;
+    }
+    .start-card-name { flex: 1; min-width: 0; }
+    .start-card-name h3 {
+        margin: 0; font-size: 15px; line-height: 1.25;
+        font-weight: 700; overflow-wrap: anywhere;
+    }
+    .start-card-cats {
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        margin-top: 4px; color: #6b7280; font-size: 11.5px;
+    }
+    .cat-chip {
+        display: inline-block; padding: 1px 5px;
+        background: #f1f5f9; color: #475569;
+        border-radius: 5px; font-size: 10.5px;
+        font-weight: 650; max-width: 150px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .auto-chip {
+        color: #0e7490; background: #ecfeff;
+        border-radius: 5px; padding: 1px 5px; font-size: 10px;
+        font-weight: 650;
+    }
+    .status {
+        flex: 0 0 auto;
+        border-radius: 999px; padding: 2px 7px;
+        font-size: 10.5px; font-weight: 700;
+        white-space: nowrap;
+    }
+    .status.done { color: #047857; background: var(--green-soft); }
+    .status.running { color: #1d4ed8; background: var(--primary-soft); }
+    .status.pending { color: #b45309; background: var(--amber-soft); }
+    .start-sub {
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        margin-top: 7px; color: #7c8797; font-size: 11.5px;
+    }
+    .start-sub b { color: #475569; font-weight: 650; }
+    .start-result {
+        display: flex; align-items: center; gap: 7px;
+        padding: 7px 0 2px;
+        border-top: 1px dashed #eef2f7;
+        margin-top: 7px;
+    }
+    .mini-bib {
+        min-width: 32px; height: 27px; padding: 0 5px;
+        border-radius: 6px; background: #f1f5f9;
+        color: #475569; font-size: 11px; font-weight: 750;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .mini-name {
+        flex: 1; min-width: 0;
+        font-size: 12px; color: #374151;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mini-lap { color: #94a3b8; font-size: 11px; white-space: nowrap; }
+    .mini-time {
+        color: var(--green); font-size: 12px; font-weight: 750;
+        font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .start-actions {
+        display: flex; gap: 6px; align-items: center;
+        margin-top: 8px;
+    }
+    .small-btn {
+        height: 30px; padding: 0 9px;
+        border: 1px solid #dbe2ea; border-radius: 7px;
+        background: #fff; color: #475569;
+        font-size: 11.5px; font-weight: 550;
+        display: inline-flex; align-items: center; gap: 4px;
+    }
+    .small-btn:active { background: #f8fafc; }
+    .small-btn.primary {
+        border-color: #bfdbfe; background: var(--primary-soft);
+        color: var(--primary-dark); font-weight: 650;
+    }
+    .card-more {
+        width: 30px; height: 30px;
+        margin-left: auto;
+        border: 0; border-radius: 7px;
+        background: transparent; color: #94a3b8;
+        font-size: 19px; line-height: 1;
+    }
+    .card-more:active { background: #f1f5f9; }
+
+    .empty-live {
+        display: flex; align-items: center; gap: 7px;
+        margin: 12px 1px 0; color: #94a3b8; font-size: 11.5px;
+    }
+    .dot-idle {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: #cbd5e1;
+    }
+
+    /* overlay + sheets */
+    .overlay {
+        position: fixed; inset: 0; z-index: 50;
+        background: rgba(15, 23, 42, .45);
+        opacity: 0; pointer-events: none;
+        transition: opacity .18s;
+    }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .sheet {
+        position: fixed; left: 50%; bottom: 0;
+        transform: translate(-50%, 104%);
+        width: 100%; max-width: 430px;
+        max-height: 92vh; overflow-y: auto;
+        background: #fff;
+        border-radius: 20px 20px 0 0;
+        z-index: 60;
+        padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+        box-shadow: 0 -8px 40px rgba(15,23,42,.2);
+        transition: transform .22s ease;
+    }
+    .sheet.show { transform: translate(-50%, 0); }
+    .grab {
+        width: 36px; height: 4px; border-radius: 4px;
+        background: #d1d5db; margin: 3px auto 12px;
+    }
+    .sheet-head {
+        display: flex; align-items: flex-start; gap: 8px;
+        justify-content: space-between; margin-bottom: 13px;
+    }
+    .sheet-head h2 {
+        margin: 0; font-size: 19px; line-height: 1.2;
+        letter-spacing: -.3px;
+    }
+    .sheet-sub {
+        margin: 3px 0 0; color: #6b7280; font-size: 12px;
+    }
+    .sheet-close {
+        width: 34px; height: 34px; flex: 0 0 auto;
+        border: 0; border-radius: 9px;
+        background: #f3f4f6; color: #4b5563;
+        font-size: 17px;
+    }
+    .form-field { margin-bottom: 11px; }
+    .form-field > span,
+    .block-label {
+        display: block; margin-bottom: 5px;
+        color: #6b7280; font-size: 10.5px;
+        font-weight: 700; text-transform: uppercase;
+        letter-spacing: .045em;
+    }
+    .form-field input {
+        width: 100%; padding: 9px 10px;
+        border: 1px solid #d1d5db; border-radius: 8px;
+        font-size: 14px; color: #111827; background: #fff;
+    }
+    .form-field input:focus {
+        outline: none; border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+    }
+    .block-label-row {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; margin-bottom: 6px;
+    }
+    .block-label-row .block-label { margin: 0; }
+    .selected-note { color: #2563eb; font-size: 11px; font-weight: 650; }
+    .cat-option {
+        display: flex; align-items: center; gap: 8px;
+        width: 100%; padding: 9px 9px;
+        margin: 0 0 6px;
+        border: 1px solid #e5e7eb; border-radius: 8px;
+        background: #fff; color: #111827;
+        text-align: left; font-size: 13px;
+    }
+    .cat-option .box {
+        width: 18px; height: 18px; flex: 0 0 auto;
+        border: 1.5px solid #cbd5e1; border-radius: 5px;
+        display: grid; place-items: center;
+        color: transparent; background: #fff; font-size: 11px;
+    }
+    .cat-option.on { border-color: #93c5fd; background: var(--primary-soft); }
+    .cat-option.on .box { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .cat-option:disabled { opacity: .5; background: #f9fafb; cursor: not-allowed; }
+    .cat-option .cat-meta {
+        margin-left: auto; color: #6b7280; font-size: 11px; white-space: nowrap;
+    }
+    .cat-option .used { color: #94a3b8; }
+    .selection-summary {
+        background: #f8fafc; border: 1px solid #eef2f7;
+        border-radius: 8px; padding: 8px 9px;
+        color: #475569; font-size: 11.5px;
+        margin: 2px 0 10px;
+    }
+    .person-option {
+        display: flex; align-items: center; gap: 8px;
+        width: 100%; padding: 7px 0;
+        border: 0; border-bottom: 1px solid #f1f5f9;
+        background: transparent; color: #374151;
+        text-align: left; font-size: 12px;
+    }
+    .person-option:last-child { border-bottom: 0; }
+    .person-option input { width: 17px; height: 17px; accent-color: var(--primary); }
+    .person-option .mini-bib { min-width: 32px; height: 25px; background: var(--primary-soft); color: var(--primary-dark); }
+    .person-option .person-option-name { flex: 1; min-width: 0; }
+    .person-option .person-option-meta { color: #94a3b8; font-size: 10.5px; white-space: nowrap; }
+    .preview-person {
+        display: flex; align-items: center; gap: 7px;
+        padding: 7px 0 2px; border-top: 1px dashed #eef2f7;
+        color: #475569; font-size: 12px;
+    }
+    .preview-person .mini-bib { background: var(--primary-soft); color: var(--primary-dark); }
+    details.params {
+        border-top: 1px solid #eef2f7;
+        margin-top: 12px; padding-top: 10px;
+    }
+    details.params summary {
+        cursor: pointer; color: #475569;
+        font-size: 12px; font-weight: 650;
+        padding: 2px 0 7px;
+    }
+    .param-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 6px 0; color: #475569; font-size: 12px;
+    }
+    .param-row input[type=number] {
+        width: 68px; padding: 5px 6px;
+        border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px;
+    }
+    .param-row label { display: flex; align-items: center; gap: 6px; }
+    .sheet-foot {
+        display: flex; gap: 8px;
+        position: sticky; bottom: -20px; z-index: 2;
+        padding: 12px 0 calc(4px + env(safe-area-inset-bottom));
+        margin-top: 8px;
+        border-top: 1px solid #eef2f7;
+        background: #fff;
+    }
+    .foot-ghost {
+        height: 42px; padding: 0 12px;
+        border: 1px solid #dbe2ea; border-radius: 9px;
+        background: #fff; color: #475569;
+        font-size: 12.5px; font-weight: 650;
+    }
+    .foot-primary {
+        height: 42px; flex: 1;
+        border: 0; border-radius: 9px;
+        background: var(--primary); color: #fff;
+        font-size: 13px; font-weight: 700;
+    }
+    .foot-primary:active { background: var(--primary-dark); }
+
+    /* result sheet */
+    .result-headline {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        color: #6b7280; font-size: 12px; margin: 1px 0 12px;
+    }
+    .result-tabs {
+        display: flex; gap: 5px; border-bottom: 1px solid #eef2f7;
+        margin-bottom: 10px;
+    }
+    .result-tab {
+        border: 0; background: transparent;
+        color: #6b7280; font-size: 12px;
+        padding: 7px 4px 8px; border-bottom: 2px solid transparent;
+    }
+    .result-tab.active { color: var(--primary-dark); border-color: var(--primary); font-weight: 700; }
+    .result-row {
+        display: flex; align-items: center; gap: 8px;
+        padding: 9px 0; border-bottom: 1px solid #f1f5f9;
+    }
+    .result-row:last-child { border-bottom: 0; }
+    .result-name { flex: 1; min-width: 0; }
+    .result-name b { display: block; font-size: 13px; }
+    .result-name span { display: block; color: #94a3b8; font-size: 11px; margin-top: 2px; }
+    .result-time { color: var(--green); font-size: 13px; font-weight: 750; }
+    .result-lap { color: #94a3b8; font-size: 11px; }
+    .sheet-note {
+        background: #f8fafc; color: #667085;
+        border-radius: 8px; padding: 9px 10px;
+        font-size: 11.5px; line-height: 1.45; margin-top: 10px;
+    }
+    .sheet-actions {
+        display: flex; gap: 7px; flex-wrap: wrap;
+        margin-top: 13px; padding-top: 11px;
+        border-top: 1px solid #eef2f7;
+    }
+    .sheet-actions .small-btn { height: 36px; padding: 0 10px; }
+
+    @media (min-width: 500px) {
+        .app { min-height: 100vh; }
+    }
+</style>
+</head>
+<body>
+<div class="app">
+    <header class="appbar">
+        <span class="brand-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 1.5M9 3h6M12 3v2M19 6l1.5-1.5"></path>
+            </svg>
+        </span>
+        <span class="brand">Хронометраж</span>
+        <span class="brand-sub">Старт</span>
+        <span class="appbar-spacer"></span>
+        <span class="admin-chip">admin</span>
+    </header>
+
+    <section class="page-head">
+        <div class="page-title-row">
+            <div class="page-title">
+                <h1>Старт</h1>
+                <p>ETA тест · 09.12.2026</p>
+            </div>
+            <button class="new-start-btn" type="button" id="openCreate">＋ Новый старт</button>
+        </div>
+        <nav class="comp-tabs" aria-label="Разделы соревнования">
+            <button class="comp-tab" type="button">Настройки</button>
+            <button class="comp-tab" type="button">Круги</button>
+            <button class="comp-tab" type="button">Отсечки</button>
+            <button class="comp-tab" type="button">Категории</button>
+            <button class="comp-tab" type="button">Участники</button>
+            <button class="comp-tab" type="button">Номера</button>
+            <button class="comp-tab active" type="button">Старты</button>
+            <button class="comp-tab" type="button">Ещё</button>
+        </nav>
+    </section>
+
+    <main class="content">
+        <section class="next-card" aria-label="Следующий старт">
+            <div class="eyebrow">
+                <span>Следующий старт</span>
+                <span class="num-chip">№ 5</span>
+            </div>
+            <h2 class="next-title">Новый старт</h2>
+            <div class="next-meta">
+                <span>Доступна <b>1 категория</b></span>
+                <span class="meta-sep">·</span>
+                <span><b>1 участник</b></span>
+            </div>
+            <div class="next-actions">
+                <button class="next-primary" type="button" id="quickCreate">Создать и начать</button>
+                <button class="next-secondary" type="button" id="openCreate2">Настроить</button>
+            </div>
+        </section>
+
+        <div class="section-head">
+            <h2>Старты</h2>
+            <span class="section-count">3</span>
+            <button class="section-filter" type="button">Все ▾</button>
+        </div>
+
+        <article class="start-card" data-start="eta">
+            <div class="start-card-head">
+                <div class="start-card-name">
+                    <h3>ETA тик старт</h3>
+                    <div class="start-card-cats">
+                        <span class="cat-chip">ETA 2</span>
+                        <span class="auto-chip">АВТО</span>
+                    </div>
+                </div>
+                <span class="status done">Завершён</span>
+            </div>
+            <div class="start-sub">
+                <span>Старт <b>08:51:45</b></span>
+                <span class="meta-sep">·</span>
+                <span>1 участник</span>
+            </div>
+            <div class="start-result">
+                <span class="mini-bib">102</span>
+                <span class="mini-name">ЕТА Тик</span>
+                <span class="mini-lap">1/3 круга</span>
+                <span class="mini-time">00:00:20</span>
+            </div>
+            <div class="start-actions">
+                <button class="small-btn primary" type="button" data-results="eta">Результаты</button>
+                <button class="small-btn" type="button">Протокол</button>
+                <button class="card-more" type="button" aria-label="Действия">⋯</button>
+            </div>
+        </article>
+
+        <article class="start-card" data-start="dedup">
+            <div class="start-card-head">
+                <div class="start-card-name">
+                    <h3>Dedup старт</h3>
+                    <div class="start-card-cats">
+                        <span class="cat-chip">Dedup</span>
+                        <span class="auto-chip">АВТО</span>
+                    </div>
+                </div>
+                <span class="status done">Завершён</span>
+            </div>
+            <div class="start-sub">
+                <span>Старт <b>10:29:51</b></span>
+                <span class="meta-sep">·</span>
+                <span>1 участник</span>
+            </div>
+            <div class="start-result">
+                <span class="mini-bib">103</span>
+                <span class="mini-name">Dedup Test</span>
+                <span class="mini-lap">1/3 круга</span>
+                <span class="mini-time">00:00:15</span>
+            </div>
+            <div class="start-actions">
+                <button class="small-btn primary" type="button" data-results="dedup">Результаты</button>
+                <button class="small-btn" type="button">Протокол</button>
+                <button class="card-more" type="button" aria-label="Действия">⋯</button>
+            </div>
+        </article>
+
+        <article class="start-card" data-start="precheck">
+            <div class="start-card-head">
+                <div class="start-card-name">
+                    <h3>Precheck старт</h3>
+                    <div class="start-card-cats">
+                        <span class="cat-chip">Precheck</span>
+                        <span class="auto-chip">АВТО</span>
+                    </div>
+                </div>
+                <span class="status done">Завершён</span>
+            </div>
+            <div class="start-sub">
+                <span>Старт <b>10:36:07</b></span>
+                <span class="meta-sep">·</span>
+                <span>1 участник</span>
+            </div>
+            <div class="result-row">
+                <span class="mini-bib">104</span>
+                <span class="mini-name">Precheck Test</span>
+                <span class="mini-lap">1/3 круга</span>
+                <span class="mini-time">00:00:08</span>
+            </div>
+            <div class="start-actions">
+                <button class="small-btn primary" type="button" data-results="precheck">Результаты</button>
+                <button class="small-btn" type="button">Протокол</button>
+                <button class="card-more" type="button" aria-label="Действия">⋯</button>
+            </div>
+        </article>
+
+        <div class="empty-live">
+            <span class="dot-idle"></span>
+            Активных стартов сейчас нет
+        </div>
+    </main>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<!-- Создание старта -->
+<section class="sheet" id="createSheet" role="dialog" aria-modal="true" aria-labelledby="createTitle">
+    <div class="grab"></div>
+    <div class="sheet-head">
+        <div>
+            <h2 id="createTitle">Новый старт</h2>
+            <p class="sheet-sub">Номер старта: № 5 · ETA тест</p>
+        </div>
+        <button class="sheet-close" type="button" data-close aria-label="Закрыть">✕</button>
+    </div>
+
+    <div class="form-field">
+        <span>Название старта</span>
+        <input type="text" value="Старт №5" aria-label="Название старта">
+    </div>
+
+    <div class="block-label-row">
+        <span class="block-label">Категории</span>
+        <span class="selected-note" id="selectedNote">1 из 4 · 1 участник</span>
+    </div>
+
+    <button class="cat-option on" type="button" data-cat="eta" aria-pressed="true">
+        <span class="box">✓</span>
+        <span>ETA</span>
+        <span class="cat-meta">1 уч. · 3 кр.</span>
+    </button>
+    <button class="cat-option" type="button" data-cat="eta2" aria-pressed="false" disabled>
+        <span class="box">✓</span>
+        <span>ETA 2</span>
+        <span class="cat-meta used">в старте №2</span>
+    </button>
+    <button class="cat-option" type="button" data-cat="dedup" aria-pressed="false" disabled>
+        <span class="box">✓</span>
+        <span>Dedup</span>
+        <span class="cat-meta used">в старте №3</span>
+    </button>
+    <button class="cat-option" type="button" data-cat="precheck" aria-pressed="false" disabled>
+        <span class="box">✓</span>
+        <span>Precheck</span>
+        <span class="cat-meta used">в старте №4</span>
+    </button>
+
+    <div class="selection-summary" id="selectionSummary">
+        <b>ETA</b> · 1 участник · 3 круга
+        <div class="preview-person">
+            <span class="mini-bib">101</span>
+            <span>ЕТА Тест</span>
+            <span class="mini-lap">3 круга</span>
+        </div>
+    </div>
+
+    <div class="block-label-row">
+        <span class="block-label">Участники</span>
+        <button class="selected-note" type="button" style="background:none;border:0;padding:0">Изменить</button>
+    </div>
+    <label class="person-option">
+        <input type="checkbox" checked>
+        <span class="mini-bib">101</span>
+        <span class="person-option-name">ЕТА Тест</span>
+        <span class="person-option-meta">3 круга</span>
+    </label>
+
+    <details class="params">
+        <summary>Параметры старта</summary>
+        <div class="param-row">
+            <label><input type="checkbox" checked> 🏁 Финиш после лидера</label>
+        </div>
+        <div class="param-row">
+            <label>Минимальный круг</label>
+            <span><input type="number" value="20" min="0"> сек</span>
+        </div>
+        <div class="param-row">
+            <label><input type="checkbox"> Отсечка «Мост»</label>
+        </div>
+    </details>
+
+    <div class="sheet-foot">
+        <button class="foot-ghost" type="button" data-close>Создать</button>
+        <button class="foot-primary" type="button" data-close>Создать и начать</button>
+    </div>
+</section>
+
+<!-- Результаты старта -->
+<section class="sheet" id="resultSheet" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="grab"></div>
+    <div class="sheet-head">
+        <div>
+            <h2 id="resultTitle">ETA тик старт</h2>
+            <p class="sheet-sub" id="resultSub">ETA 2 · 08:51:45 · 1 участник</p>
+        </div>
+        <button class="sheet-close" type="button" data-close aria-label="Закрыть">✕</button>
+    </div>
+
+    <div class="result-headline">
+        <span class="status done">Завершён</span>
+        <span>Старт 08:51:45</span>
+        <span>·</span>
+        <span>1 участник</span>
+    </div>
+
+    <div class="result-tabs">
+        <button class="result-tab active" type="button">Участники</button>
+        <button class="result-tab" type="button">Круги</button>
+        <button class="result-tab" type="button">DNF</button>
+    </div>
+
+    <div id="resultRows">
+        <div class="result-row">
+            <span class="mini-bib">102</span>
+            <span class="result-name"><b>ЕТА Тик</b><span>ETA 2 · 1990 · М</span></span>
+            <span class="result-lap">1/3</span>
+            <span class="result-time">00:00:20</span>
+        </div>
+    </div>
+
+    <div class="sheet-note">
+        Время круга и финиш можно поправить в хронометраже. DNF отмечается здесь или на рабочем экране.
+    </div>
+
+    <div class="sheet-actions">
+        <button class="small-btn" type="button">📋 Протокол</button>
+        <button class="small-btn" type="button">🏁 Открыть хронометраж</button>
+        <button class="small-btn" type="button">🗑 Удалить</button>
+    </div>
+</section>
+
+<script>
+    const overlay = document.getElementById('overlay');
+    const sheets = [...document.querySelectorAll('.sheet')];
+
+    function openSheet(id) {
+        sheets.forEach(s => s.classList.remove('show'));
+        overlay.classList.add('show');
+        document.getElementById(id).classList.add('show');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeSheets() {
+        sheets.forEach(s => s.classList.remove('show'));
+        overlay.classList.remove('show');
+        document.body.style.overflow = '';
+    }
+    overlay.addEventListener('click', closeSheets);
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+    document.getElementById('openCreate').addEventListener('click', () => openSheet('createSheet'));
+    document.getElementById('openCreate2').addEventListener('click', () => openSheet('createSheet'));
+    document.getElementById('quickCreate').addEventListener('click', () => openSheet('createSheet'));
+
+    const results = {
+        eta: {
+            title: 'ETA тик старт',
+            sub: 'ETA 2 · 08:51:45 · 1 участник',
+            name: 'ЕТА Тик', number: '102', lap: '1/3', time: '00:00:20'
+        },
+        dedup: {
+            title: 'Dedup старт',
+            sub: 'Dedup · 10:29:51 · 1 участник',
+            name: 'Dedup Test', number: '103', lap: '1/3', time: '00:00:15'
+        },
+        precheck: {
+            title: 'Precheck старт',
+            sub: 'Precheck · 10:36:07 · 1 участник',
+            name: 'Precheck Test', number: '104', lap: '1/3', time: '00:00:08'
+        }
+    };
+    document.querySelectorAll('[data-results]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            const r = results[btn.dataset.results];
+            document.getElementById('resultTitle').textContent = r.title;
+            document.getElementById('resultSub').textContent = r.sub;
+            document.getElementById('resultRows').innerHTML =
+                '<div class="result-row">'
+                + '<span class="mini-bib">' + r.number + '</span>'
+                + '<span class="result-name"><b>' + r.name + '</b><span>1990 · М</span></span>'
+                + '<span class="result-lap">' + r.lap + '</span>'
+                + '<span class="result-time">' + r.time + '</span>'
+                + '</div>';
+            openSheet('resultSheet');
+        });
+    });
+
+    // Выбор категории в макете.
+    let selected = new Set(['eta']);
+    const categories = {
+        eta: { name: 'ETA', count: 1, laps: 3 },
+        eta2: { name: 'ETA 2', count: 1, laps: 3 },
+        dedup: { name: 'Dedup', count: 1, laps: 3 },
+        precheck: { name: 'Precheck', count: 1, laps: 3 }
+    };
+    function updateSelection() {
+        let count = 0;
+        const names = [];
+        selected.forEach(k => { count += categories[k].count; names.push(categories[k].name); });
+        document.getElementById('selectedNote').textContent = selected.size + ' из 4 · ' + count + ' участник';
+        document.getElementById('selectionSummary').innerHTML =
+            '<b>' + (names.join(', ') || 'Ничего не выбрано') + '</b> · '
+            + count + ' участник · 3 круга'
+            + (names.length ? '<div class="preview-person"><span class="mini-bib">101</span><span>ЕТА Тест</span><span class="mini-lap">3 круга</span></div>' : '');
+        document.querySelectorAll('.cat-option').forEach(btn => {
+            const on = selected.has(btn.dataset.cat);
+            btn.classList.toggle('on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+    document.querySelectorAll('.cat-option:not(:disabled)').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const k = btn.dataset.cat;
+            if (selected.has(k)) selected.delete(k); else selected.add(k);
+            updateSelection();
+        });
+    });
+
+    document.querySelectorAll('.start-card').forEach(card => {
+        card.addEventListener('click', e => {
+            if (e.target.closest('button')) return;
+            const btn = card.querySelector('[data-results]');
+            if (btn) btn.click();
+        });
+    });
+</script>
+</body>
+</html>

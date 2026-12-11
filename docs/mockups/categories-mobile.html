@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Макет — Категории (телефон)</title>
+<style>
+    :root {
+        --bg: #f4f6f9;
+        --surface: #fff;
+        --text: #111827;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --primary: #2563eb;
+        --primary-soft: #eff6ff;
+        --primary-dark: #1d4ed8;
+        --green: #047857;
+        --green-soft: #ecfdf5;
+        --amber: #b45309;
+        --amber-soft: #fff7ed;
+        --red: #b91c1c;
+        --red-soft: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+        background: #e8edf3; color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .app {
+        width: 100%; max-width: 430px; min-height: 100vh;
+        margin: 0 auto; background: var(--bg);
+        position: relative; overflow-x: hidden;
+        box-shadow: 0 0 32px rgba(15, 23, 42, .12);
+    }
+    .appbar {
+        height: 54px; padding: 0 14px; background: #1f2937;
+        color: #fff; display: flex; align-items: center; gap: 9px;
+    }
+    .brand-icon {
+        width: 27px; height: 27px; border-radius: 8px;
+        background: rgba(255,255,255,.14);
+        display: grid; place-items: center; flex: 0 0 auto;
+    }
+    .brand { font-size: 16px; font-weight: 650; letter-spacing: -.2px; }
+    .brand-sub { color: #9ca3af; font-size: 12px; margin-left: 2px; }
+    .appbar-spacer { flex: 1; }
+    .admin-chip {
+        border: 1px solid rgba(255,255,255,.22);
+        background: rgba(255,255,255,.08); color: #e5e7eb;
+        border-radius: 999px; padding: 5px 9px; font-size: 11px;
+    }
+
+    .page-head { background: #fff; padding: 12px 14px 0; }
+    .page-title-row { display: flex; align-items: flex-start; gap: 8px; }
+    .page-title { flex: 1; min-width: 0; }
+    .page-title h1 {
+        margin: 0; font-size: 23px; line-height: 1.12;
+        letter-spacing: -.5px; font-weight: 750;
+    }
+    .page-title p {
+        margin: 4px 0 0; color: var(--muted); font-size: 12.5px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .add-head-btn {
+        height: 38px; padding: 0 11px;
+        border: 1px solid #bfdbfe; border-radius: 10px;
+        background: var(--primary-soft); color: var(--primary-dark);
+        font-size: 12.5px; font-weight: 700;
+        display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+    }
+    .add-head-btn:active { background: #dbeafe; }
+    .comp-tabs {
+        display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none;
+        padding: 7px 8px 0; background: #fff;
+        border-top: 1px solid #f3f4f6;
+    }
+    .comp-tabs::-webkit-scrollbar { display: none; }
+    .comp-tab {
+        flex: 0 0 auto; border: 0; background: transparent;
+        color: #6b7280; font-size: 12.5px; font-weight: 550;
+        padding: 8px 8px 9px; border-bottom: 2px solid transparent;
+        white-space: nowrap;
+    }
+    .comp-tab.active { color: var(--primary-dark); border-color: var(--primary); font-weight: 700; }
+
+    .content { padding: 10px 12px 28px; }
+    .summary-strip {
+        display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+        background: #fff; border: 1px solid #e4e9f0;
+        border-radius: 11px; padding: 9px 10px;
+        margin-bottom: 9px; color: #6b7280; font-size: 11.5px;
+    }
+    .summary-strip b { color: #374151; }
+    .summary-dot { color: #cbd5e1; }
+    .summary-warn {
+        color: var(--amber); background: var(--amber-soft);
+        border-radius: 5px; padding: 1px 5px;
+        font-size: 10.5px; font-weight: 650;
+    }
+    .order-toggle {
+        margin-left: auto; border: 1px solid #dbe2ea;
+        border-radius: 7px; background: #fff; color: #475569;
+        padding: 4px 8px; font-size: 11px;
+    }
+    .order-toggle[aria-pressed="true"] { background: var(--primary-soft); border-color: #93c5fd; color: var(--primary-dark); }
+
+    .cat-list { display: block; }
+    .cat-card {
+        display: block; width: 100%; text-align: left;
+        background: #fff; border: 1px solid #e4e9f0;
+        border-radius: 12px; padding: 10px 10px 9px;
+        margin: 0 0 8px;
+        box-shadow: 0 1px 2px rgba(15,23,42,.035);
+    }
+    .cat-card:active { background: #f8fafc; }
+    .cat-card.warn { border-left: 3px solid #f59e0b; }
+    .cat-card-head { display: flex; align-items: flex-start; gap: 8px; }
+    .cat-order {
+        width: 26px; height: 26px; flex: 0 0 auto;
+        border-radius: 7px; background: #f1f5f9; color: #64748b;
+        font-size: 11px; font-weight: 750;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .cat-title-wrap { flex: 1; min-width: 0; }
+    .cat-title {
+        margin: 0; font-size: 15.5px; font-weight: 700;
+        line-height: 1.2; overflow-wrap: anywhere;
+    }
+    .cat-meta {
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        margin-top: 4px; color: #6b7280; font-size: 11.5px;
+    }
+    .cat-badge {
+        border-radius: 5px; padding: 1px 5px;
+        background: #f1f5f9; color: #475569;
+        font-size: 10.5px; font-weight: 650;
+    }
+    .cat-badge.lap { color: #1d4ed8; background: #eff6ff; }
+    .cat-count {
+        flex: 0 0 auto; text-align: center;
+        min-width: 37px; padding: 2px 5px;
+        border-radius: 7px; background: #f3f4f6;
+        color: #475569; font-size: 11px; font-weight: 750;
+    }
+    .cat-count small { display: block; font-size: 9px; font-weight: 500; color: #94a3b8; margin-top: 1px; }
+    .cat-count.few { background: var(--amber-soft); color: var(--amber); }
+    .cat-count.few small { color: #b45309; }
+    .cat-warning {
+        display: flex; align-items: flex-start; gap: 5px;
+        margin: 7px 0 0 34px;
+        color: #a16207; font-size: 10.5px; line-height: 1.35;
+    }
+    .cat-warning b { font-weight: 650; }
+    .cat-actions {
+        display: flex; align-items: center; gap: 6px;
+        margin: 8px 0 0 34px;
+    }
+    .cat-link {
+        height: 28px; padding: 0 8px;
+        border: 1px solid #dbe2ea; border-radius: 7px;
+        background: #fff; color: #475569;
+        font-size: 10.5px; font-weight: 550;
+        display: inline-flex; align-items: center; gap: 4px;
+    }
+    .cat-link:active { background: #f8fafc; }
+    .cat-more {
+        width: 28px; height: 28px; margin-left: auto;
+        border: 0; border-radius: 7px; background: transparent;
+        color: #94a3b8; font-size: 18px; line-height: 1;
+    }
+    .cat-more:active { background: #f1f5f9; }
+    .reorder-actions { display: none; gap: 3px; margin-left: auto; }
+    .reorder-actions button {
+        width: 27px; height: 27px; border: 1px solid #dbe2ea;
+        border-radius: 6px; background: #fff; color: #64748b;
+    }
+    .reorder-mode .reorder-actions { display: flex; }
+    .reorder-mode .cat-more { display: none; }
+
+    .empty-cats {
+        background: #fff; border: 1px dashed #dbe2ea;
+        border-radius: 12px; text-align: center;
+        padding: 26px 16px; color: #6b7280; font-size: 12.5px;
+    }
+
+    /* sheets */
+    .overlay {
+        position: fixed; inset: 0; z-index: 50;
+        background: rgba(15, 23, 42, .45);
+        opacity: 0; pointer-events: none; transition: opacity .18s;
+    }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .sheet {
+        position: fixed; left: 50%; bottom: 0;
+        transform: translate(-50%, 104%);
+        width: 100%; max-width: 430px; max-height: 92vh;
+        overflow-y: auto; background: #fff;
+        border-radius: 20px 20px 0 0; z-index: 60;
+        padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+        box-shadow: 0 -8px 40px rgba(15,23,42,.2);
+        transition: transform .22s ease;
+    }
+    .sheet.show { transform: translate(-50%, 0); }
+    .grab { width: 36px; height: 4px; border-radius: 4px; background: #d1d5db; margin: 3px auto 12px; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 13px; }
+    .sheet-head h2 { margin: 0; font-size: 19px; line-height: 1.2; letter-spacing: -.3px; }
+    .sheet-sub { margin: 3px 0 0; color: #6b7280; font-size: 12px; }
+    .sheet-close {
+        width: 34px; height: 34px; flex: 0 0 auto;
+        border: 0; border-radius: 9px; background: #f3f4f6;
+        color: #4b5563; font-size: 17px;
+    }
+    .fld { display: flex; flex-direction: column; gap: 4px; margin-bottom: 11px; }
+    .fld > span:not(.hint) {
+        color: #6b7280; font-size: 10.5px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: .045em;
+    }
+    .fld input, .fld select {
+        width: 100%; padding: 9px 10px;
+        border: 1px solid #d1d5db; border-radius: 8px;
+        background: #fff; color: #111827; font-size: 14px;
+    }
+    .fld input:focus, .fld select:focus {
+        outline: none; border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+    }
+    .fld-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stepper {
+        display: flex; align-items: center; gap: 4px;
+        border: 1px solid #d1d5db; border-radius: 8px;
+        padding: 2px;
+    }
+    .stepper button {
+        width: 32px; height: 32px; border: 0; border-radius: 6px;
+        background: #f3f4f6; color: #475569; font-size: 17px;
+    }
+    .stepper input {
+        border: 0; text-align: center; padding: 5px 0;
+        font-weight: 700; width: 100%;
+    }
+    .segmented {
+        display: grid; grid-template-columns: repeat(3, 1fr);
+        border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden;
+    }
+    .segmented button {
+        border: 0; background: #fff; color: #64748b;
+        padding: 8px 3px; font-size: 12.5px;
+    }
+    .segmented button + button { border-left: 1px solid #e5e7eb; }
+    .segmented button.active { background: var(--primary-soft); color: var(--primary-dark); font-weight: 650; }
+    .hint {
+        color: #94a3b8; font-size: 10.5px; line-height: 1.4;
+        margin-top: 2px;
+    }
+    .form-actions {
+        display: flex; gap: 8px; margin-top: 12px;
+        padding-top: 12px; border-top: 1px solid #eef2f7;
+    }
+    .btn-primary-wide {
+        flex: 1; height: 42px; border: 0; border-radius: 9px;
+        background: var(--primary); color: #fff;
+        font-size: 13px; font-weight: 700;
+    }
+    .btn-ghost-wide {
+        height: 42px; padding: 0 13px;
+        border: 1px solid #dbe2ea; border-radius: 9px;
+        background: #fff; color: #475569; font-size: 12.5px;
+    }
+    .danger-text {
+        width: 100%; height: 38px; margin-top: 5px;
+        border: 0; background: transparent;
+        color: var(--red); font-size: 12.5px; font-weight: 550;
+    }
+    .menu-list { display: grid; gap: 2px; }
+    .menu-item {
+        display: flex; align-items: center; gap: 10px;
+        width: 100%; padding: 12px 10px;
+        border: 0; border-radius: 9px; background: #fff;
+        text-align: left; color: #374151; font-size: 13.5px;
+    }
+    .menu-item:active { background: #f8fafc; }
+    .menu-item svg { width: 17px; height: 17px; color: #94a3b8; }
+    .modal-warning {
+        background: var(--amber-soft); color: #92400e;
+        border-radius: 8px; padding: 8px 10px;
+        font-size: 11.5px; line-height: 1.4; margin: 0 0 10px;
+    }
+    .modal-count {
+        background: #f8fafc; border: 1px solid #eef2f7;
+        border-radius: 8px; padding: 8px 10px;
+        color: #64748b; font-size: 12px; margin-bottom: 11px;
+    }
+    .modal-count b { color: #111827; }
+    @media (min-width: 500px) { .app { min-height: 100vh; } }
+</style>
+</head>
+<body>
+<div class="app">
+    <header class="appbar">
+        <span class="brand-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 1.5M9 3h6M12 3v2M19 6l1.5-1.5"></path>
+            </svg>
+        </span>
+        <span class="brand">Хронометраж</span>
+        <span class="brand-sub">Категории</span>
+        <span class="appbar-spacer"></span>
+        <span class="admin-chip">admin</span>
+    </header>
+
+    <section class="page-head">
+        <div class="page-title-row">
+            <div class="page-title">
+                <h1>Категории</h1>
+                <p>ETA тест · 09.12.2026</p>
+            </div>
+            <button class="add-head-btn" type="button" id="openAdd">＋ Категория</button>
+        </div>
+        <nav class="comp-tabs" aria-label="Разделы соревнования">
+            <button class="comp-tab" type="button">Настройки</button>
+            <button class="comp-tab" type="button">Круги</button>
+            <button class="comp-tab" type="button">Отсечки</button>
+            <button class="comp-tab active" type="button">Категории</button>
+            <button class="comp-tab" type="button">Участники</button>
+            <button class="comp-tab" type="button">Номера</button>
+            <button class="comp-tab" type="button">Старты</button>
+            <button class="comp-tab" type="button">Ещё</button>
+        </nav>
+    </section>
+
+    <main class="content">
+        <div class="summary-strip">
+            <span><b>4</b> категории</span>
+            <span class="summary-dot">·</span>
+            <span><b>4</b> участника</span>
+            <span class="summary-warn">⚠ 4 пересечения</span>
+            <button class="order-toggle" type="button" id="orderToggle" aria-pressed="false">Порядок</button>
+        </div>
+
+        <div class="cat-list" id="catList">
+            <article class="cat-card warn" data-name="ETA" data-order="1">
+                <div class="cat-card-head">
+                    <span class="cat-order">1</span>
+                    <div class="cat-title-wrap">
+                        <h3 class="cat-title">ETA</h3>
+                        <div class="cat-meta">
+                            <span class="cat-badge lap">3 круга</span>
+                            <span class="cat-badge">9–10 лет</span>
+                            <span class="cat-badge">М</span>
+                        </div>
+                    </div>
+                    <span class="cat-count few">1<small>участник</small></span>
+                </div>
+                <div class="cat-warning">⚠ условия пересекаются: <b>ETA 2, Dedup, Precheck</b></div>
+                <div class="cat-actions">
+                    <button class="cat-link" type="button">👥 Участники</button>
+                    <button class="cat-more" type="button" data-edit="ETA" aria-label="Действия">⋯</button>
+                    <span class="reorder-actions">
+                        <button type="button" aria-label="Выше">↑</button>
+                        <button type="button" aria-label="Ниже">↓</button>
+                    </span>
+                </div>
+            </article>
+
+            <article class="cat-card warn" data-name="ETA 2" data-order="2">
+                <div class="cat-card-head">
+                    <span class="cat-order">2</span>
+                    <div class="cat-title-wrap">
+                        <h3 class="cat-title">ETA 2</h3>
+                        <div class="cat-meta">
+                            <span class="cat-badge lap">3 круга</span>
+                            <span class="cat-badge">6–9 лет</span>
+                            <span class="cat-badge">М</span>
+                        </div>
+                    </div>
+                    <span class="cat-count few">1<small>участник</small></span>
+                </div>
+                <div class="cat-warning">⚠ условия пересекаются: <b>ETA, Dedup, Precheck</b></div>
+                <div class="cat-actions">
+                    <button class="cat-link" type="button">👥 Участники</button>
+                    <button class="cat-more" type="button" data-edit="ETA 2" aria-label="Действия">⋯</button>
+                    <span class="reorder-actions">
+                        <button type="button" aria-label="Выше">↑</button>
+                        <button type="button" aria-label="Ниже">↓</button>
+                    </span>
+                </div>
+            </article>
+
+            <article class="cat-card warn" data-name="Dedup" data-order="3">
+                <div class="cat-card-head">
+                    <span class="cat-order">3</span>
+                    <div class="cat-title-wrap">
+                        <h3 class="cat-title">Dedup</h3>
+                        <div class="cat-meta">
+                            <span class="cat-badge lap">3 круга</span>
+                            <span class="cat-badge">9–10 лет</span>
+                            <span class="cat-badge">М</span>
+                        </div>
+                    </div>
+                    <span class="cat-count few">1<small>участник</small></span>
+                </div>
+                <div class="cat-warning">⚠ условия пересекаются: <b>ETA, ETA 2, Precheck</b></div>
+                <div class="cat-actions">
+                    <button class="cat-link" type="button">👥 Участники</button>
+                    <button class="cat-more" type="button" data-edit="Dedup" aria-label="Действия">⋯</button>
+                    <span class="reorder-actions">
+                        <button type="button" aria-label="Выше">↑</button>
+                        <button type="button" aria-label="Ниже">↓</button>
+                    </span>
+                </div>
+            </article>
+
+            <article class="cat-card warn" data-name="Precheck" data-order="4">
+                <div class="cat-card-head">
+                    <span class="cat-order">4</span>
+                    <div class="cat-title-wrap">
+                        <h3 class="cat-title">Precheck</h3>
+                        <div class="cat-meta">
+                            <span class="cat-badge lap">3 круга</span>
+                            <span class="cat-badge">6–9 лет</span>
+                            <span class="cat-badge">М</span>
+                        </div>
+                    </div>
+                    <span class="cat-count few">1<small>участник</small></span>
+                </div>
+                <div class="cat-warning">⚠ условия пересекаются: <b>ETA, ETA 2, Dedup</b></div>
+                <div class="cat-actions">
+                    <button class="cat-link" type="button">👥 Участники</button>
+                    <button class="cat-more" type="button" data-edit="Precheck" aria-label="Действия">⋯</button>
+                    <span class="reorder-actions">
+                        <button type="button" aria-label="Выше">↑</button>
+                        <button type="button" aria-label="Ниже">↓</button>
+                    </span>
+                </div>
+            </article>
+        </div>
+
+        <button class="cat-link" type="button" style="margin-top:3px" id="moreActions">⋯ Ещё: импорт, экспорт, шаблон</button>
+    </main>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<!-- Новая категория -->
+<section class="sheet" id="addSheet" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+    <div class="grab"></div>
+    <div class="sheet-head">
+        <div>
+            <h2 id="addTitle">Новая категория</h2>
+            <p class="sheet-sub">ETA тест · порядок добавится в конец</p>
+        </div>
+        <button class="sheet-close" type="button" data-close aria-label="Закрыть">✕</button>
+    </div>
+
+    <label class="fld"><span>Название</span>
+        <input type="text" placeholder="Например, Юноши 12–14" autofocus>
+    </label>
+
+    <div class="fld-row">
+        <div class="fld">
+            <span>Кругов</span>
+            <div class="stepper">
+                <button type="button" data-step="-1" aria-label="Меньше">−</button>
+                <input type="number" value="3" min="1" aria-label="Количество кругов">
+                <button type="button" data-step="1" aria-label="Больше">+</button>
+            </div>
+        </div>
+        <label class="fld"><span>Круг</span>
+            <select><option>Круг 1</option></select>
+        </label>
+    </div>
+
+    <div class="fld">
+        <span>Пол</span>
+        <div class="segmented">
+            <button type="button" class="active">Все</button>
+            <button type="button">М</button>
+            <button type="button">Ж</button>
+        </div>
+    </div>
+
+    <div class="fld">
+        <span>Возраст</span>
+        <input type="text" placeholder="9-10, -6, 9-">
+        <span class="hint">9-10 — с 9 до 10 лет · -6 — 6 и младше · 9- — 9 и старше · пусто — без ограничения</span>
+    </div>
+
+    <div class="form-actions">
+        <button class="btn-ghost-wide" type="button" data-close>Отмена</button>
+        <button class="btn-primary-wide" type="button" data-close>Добавить категорию</button>
+    </div>
+</section>
+
+<!-- Редактирование категории -->
+<section class="sheet" id="editSheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="grab"></div>
+    <div class="sheet-head">
+        <div>
+            <h2 id="editTitle">ETA</h2>
+            <p class="sheet-sub">Порядок 1 · ETA тест</p>
+        </div>
+        <button class="sheet-close" type="button" data-close aria-label="Закрыть">✕</button>
+    </div>
+
+    <div class="modal-warning">⚠ Условия пересекаются с ETA 2, Dedup, Precheck. Участнику достанется первая подходящая категория по порядку.</div>
+    <div class="modal-count">В категории <b>1 участник</b> · <a href="#" style="color:#1d4ed8;text-decoration:none">Открыть список</a></div>
+
+    <label class="fld"><span>Название</span>
+        <input type="text" id="editName" value="ETA">
+    </label>
+
+    <div class="fld-row">
+        <div class="fld">
+            <span>Кругов</span>
+            <div class="stepper">
+                <button type="button" data-step="-1" aria-label="Меньше">−</button>
+                <input type="number" value="3" min="1" aria-label="Количество кругов">
+                <button type="button" data-step="1" aria-label="Больше">+</button>
+            </div>
+        </div>
+        <label class="fld"><span>Круг</span>
+            <select><option>Круг 1</option></select>
+        </label>
+    </div>
+
+    <div class="fld">
+        <span>Пол</span>
+        <div class="segmented">
+            <button type="button" class="active">Все</button>
+            <button type="button">М</button>
+            <button type="button">Ж</button>
+        </div>
+    </div>
+
+    <div class="fld">
+        <span>Возраст</span>
+        <input type="text" value="9-10">
+        <span class="hint">Возраст считается на 31 декабря года старта.</span>
+    </div>
+
+    <div class="fld">
+        <span>Порядок</span>
+        <div class="stepper">
+            <button type="button" data-step="-1" aria-label="Выше">−</button>
+            <input type="number" value="1" min="1" aria-label="Порядок">
+            <button type="button" data-step="1" aria-label="Ниже">+</button>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button class="btn-ghost-wide" type="button" data-close>Отмена</button>
+        <button class="btn-primary-wide" type="button" data-close>Сохранить</button>
+    </div>
+    <button class="danger-text" type="button">Удалить категорию</button>
+</section>
+
+<!-- Ещё -->
+<section class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <div class="grab"></div>
+    <div class="sheet-head">
+        <div>
+            <h2 id="menuTitle">Категории</h2>
+            <p class="sheet-sub">Массовые действия</p>
+        </div>
+        <button class="sheet-close" type="button" data-close aria-label="Закрыть">✕</button>
+    </div>
+    <div class="menu-list">
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M5 21h14"></path></svg>
+            Импорт из Excel
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11M8 8l4-4 4 4"></path><path d="M5 20h14"></path></svg>
+            Экспорт категорий
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4zM4 9h16M8 13h6"></path></svg>
+            Скачать шаблон
+        </button>
+        <button class="menu-item" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7h10v10H7zM4 4h10v3M20 20H10v-3"></path></svg>
+            Объединить категории
+        </button>
+    </div>
+</section>
+
+<script>
+    const overlay = document.getElementById('overlay');
+    const sheets = [...document.querySelectorAll('.sheet')];
+    function openSheet(id) {
+        sheets.forEach(s => s.classList.remove('show'));
+        overlay.classList.add('show');
+        document.getElementById(id).classList.add('show');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeSheets() {
+        sheets.forEach(s => s.classList.remove('show'));
+        overlay.classList.remove('show');
+        document.body.style.overflow = '';
+    }
+    overlay.addEventListener('click', closeSheets);
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+    document.getElementById('openAdd').addEventListener('click', () => openSheet('addSheet'));
+    document.getElementById('moreActions').addEventListener('click', () => openSheet('menuSheet'));
+
+    document.querySelectorAll('[data-edit]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            const name = btn.dataset.edit;
+            document.getElementById('editTitle').textContent = name;
+            document.getElementById('editName').value = name;
+            openSheet('editSheet');
+        });
+    });
+
+    // Демонстрация режима сортировки.
+    document.getElementById('orderToggle').addEventListener('click', function () {
+        const on = document.getElementById('catList').classList.toggle('reorder-mode');
+        this.setAttribute('aria-pressed', on ? 'true' : 'false');
+        this.textContent = on ? 'Готово' : 'Порядок';
+    });
+
+    // Счётчики в шторках-демо.
+    document.querySelectorAll('.stepper').forEach(stepper => {
+        const input = stepper.querySelector('input');
+        stepper.querySelectorAll('button[data-step]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const step = parseInt(btn.dataset.step, 10);
+                const current = parseInt(input.value, 10) || 1;
+                input.value = Math.max(1, current + step);
+            });
+        });
+    });
+    document.querySelectorAll('.segmented').forEach(seg => {
+        seg.querySelectorAll('button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                seg.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+                btn.classList.add('active');
+            });
+        });
+    });
+</script>
+</body>
+</html>

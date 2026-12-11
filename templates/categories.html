@@ -9,6 +9,12 @@
     </div>
 </div>
 {% include '_competition_nav.html' %}
+
+<div class="mobile-cat-toolbar">
+    <button type="button" class="btn btn-primary" id="mobile-cat-add">＋ Категория</button>
+    <button type="button" class="btn btn-ghost" id="mobile-cat-order">Порядок</button>
+</div>
+
 <details class="page-help">
     <summary>Как задаются категории</summary>
     <div class="page-help-body">
@@ -19,7 +25,8 @@
     </div>
 </details>
 
-<form method="post" class="toolbar">
+<form method="post" class="toolbar" id="cat-add-form">
+    <button type="button" class="cat-add-close" id="cat-add-close" aria-label="Закрыть">✕</button>
     <input type="text" name="name" placeholder="Название категории" required style="min-width:220px"
            value="{{ form.name }}"
            class="{{ 'input-error' if error_field == 'name' else '' }}">
@@ -161,6 +168,55 @@
         </tbody>
     </table>
     </div>
+    {# компактный список категорий для телефона #}
+    <div class="m-cat-list" id="m-cat-list">
+        {% for cat in categories %}
+        {% set ov = overlaps.get(cat.id) %}
+        {% set cnt = counts.get(cat.id, 0) %}
+        {% set cat_lap = (laps|selectattr('id', 'equalto', cat.lap_type_id)|list|first) if cat.lap_type_id else none %}
+        <article class="m-cat-card {{ 'warn' if ov }}"
+                 data-id="{{ cat.id }}"
+                 data-name="{{ cat.name|e }}"
+                 data-laps="{{ cat.laps_total }}"
+                 data-lap-id="{{ cat.lap_type_id or '' }}"
+                 data-lap-name="{{ cat_lap.name if cat_lap else '' }}"
+                 data-age-range="{{ cat.age_range or '' }}"
+                 data-age-hint="{{ age_hints.get(cat.id, '') }}"
+                 data-gender="{{ cat.gender or '' }}"
+                 data-sort="{{ cat.sort_order if cat.sort_order is not none else cat.id }}"
+                 data-count="{{ cnt }}"
+                 data-del-url="{{ url_for('category_delete', catid=cat.id) }}"
+                 role="button" tabindex="0"
+                 aria-label="Категория {{ cat.name|e }}">
+            <div class="m-cat-head">
+                <span class="m-cat-order">{{ loop.index }}</span>
+                <div class="m-cat-title-wrap">
+                    <h3 class="m-cat-title">{{ cat.name }}</h3>
+                    <div class="m-cat-meta">
+                        <span class="m-cat-badge lap">{{ cat.laps_total }} кр.</span>
+                        {% if cat.age_range %}<span class="m-cat-badge">{{ cat.age_range }} лет</span>{% endif %}
+                        <span class="m-cat-badge">{{ 'М' if cat.gender == 'M' else ('Ж' if cat.gender == 'F' else 'М/Ж') }}</span>
+                    </div>
+                </div>
+                <span class="m-cat-count {{ 'few' if cnt and cnt < 3 }} {{ 'empty' if not cnt }}">
+                    {{ cnt }}<small>уч.</small>
+                </span>
+            </div>
+            {% if ov %}
+            <div class="m-cat-warning">⚠ условия пересекаются: <b>{{ ov|join(', ') }}</b></div>
+            {% endif %}
+            <div class="m-cat-actions">
+                <a class="m-cat-link" href="{{ url_for('participants_list', cid=competition.id, cat=cat.id) }}">👥 Участники</a>
+                <button type="button" class="m-cat-more" data-cat-edit="{{ cat.id }}" aria-label="Действия">⋯</button>
+                <span class="m-cat-order-actions">
+                    <button type="button" data-cat-up="{{ cat.id }}" aria-label="Выше">↑</button>
+                    <button type="button" data-cat-down="{{ cat.id }}" aria-label="Ниже">↓</button>
+                </span>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
     <div class="cats-legend">
         <span><span class="cat-cnt cat-cnt-empty">0</span> нет участников</span>
         <span><span class="cat-cnt cat-cnt-few">1–2</span> мало участников</span>
@@ -215,11 +271,110 @@
         </div>
     {% endfor %}
 
+    <div class="cat-sheet-overlay" id="cat-sheet-overlay" hidden></div>
+
+    <div class="cat-sheet" id="cat-edit-sheet" hidden>
+        <div class="cat-sheet-box" role="dialog" aria-modal="true" aria-labelledby="cat-edit-title">
+            <div class="cat-sheet-head">
+                <b id="cat-edit-title">Категория</b>
+                <button type="button" class="cat-sheet-close" id="cat-edit-close" aria-label="Закрыть">✕</button>
+            </div>
+            <div class="cat-sheet-body">
+                <input type="hidden" id="cat-edit-id">
+                <div class="cat-sheet-warning" id="cat-edit-warning" hidden></div>
+                <div class="cat-sheet-count" id="cat-edit-count"></div>
+                <label class="cat-fld"><span>Название</span>
+                    <input type="text" id="cat-edit-name" autocomplete="off">
+                </label>
+                <div class="cat-fld-row">
+                    <label class="cat-fld"><span>Кругов</span>
+                        <div class="cat-stepper">
+                            <button type="button" data-cat-step="-1">−</button>
+                            <input type="number" id="cat-edit-laps" min="1">
+                            <button type="button" data-cat-step="1">+</button>
+                        </div>
+                    </label>
+                    <label class="cat-fld"><span>Круг</span>
+                        <select id="cat-edit-lap">
+                            {% for lap in laps %}
+                            <option value="{{ lap.id }}">{{ lap.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div class="cat-fld">
+                    <span>Пол</span>
+                    <span class="cat-gender-pick">
+                        <label><input type="checkbox" id="cat-edit-m" value="M"> М</label>
+                        <label><input type="checkbox" id="cat-edit-f" value="F"> Ж</label>
+                    </span>
+                </div>
+                <label class="cat-fld"><span>Возраст</span>
+                    <input type="text" id="cat-edit-age" placeholder="9-10, -6, 9-">
+                    <small class="cat-age-hint" id="cat-edit-age-hint"></small>
+                </label>
+                <label class="cat-fld"><span>Порядок</span>
+                    <div class="cat-stepper">
+                        <button type="button" data-cat-step="-1">−</button>
+                        <input type="number" id="cat-edit-sort" min="0">
+                        <button type="button" data-cat-step="1">+</button>
+                    </div>
+                </label>
+                <div class="cat-sheet-status" id="cat-edit-status"></div>
+            </div>
+            <div class="cat-sheet-foot">
+                <button type="button" class="cat-sheet-danger" id="cat-edit-delete">Удалить</button>
+                <button type="button" class="cat-sheet-primary" id="cat-edit-save">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
     <div class="save-bar">
         <span class="autosave-note">💾 Изменения сохраняются автоматически</span>
         <span id="save-status" class="cats-status"></span>
     </div>
 </form>
+
+<div class="cat-sheet" id="mobile-cat-add-sheet" hidden>
+    <form method="post" class="cat-add-mobile-form">
+        <div class="cat-sheet-head">
+            <b>Новая категория</b>
+            <button type="button" class="cat-sheet-close" id="mobile-cat-add-close" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="cat-sheet-body">
+            <label class="cat-fld"><span>Название</span>
+                <input type="text" name="name" placeholder="Например, Юноши 12–14" required>
+            </label>
+            <div class="cat-fld-row">
+                <label class="cat-fld"><span>Кругов</span>
+                    <input type="number" name="laps_total" value="3" min="1" required>
+                </label>
+                <label class="cat-fld"><span>Круг</span>
+                    <select name="lap_type_id" required>
+                        {% for lap in laps %}
+                        <option value="{{ lap.id }}">{{ lap.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="cat-fld">
+                <span>Пол</span>
+                <span class="cat-gender-pick">
+                    <label><input type="checkbox" name="gender" value="M"> М</label>
+                    <label><input type="checkbox" name="gender" value="F"> Ж</label>
+                </span>
+            </div>
+            <label class="cat-fld"><span>Возраст</span>
+                <input type="text" name="age_range" placeholder="9-10, -6, 9-">
+                <small class="cat-age-hint">9-10 — с 9 до 10 лет · -6 — 6 и младше · 9- — 9 и старше · пусто — без ограничения</small>
+            </label>
+        </div>
+        <div class="cat-sheet-foot">
+            <button type="button" class="cat-sheet-danger" id="mobile-cat-add-cancel">Отмена</button>
+            <button type="submit" class="cat-sheet-primary">Добавить категорию</button>
+        </div>
+    </form>
+</div>
 {% else %}
 <div class="empty">Пока нет категорий. Без категории нельзя добавить участника.</div>
 {% endif %}
@@ -460,6 +615,184 @@ body.modal-open { overflow: hidden; }
     }
     #cats-form td > input { flex: 1 1 auto; width: auto !important; min-width: 0; }
     #cats-form td > button { width: 100%; }
+}
+
+/* ── мобильная страница категорий ───────────────────────────── */
+.mobile-cat-toolbar { display: none; }
+.cat-add-close { display: none; }
+.m-cat-list { display: none; }
+.cat-sheet-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(15, 23, 42, .45);
+}
+.cat-sheet-overlay[hidden] { display: none; }
+.cat-sheet {
+    position: fixed; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: 470px; max-height: 92vh;
+    overflow-y: auto; z-index: 80;
+    background: #fff; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+}
+.cat-sheet[hidden] { display: none; }
+.cat-sheet-box { padding: 0 0 env(safe-area-inset-bottom); }
+.cat-sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 14px 16px;
+    border-bottom: 1px solid #eef0f3;
+}
+.cat-sheet-head b { font-size: 16px; }
+.cat-sheet-close {
+    width: 34px; height: 34px; border: 0; border-radius: 9px;
+    background: #f3f4f6; color: #4b5563; font-size: 16px;
+}
+.cat-add-mobile-form { margin: 0; }
+.cat-sheet-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.cat-sheet-warning {
+    background: #fff7ed; color: #92400e; border-radius: 8px;
+    padding: 8px 10px; font-size: 11.5px; line-height: 1.4;
+}
+.cat-sheet-count {
+    background: #f8fafc; color: #64748b; border-radius: 8px;
+    padding: 7px 10px; font-size: 12px;
+}
+.cat-fld { display: flex; flex-direction: column; gap: 4px; }
+.cat-fld > span {
+    color: #6b7280; font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .04em;
+}
+.cat-fld input, .cat-fld select {
+    width: 100%; padding: 8px 9px;
+    border: 1px solid #d1d5db; border-radius: 8px;
+    background: #fff; color: #111827; font-size: 14px;
+}
+.cat-fld input:focus, .cat-fld select:focus {
+    outline: none; border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+}
+.cat-fld-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cat-stepper {
+    display: flex; align-items: center; gap: 3px;
+    border: 1px solid #d1d5db; border-radius: 8px; padding: 2px;
+}
+.cat-stepper button {
+    width: 32px; height: 32px; border: 0; border-radius: 6px;
+    background: #f3f4f6; color: #475569; font-size: 17px;
+}
+.cat-stepper input { border: 0; text-align: center; font-weight: 700; }
+.cat-gender-pick { display: flex; gap: 14px; padding: 4px 0; }
+.cat-gender-pick label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.cat-gender-pick input { width: 17px; height: 17px; accent-color: #2563eb; }
+.cat-age-hint { color: #94a3b8; font-size: 10.5px; line-height: 1.35; text-transform: none; }
+.cat-sheet-status { min-height: 17px; font-size: 12px; color: #6b7280; }
+.cat-sheet-status.err { color: #b91c1c; }
+.cat-sheet-status.ok { color: #047857; }
+.cat-sheet-foot {
+    display: flex; gap: 8px; align-items: center;
+    padding: 11px 16px calc(14px + env(safe-area-inset-bottom));
+    border-top: 1px solid #eef2f7; background: #fafbfc;
+}
+.cat-sheet-primary, .cat-sheet-danger {
+    height: 42px; border-radius: 9px; font-size: 13px; font-weight: 650;
+}
+.cat-sheet-primary { flex: 1; border: 0; background: #2563eb; color: #fff; }
+.cat-sheet-danger { padding: 0 12px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; }
+
+@media (max-width: 900px) {
+    .mobile-cat-toolbar { display: flex; gap: 7px; margin: 4px 0 10px; }
+    .mobile-cat-toolbar .btn { flex: 1; min-height: 39px; font-size: 13px; }
+    .page-help { margin-bottom: 10px; }
+    #cat-add-form { display: none; }
+    #cat-add-form.mobile-open {
+        display: flex; flex-direction: column; align-items: stretch;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
+        max-height: 92vh; overflow-y: auto;
+        margin: 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+        border-radius: 18px 18px 0 0;
+        background: #fff; box-shadow: 0 -12px 40px rgba(15,23,42,.22);
+    }
+    #cat-add-form.mobile-open input,
+    #cat-add-form.mobile-open select,
+    #cat-add-form.mobile-open .g-pick { width: 100%; min-width: 0 !important; }
+    #cat-add-form.mobile-open button[type="submit"] { min-height: 42px; }
+    .cat-add-close {
+        display: inline-flex; align-items: center; justify-content: center;
+        position: absolute; top: 10px; right: 12px;
+        width: 34px; height: 34px; border: 0; border-radius: 9px;
+        background: #f3f4f6; color: #4b5563; font-size: 16px;
+    }
+    .toolbar.mobile-open { padding-top: 52px; }
+
+    .cat-import { gap: 6px; margin-bottom: 10px; }
+    .cat-import-label, .cat-import-hint { display: none; }
+    .cat-import .btn-imp, .cat-import .btn { flex: 1 1 auto; text-align: center; justify-content: center; font-size: 11px; }
+
+    #cats-form .cats-scroll { display: none; }
+    #cats-form .cats-tools { display: none; }
+    #cats-form .save-bar { display: none; }
+    .m-cat-list { display: block; }
+    .cats-legend { margin-top: 2px; font-size: 10.5px; }
+    .cats-legend > span { margin-right: 4px; }
+
+    .m-cat-card {
+        background: #fff; border: 1px solid #e4e9f0;
+        border-radius: 12px; padding: 10px 10px 9px;
+        margin-bottom: 8px; box-shadow: 0 1px 2px rgba(15,23,42,.035);
+    }
+    .m-cat-card.warn { border-left: 3px solid #f59e0b; }
+    .m-cat-head { display: flex; align-items: flex-start; gap: 8px; }
+    .m-cat-order {
+        width: 25px; height: 25px; flex: 0 0 auto;
+        border-radius: 7px; background: #f1f5f9; color: #64748b;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 10.5px; font-weight: 750;
+    }
+    .m-cat-title-wrap { flex: 1; min-width: 0; }
+    .m-cat-title { margin: 0; font-size: 15px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+    .m-cat-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+    .m-cat-badge {
+        border-radius: 5px; padding: 1px 5px;
+        background: #f1f5f9; color: #475569;
+        font-size: 10px; font-weight: 650;
+    }
+    .m-cat-badge.lap { background: #eff6ff; color: #1d4ed8; }
+    .m-cat-count {
+        min-width: 35px; flex: 0 0 auto; text-align: center;
+        border-radius: 7px; padding: 2px 5px;
+        background: #f3f4f6; color: #475569;
+        font-size: 11px; font-weight: 750;
+    }
+    .m-cat-count small { display: block; font-size: 8.5px; font-weight: 500; color: #94a3b8; }
+    .m-cat-count.few { background: #fff7ed; color: #b45309; }
+    .m-cat-count.few small { color: #b45309; }
+    .m-cat-count.empty { background: #fef2f2; color: #b91c1c; }
+    .m-cat-count.empty small { color: #b91c1c; }
+    .m-cat-warning {
+        margin: 7px 0 0 33px; color: #a16207;
+        font-size: 10.5px; line-height: 1.35;
+    }
+    .m-cat-warning b { font-weight: 650; }
+    .m-cat-actions { display: flex; align-items: center; gap: 6px; margin: 7px 0 0 33px; }
+    .m-cat-link {
+        height: 28px; padding: 0 8px;
+        border: 1px solid #dbe2ea; border-radius: 7px;
+        background: #fff; color: #475569;
+        font-size: 10.5px; font-weight: 550;
+        display: inline-flex; align-items: center; gap: 4px;
+        text-decoration: none;
+    }
+    .m-cat-more {
+        width: 28px; height: 28px; margin-left: auto;
+        border: 0; border-radius: 7px; background: transparent;
+        color: #94a3b8; font-size: 18px;
+    }
+    .m-cat-order-actions { display: none; gap: 3px; margin-left: auto; }
+    .m-cat-order-actions button {
+        width: 27px; height: 27px; border: 1px solid #dbe2ea;
+        border-radius: 6px; background: #fff; color: #64748b;
+    }
+    .reorder-mode .m-cat-order-actions { display: flex; }
+    .reorder-mode .m-cat-more { display: none; }
 }
 </style>
 
@@ -846,6 +1179,214 @@ body.modal-open { overflow: hidden; }
         updateButton();
         if (!openBtn.disabled) openBtn.click();
     }
+})();
+</script>
+
+<script>
+/* Мобильная страница категорий */
+(function () {
+    const list = document.getElementById('m-cat-list');
+    const addSheet = document.getElementById('mobile-cat-add-sheet');
+    const overlay = document.getElementById('cat-sheet-overlay');
+    const addBtn = document.getElementById('mobile-cat-add');
+    const addClose = document.getElementById('mobile-cat-add-close');
+    const addCancel = document.getElementById('mobile-cat-add-cancel');
+    const orderBtn = document.getElementById('mobile-cat-order');
+    const editSheet = document.getElementById('cat-edit-sheet');
+    if (!list || !addSheet) return;
+
+    function openAdd() {
+        addSheet.hidden = false;
+        if (overlay) overlay.hidden = false;
+        document.body.classList.add('modal-open');
+        const first = addSheet.querySelector('input[name="name"]');
+        if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 60);
+    }
+    function closeAdd() {
+        addSheet.hidden = true;
+        if (overlay) overlay.hidden = true;
+        document.body.classList.remove('modal-open');
+        if (addBtn) addBtn.focus();
+    }
+    if (addBtn) addBtn.addEventListener('click', openAdd);
+    if (addClose) addClose.addEventListener('click', closeAdd);
+    if (addCancel) addCancel.addEventListener('click', closeAdd);
+    if (overlay) overlay.addEventListener('click', () => {
+        if (!addSheet.hidden) closeAdd();
+        closeEdit();
+    });
+
+    // Редактирование категории в нижней шторке.
+    let currentCard = null;
+    const fId = document.getElementById('cat-edit-id');
+    const fName = document.getElementById('cat-edit-name');
+    const fLaps = document.getElementById('cat-edit-laps');
+    const fLap = document.getElementById('cat-edit-lap');
+    const fM = document.getElementById('cat-edit-m');
+    const fF = document.getElementById('cat-edit-f');
+    const fAge = document.getElementById('cat-edit-age');
+    const fSort = document.getElementById('cat-edit-sort');
+    const fHint = document.getElementById('cat-edit-age-hint');
+    const fCount = document.getElementById('cat-edit-count');
+    const fWarning = document.getElementById('cat-edit-warning');
+    const statusEl = document.getElementById('cat-edit-status');
+
+    function setStatus(text, kind) {
+        statusEl.textContent = text || '';
+        statusEl.className = 'cat-sheet-status ' + (kind || '');
+    }
+    function openEdit(card) {
+        currentCard = card;
+        fId.value = card.dataset.id;
+        fName.value = card.dataset.name || '';
+        fLaps.value = card.dataset.laps || '1';
+        fLap.value = card.dataset.lapId || (fLap.options[0] && fLap.options[0].value) || '';
+        fM.checked = (card.dataset.gender || '').split(',').indexOf('M') !== -1;
+        fF.checked = (card.dataset.gender || '').split(',').indexOf('F') !== -1;
+        fAge.value = card.dataset.ageRange || '';
+        fSort.value = card.dataset.sort || '';
+        fHint.textContent = card.dataset.ageHint || '';
+        fCount.textContent = 'В категории: ' + (card.dataset.count || '0') + ' участник(ов)';
+        const warning = card.querySelector('.m-cat-warning');
+        if (warning) {
+            fWarning.textContent = warning.textContent.trim();
+            fWarning.hidden = false;
+        } else {
+            fWarning.hidden = true;
+        }
+        setStatus('', '');
+        editSheet.hidden = false;
+        document.body.classList.add('modal-open');
+    }
+    function closeEdit() {
+        editSheet.hidden = true;
+        currentCard = null;
+        document.body.classList.remove('modal-open');
+    }
+    document.getElementById('cat-edit-close').addEventListener('click', closeEdit);
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (!editSheet.hidden) closeEdit();
+        else if (!addSheet.hidden) closeAdd();
+    });
+
+    list.addEventListener('click', e => {
+        if (e.target.closest('a, button')) return;
+        const card = e.target.closest('.m-cat-card');
+        if (card) openEdit(card);
+    });
+    list.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('.m-cat-card');
+        if (!card) return;
+        e.preventDefault();
+        openEdit(card);
+    });
+    list.querySelectorAll('[data-cat-edit]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            openEdit(btn.closest('.m-cat-card'));
+        });
+    });
+
+    // Степперы в шторке.
+    document.querySelectorAll('.cat-stepper [data-cat-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const input = btn.parentElement.querySelector('input');
+            const current = parseInt(input.value, 10) || 0;
+            input.value = Math.max(0, current + parseInt(btn.dataset.catStep, 10));
+        });
+    });
+
+    document.getElementById('cat-edit-save').addEventListener('click', () => {
+        if (!currentCard) return;
+        const body = new FormData();
+        body.append('cat_id', currentCard.dataset.id);
+        body.append('name', fName.value.trim());
+        body.append('laps', fLaps.value);
+        body.append('sort', fSort.value);
+        body.append('lap_type_id', fLap.value);
+        body.append('age_range', fAge.value.trim());
+        if (fM.checked) body.append('gender', 'M');
+        if (fF.checked) body.append('gender', 'F');
+        setStatus('Сохраняем…', '');
+        fetch(document.getElementById('cats-form').dataset.autosaveUrl, {
+            method: 'POST', body: body,
+            headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store'
+        }).then(r => r.json()).then(data => {
+            if (!data.ok) {
+                setStatus(data.error || 'Не удалось сохранить', 'err');
+                return;
+            }
+            currentCard.dataset.name = fName.value.trim();
+            currentCard.dataset.laps = fLaps.value;
+            currentCard.dataset.lapId = fLap.value;
+            currentCard.dataset.gender = (fM.checked ? 'M' : '') + (fF.checked ? (fM.checked ? ',F' : 'F') : '');
+            currentCard.dataset.ageRange = fAge.value.trim();
+            currentCard.dataset.sort = fSort.value;
+            currentCard.querySelector('.m-cat-title').textContent = fName.value.trim();
+            const meta = currentCard.querySelector('.m-cat-meta');
+            meta.innerHTML = '';
+            const lapOption = fLap.options[fLap.selectedIndex];
+            [fLaps.value + ' кр.', (fAge.value.trim() || 'без возраста'), (fM.checked && fF.checked ? 'М/Ж' : (fM.checked ? 'М' : 'Ж'))].forEach(t => {
+                const s = document.createElement('span');
+                s.className = 'm-cat-badge' + (t === fLaps.value + ' кр.' ? ' lap' : '');
+                s.textContent = t;
+                meta.appendChild(s);
+            });
+            if (data.age_hint) fHint.textContent = data.age_hint;
+            setStatus('Сохранено', 'ok');
+            setTimeout(closeEdit, 350);
+        }).catch(() => setStatus('Нет связи с сервером', 'err'));
+    });
+
+    document.getElementById('cat-edit-delete').addEventListener('click', async () => {
+        if (!currentCard) return;
+        if (!confirm('Удалить категорию «' + currentCard.dataset.name + '»?')) return;
+        try {
+            const resp = await fetch(currentCard.dataset.delUrl, { method: 'POST', cache: 'no-store' });
+            if (resp.ok || resp.redirected) location.reload();
+            else setStatus('Не удалось удалить', 'err');
+        } catch (e) { setStatus('Нет связи с сервером', 'err'); }
+    });
+
+    // Режим порядка и стрелки вверх/вниз.
+    if (orderBtn) {
+        orderBtn.addEventListener('click', () => {
+            const on = list.classList.toggle('reorder-mode');
+            orderBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            orderBtn.textContent = on ? 'Готово' : 'Порядок';
+        });
+    }
+    async function reorder(card, direction) {
+        const cards = [...list.querySelectorAll('.m-cat-card')];
+        const index = cards.indexOf(card);
+        const target = index + direction;
+        if (target < 0 || target >= cards.length) return;
+        const moved = cards.splice(index, 1)[0];
+        cards.splice(target, 0, moved);
+        const ids = cards.map(c => c.dataset.id);
+        const url = document.getElementById('cats-table').dataset.reorderUrl;
+        const body = new FormData();
+        body.append('order', ids.join(','));
+        try {
+            const r = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch' } });
+            const data = await r.json();
+            if (!data.ok) throw new Error(data.message || 'Ошибка');
+            location.reload();
+        } catch (e) {
+            // без перезагрузки — просто возвращаем порядок
+            location.reload();
+        }
+    }
+    list.addEventListener('click', e => {
+        const up = e.target.closest('[data-cat-up]');
+        const down = e.target.closest('[data-cat-down]');
+        if (!up && !down) return;
+        e.stopPropagation();
+        const card = e.target.closest('.m-cat-card');
+        reorder(card, up ? -1 : 1);
+    });
 })();
 </script>
 

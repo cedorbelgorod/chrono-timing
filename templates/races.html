@@ -8,11 +8,18 @@
     {% set comp_nav_active = 'races' %}
     {% include '_competition_nav.html' %}
 
+    <div class="mobile-race-toolbar">
+        <button type="button" class="btn btn-primary" id="mobile-new-start">＋ Новый старт</button>
+    </div>
+
     {# ==================== СОЗДАНИЕ СТАРТА ==================== #}
         {# ==================== СОЗДАНИЕ СТАРТА ==================== #}
     <div class="create-heat" id="create-heat">
         <div class="ch-head">
-            <h3>➕ Новый старт <span class="ch-chip">№ {{ next_heat_number }}</span></h3>
+            <div class="ch-head-top">
+                <h3>➕ Новый старт <span class="ch-chip">№ {{ next_heat_number }}</span></h3>
+                <button type="button" class="ch-close" id="ch-close" title="Закрыть">✕</button>
+            </div>
             <div class="ch-hint">
                 Категория участвует только в одном старте. Снятая галочка у участника — это DNS.
             </div>
@@ -52,7 +59,6 @@
                         <div class="ch-quick">
                             <button type="button" class="btn-ghost" data-q="all">Все</button>
                             <button type="button" class="btn-ghost" data-q="none">Никого</button>
-                            <button type="button" class="btn-ghost" data-q="rfid">Только с меткой</button>
                         </div>
                     </div>
                     <div id="ch-people-list" class="ch-people-list"></div>
@@ -66,10 +72,6 @@
                     <span>🏁 Финиш после лидера</span>
                 </label>
                 {% endif %}
-                <label class="ch-switch">
-                    <input type="checkbox" name="auto_enabled" value="1" id="ch-auto" {% if heat_defaults.auto_enabled %}checked{% endif %}>
-                    <span>📡 Автохронометраж</span> <small>RFID</small>
-                </label>
                 <label class="ch-switch">
                     <span>Минимальный круг</span>
                     <input type="number" class="ch-num" name="min_lap_time" value="{{ heat_defaults.min_lap_time }}" min="0" step="1">
@@ -92,7 +94,7 @@
                 <div class="ch-summary" id="ch-summary"></div>
                 <div class="ch-actions">
                     <button type="button" class="btn-ghost" id="ch-toggle-params"
-                            title="Показать или скрыть настройки создаваемого старта: финиш после лидера, автохронометраж, минимальный круг">Параметры ▾</button>
+                            title="Показать или скрыть настройки создаваемого старта: финиш после лидера, минимальный круг">Параметры ▾</button>
                     <button type="submit" name="start_now" value="0" class="ch-secondary" id="ch-btn-create" disabled>Создать</button>
                     <button type="submit" name="start_now" value="1" class="ch-primary" id="ch-btn-start" disabled>Создать и начать</button>
                 </div>
@@ -133,6 +135,8 @@
         Выберите соревнование, чтобы начать.
     </div>
 {% endif %}
+
+<div class="race-sheet-overlay" id="race-sheet-overlay" hidden></div>
 
 {# ==================== ДИАЛОГ ПРАВКИ ФИНИША ==================== #}
 <div id="lap-dialog" class="fd-overlay" hidden>
@@ -251,6 +255,24 @@
 .ch-cat-meta { color: #6b7280; font-size: 12px; white-space: nowrap; }
 .ch-cat-actions { display: flex; gap: 6px; margin-top: 10px; }
 
+.ch-cat-group { margin: 0 0 10px; }
+.ch-cat-group-head {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; margin-bottom: 5px;
+    border: 1px solid #dbeafe; border-radius: 7px;
+    background: #f8fbff;
+}
+.ch-cat-group-title { color: #1d4ed8; font-size: 12px; font-weight: 750; }
+.ch-cat-group-meta { color: #94a3b8; font-size: 10.5px; }
+.ch-cat-group-pick {
+    margin-left: auto; padding: 3px 6px;
+    border: 1px solid #bfdbfe; border-radius: 5px;
+    background: #fff; color: #1d4ed8;
+    font-family: inherit; font-size: 10px; font-weight: 650;
+    white-space: nowrap;
+}
+.ch-cat-group-pick:disabled { opacity: .5; cursor: default; }
+
 .ch-people { padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
 .ch-people-head { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .ch-search { flex: 1 1 220px; }
@@ -283,14 +305,6 @@
 .ch-person .num { color: #6b7280; font-variant-numeric: tabular-nums; font-size: 13px; }
 .ch-person .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-person .name small { color: #9ca3af; font-weight: 400; }
-.ch-badge-rfid {
-    background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
-    border-radius: 999px; padding: 0 7px; font-size: 11px; white-space: nowrap;
-}
-.ch-badge-norfid {
-    background: #fffbeb; color: #b45309; border: 1px solid #fde68a;
-    border-radius: 999px; padding: 0 7px; font-size: 11px; white-space: nowrap;
-}
 .ch-empty { color: #6b7280; text-align: center; padding: 44px 12px; font-size: 14px; }
 
 .ch-cp-params { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0 0; border-top: 1px solid #eef0f3; margin-top: 4px; }
@@ -403,6 +417,13 @@
 .heat-cats { color: #4b5563; font-size: 14px; }
 .heat-start { color: #4b5563; font-size: 14px; }
 .heat-progress { color: #92400e; font-size: 13px; font-weight: 600; }
+.heat-race-timer {
+    display: inline-flex; align-items: center;
+    padding: 2px 8px; border-radius: 6px;
+    background: #fffbeb; border: 1px solid #fcd34d;
+    color: #92400e; font-size: 14px; font-weight: 700;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+}
 
 .heat-actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
@@ -560,6 +581,121 @@
 .fd-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
 .fd-actions .btn-save { background: #16a34a; padding: 8px 18px; font-weight: 600; }
 .fd-actions .btn-save:hover { background: #15803d; }
+
+/* ── мобильный «Новый старт» и нижняя шторка создания ─────────── */
+.mobile-race-toolbar { display: none; }
+.ch-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ch-close { display: none; }
+.race-sheet-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(15, 23, 42, .45);
+}
+.race-sheet-overlay[hidden] { display: none; }
+
+@media (max-width: 900px) {
+    .mobile-race-toolbar { display: block; margin: 4px 0 10px; }
+    .mobile-race-toolbar .btn { width: 100%; min-height: 40px; font-size: 14px; }
+    .ch-close {
+        display: inline-flex;
+        align-items: center; justify-content: center;
+        width: 34px; height: 34px; flex: 0 0 auto;
+        border: 0; border-radius: 9px;
+        background: #f3f4f6; color: #4b5563;
+        font-size: 16px;
+    }
+
+    /* форма создания на телефоне — нижняя шторка */
+    .create-heat {
+        position: fixed;
+        left: 0; right: 0; bottom: 0;
+        top: auto;
+        max-height: 92vh;
+        overflow-y: auto;
+        z-index: 80;
+        margin: 0;
+        border-radius: 18px 18px 0 0;
+        border-left: 0;
+        box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+        display: none;
+    }
+    .create-heat.mobile-open { display: block; }
+    .ch-head { padding: 14px 14px 10px; }
+    .ch-name-row { padding: 12px 14px; }
+    .ch-name input { max-width: 100%; }
+    .ch-body { grid-template-columns: 1fr; min-height: 0; }
+    .ch-cats { border-right: 0; border-bottom: 1px solid #e5e7eb; }
+    .ch-people { padding: 12px 14px; }
+    .ch-people-head { display: none; }
+    .ch-params {
+        margin: 0 14px 10px;
+        padding: 10px 11px;
+        border: 1px solid #bfdbfe;
+        border-radius: 10px;
+        background: #f8fbff;
+        gap: 10px 18px;
+        scroll-margin-top: 12px;
+    }
+    .ch-params:not([hidden]) { animation: ch-params-in .16s ease-out; }
+    @keyframes ch-params-in {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .ch-params .ch-switch { font-size: 13px; }
+    .ch-foot {
+        display: flex; flex-direction: column; gap: 8px;
+        position: sticky; bottom: 0; z-index: 2;
+        background: #fff;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+        border-top: 1px solid #e5e7eb;
+    }
+    .ch-actions { width: 100%; flex-wrap: nowrap; gap: 5px; }
+    .ch-actions > button {
+        flex: 1 1 auto; min-width: 0;
+        padding: 8px 5px; font-size: 11.5px;
+        white-space: nowrap;
+    }
+    .ch-summary { width: 100%; font-size: 12px; flex: 0 0 auto; }
+
+    /* карточки стартов */
+    .heat-card { padding: 12px 11px; margin-bottom: 10px; }
+    .heat-header { gap: 7px; margin-bottom: 9px; }
+    .collapse-btn { padding: 4px 5px; }
+    #heats-list .heat-title-input { font-size: 16px; min-width: 0; max-width: 100%; width: 100%; }
+    .badge { font-size: 10.5px; padding: 2px 8px; }
+    .heat-cats, .heat-start { font-size: 12px; }
+    .heat-race-timer { font-size: 12px; padding: 1px 6px; }
+    .heat-startlist { font-size: 11px; padding: 4px 7px; }
+    .heat-body { overflow-x: auto; }
+    .heat-actions { gap: 6px; }
+    .btn-start { width: 100%; min-height: 42px; }
+
+    /* таблицы стартов на телефоне — карточками */
+    .heat-body table, .heat-body tbody, .heat-body tr, .heat-body td { display: block; width: 100%; }
+    .heat-body thead { display: none; }
+    .heat-body tr {
+        border: 1px solid #e5e7eb; border-radius: 9px;
+        padding: 8px 10px; margin-bottom: 6px; background: #fff;
+    }
+    .heat-body td {
+        display: flex; align-items: center; gap: 10px;
+        padding: 3px 0; border: none;
+    }
+    .heat-body td::before {
+        content: attr(data-label);
+        flex: 0 0 88px;
+        color: #6b7280; font-size: 10.5px;
+        text-transform: uppercase; letter-spacing: .03em;
+    }
+    .heat-body td[data-label=""]::before { content: ""; flex-basis: 0; }
+    .heat-body td > details { width: 100%; }
+    .heat-body td > select, .heat-body td > input { max-width: 100%; }
+    .so-head { gap: 6px; }
+    .so-sort { flex-wrap: wrap; gap: 4px; }
+    .so-key { padding: 4px 8px; font-size: 11px; }
+    .so-start-at { flex-wrap: wrap; width: 100%; }
+    .so-start-at input { width: 100%; }
+    .so-table td { padding: 4px 10px; }
+}
 </style>
 
 <script>
@@ -947,36 +1083,91 @@ function initCreateHeat() {
         renderCats(); renderPeople(); renderSummary();
     }
 
+    function catLapKey(cat) {
+        return cat.lap_type_id != null ? 'lap-' + cat.lap_type_id : 'lap-none';
+    }
+
+    function makeCatButton(cat) {
+        const used = cat.heat_number != null;
+        const on = selected.has(cat.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ch-cat' + (on ? ' on' : '');
+        btn.disabled = used;
+
+        const box = document.createElement('span');
+        box.className = 'ch-box';
+        box.textContent = '✓';
+
+        const name = document.createElement('span');
+        name.className = 'ch-cat-name';
+        name.textContent = cat.name;
+
+        const meta = document.createElement('span');
+        meta.className = 'ch-cat-meta';
+        meta.textContent = used ? ('в старте № ' + cat.heat_number)
+            : cat.people.length + ' уч. · ' + cat.laps + ' кр.';
+
+        btn.append(box, name, meta);
+        if (!used) btn.addEventListener('click', () => toggleCat(cat));
+        return btn;
+    }
+
     function renderCats() {
         catList.innerHTML = '';
-        // пустые категории, которых ещё нет в стартах, не показываем —
-        // они только занимают место и выбрать их всё равно нельзя
-        cats.filter(cat => cat.heat_number != null || cat.people.length > 0).forEach(cat => {
-            const used = cat.heat_number != null;
-            const on = selected.has(cat.id);
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'ch-cat' + (on ? ' on' : '');
-            btn.disabled = used;
-
-            const box = document.createElement('span');
-            box.className = 'ch-box';
-            box.textContent = '✓';
-
-            const name = document.createElement('span');
-            name.className = 'ch-cat-name';
-            name.textContent = cat.name;
-
-            const meta = document.createElement('span');
-            meta.className = 'ch-cat-meta';
-            meta.textContent = used ? ('в старте № ' + cat.heat_number)
-                : cat.people.length + ' уч. · ' + cat.laps + ' кр.';
-
-            btn.append(box, name, meta);
-            if (!used) btn.addEventListener('click', () => toggleCat(cat));
-            catList.appendChild(btn);
+        // Пустые категории, которых ещё нет в стартах, не показываем.
+        const visible = cats.filter(cat => cat.heat_number != null || cat.people.length > 0);
+        const groups = new Map();
+        visible.forEach(cat => {
+            const key = catLapKey(cat);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(cat);
         });
+
+        groups.forEach(items => {
+            const group = document.createElement('div');
+            group.className = 'ch-cat-group';
+
+            const head = document.createElement('div');
+            head.className = 'ch-cat-group-head';
+
+            const title = document.createElement('span');
+            title.className = 'ch-cat-group-title';
+            title.textContent = items[0].lap_name || 'Круг не задан';
+
+            const available = items.filter(c => c.heat_number == null && c.people.length);
+            const picked = available.filter(c => selected.has(c.id)).length;
+            const meta = document.createElement('span');
+            meta.className = 'ch-cat-group-meta';
+            meta.textContent = available.length
+                ? (picked ? picked + ' из ' + available.length : available.length + ' кат.')
+                : 'всё в стартах';
+
+            const pick = document.createElement('button');
+            pick.type = 'button';
+            pick.className = 'ch-cat-group-pick';
+            pick.disabled = !available.length;
+            const allPicked = available.length && picked === available.length;
+            pick.textContent = available.length ? (allPicked ? 'Снять группу' : 'Выбрать группу') : '—';
+            pick.addEventListener('click', () => {
+                available.forEach(c => {
+                    if (allPicked) {
+                        selected.delete(c.id);
+                        c.people.forEach(p => active.delete(p.id));
+                    } else {
+                        selected.add(c.id);
+                        c.people.forEach(p => active.add(p.id));
+                    }
+                });
+                render();
+            });
+
+            head.append(title, meta, pick);
+            group.appendChild(head);
+            items.forEach(cat => group.appendChild(makeCatButton(cat)));
+            catList.appendChild(group);
+        });
+
         counter.textContent = selected.size + ' из ' + availableCats().length;
     }
 
@@ -1034,11 +1225,7 @@ function initCreateHeat() {
                     name.appendChild(meta);
                 }
 
-                const badge = document.createElement('span');
-                badge.className = p.rfid ? 'ch-badge-rfid' : 'ch-badge-norfid';
-                badge.textContent = p.rfid ? 'RFID' : 'нет метки';
-
-                row.append(cb, num, name, badge);
+                row.append(cb, num, name);
                 peopleList.appendChild(row);
             });
         });
@@ -1055,9 +1242,9 @@ function initCreateHeat() {
 
     function renderSummary() {
         const total = selectedCats().reduce((s, c) => s + c.people.length, 0);
-        let act = 0, noRfid = 0;
+        let act = 0;
         selectedCats().forEach(c => c.people.forEach(p => {
-            if (active.has(p.id)) { act++; if (!p.rfid) noRfid++; }
+            if (active.has(p.id)) act++;
         }));
 
         const parts = [
@@ -1065,7 +1252,6 @@ function initCreateHeat() {
             'участников: <b>' + act + '</b>',
             'DNS: <b>' + (total - act) + '</b>'
         ];
-        if (noRfid) parts.push('<span class="warn">без метки: ' + noRfid + '</span>');
         summaryEl.innerHTML = parts.join(' · ');
 
         btnCreate.disabled = act === 0;
@@ -1095,7 +1281,6 @@ function initCreateHeat() {
             selectedCats().forEach(c => c.people.forEach(p => {
                 if (mode === 'all') active.add(p.id);
                 else if (mode === 'none') active.delete(p.id);
-                else if (p.rfid) active.add(p.id);
                 else active.delete(p.id);
             }));
             renderPeople(); renderSummary();
@@ -1510,6 +1695,72 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.addEventListener('DOMContentLoaded', window.initHeatAutosave);
+})();
+</script>
+<script>
+/* Мобильная страница старта: шторка создания нового старта. */
+(function () {
+    const createHeat = document.getElementById('create-heat');
+    const overlay = document.getElementById('race-sheet-overlay');
+    const openBtn = document.getElementById('mobile-new-start');
+    const closeBtn = document.getElementById('ch-close');
+    if (!createHeat || !openBtn) return;
+
+    function open() {
+        createHeat.classList.add('mobile-open');
+        if (overlay) overlay.hidden = false;
+        document.body.classList.add('modal-open');
+        const first = createHeat.querySelector('input[name="name"]');
+        if (first) setTimeout(function () { try { first.focus(); } catch (e) {} }, 60);
+        requestAnimationFrame(fitActionRow);
+    }
+    function close() {
+        createHeat.classList.remove('mobile-open');
+        if (overlay) overlay.hidden = true;
+        document.body.classList.remove('modal-open');
+        openBtn.focus();
+    }
+
+    openBtn.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (overlay) overlay.addEventListener('click', close);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && createHeat.classList.contains('mobile-open')) close();
+    });
+
+    // Параметры старта — сверху, сразу под названием, а не под участниками.
+    const params = document.getElementById('ch-params');
+    const nameRow = createHeat.querySelector('.ch-name-row');
+    function placeParams() {
+        if (!params || !nameRow) return;
+        if (window.matchMedia('(max-width: 900px)').matches) {
+            nameRow.insertAdjacentElement('afterend', params);
+        }
+    }
+    placeParams();
+    const paramsToggle = document.getElementById('ch-toggle-params');
+    if (paramsToggle && params) {
+        paramsToggle.addEventListener('click', function () {
+            if (!params.hidden) {
+                setTimeout(function () {
+                    params.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 30);
+            }
+        });
+    }
+
+    // Если три кнопки не помещаются в одну строку — убираем «Создать и начать».
+    const actions = createHeat.querySelector('.ch-actions');
+    const startBtn = document.getElementById('ch-btn-start');
+    function fitActionRow() {
+        if (!actions || !startBtn) return;
+        startBtn.style.display = '';
+        if (actions.scrollWidth > actions.clientWidth + 1) {
+            startBtn.style.display = 'none';
+        }
+    }
+    fitActionRow();
+    window.addEventListener('resize', fitActionRow);
 })();
 </script>
 {% endblock %}

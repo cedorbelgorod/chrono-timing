@@ -6,13 +6,15 @@
 
 Запуск: `python app.py` (сервер — `chrono/server.py`).
 """
+import gzip
 import logging
 import os
+import time
 import secrets
 import sys
 from datetime import timedelta
 
-from flask import Flask
+from flask import Flask, g, request
 
 # На Windows консоль/pipe может быть в cp1252 — эмодзи в print() не должны
 # ронять запуск приложения. Принудительно используем UTF-8 с заменой символов.
@@ -36,6 +38,7 @@ from chrono.views import (  # noqa: E402
     auth as auth_views, auto as auto_views, catalog as catalog_views, checkpoints as checkpoints_views,
     manage as manage_views, manual as manual_views, public as public_views,
     offline as offline_views, penalties as penalties_views,
+    integration as integration_views,
     laps as laps_views, races as races_views, registration as registration_views,
     results as results_views, sync as sync_views, update as update_views,
     users as users_views,
@@ -71,6 +74,11 @@ logging.getLogger('werkzeug').propagate = False
 # тела вынесены в chrono.auth / chrono.logging_setup / chrono.catalog.
 
 @app.before_request
+def _start_request_timer():
+    g._started_at = time.perf_counter()
+
+
+@app.before_request
 def _require_auth():
     return require_auth_hook()
 
@@ -83,8 +91,35 @@ def _log_request(response):
 @app.after_request
 def _cache_headers(response):
     # динамические страницы не кэшируем, чтобы WebView не показывал чужую/старую сессию
-    if response.mimetype == 'text/html':
+    if response.mimetype == 'text/html' and not response.headers.get('Cache-Control'):
         response.headers['Cache-Control'] = 'no-store, max-age=0'
+    return response
+
+
+@app.after_request
+def _gzip_response(response):
+    """Сжимаем крупные HTML/JSON: результаты весят сотни килобайт."""
+    if (response.status_code != 200 or response.direct_passthrough
+            or response.mimetype not in ('text/html', 'application/json',
+                                         'application/javascript', 'image/svg+xml')):
+        return response
+    if 'gzip' not in (request.accept_encodings or ''):
+        return response
+    if response.headers.get('Content-Encoding'):
+        return response
+    try:
+        data = response.get_data()
+    except Exception:
+        return response
+    if len(data) < 1024:
+        return response
+    packed = gzip.compress(data, compresslevel=5)
+    if len(packed) >= len(data):
+        return response
+    response.set_data(packed)
+    response.headers['Content-Encoding'] = 'gzip'
+    response.headers['Vary'] = 'Accept-Encoding'
+    response.headers['Content-Length'] = str(len(packed))
     return response
 
 
@@ -105,7 +140,7 @@ def _inject_competition():
 _VIEW_MODULES = (
     auth_views, manage_views, users_views, registration_views, catalog_views, checkpoints_views, laps_views,
     races_views, results_views, auto_views, manual_views, public_views, penalties_views,
-    offline_views, update_views, sync_views,
+    offline_views, update_views, sync_views, integration_views,
 )
 for _views in _VIEW_MODULES:
     for _rule, _endpoint, _view, _methods in _views.RULES:

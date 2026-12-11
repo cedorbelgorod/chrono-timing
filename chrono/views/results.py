@@ -17,6 +17,7 @@ from chrono.timing import (_build_results_detail)
 from chrono.catalog import (_to_float)
 from chrono.penalties import has_penalties
 from chrono.results_helpers import (
+    _paginate_details, get_cached_chart_data,
     _build_chart_data, _build_protocol, _fetch_weather, _geocode_city, _prepare_results_data,
     _results_response, _save_proto_settings,
 )
@@ -40,6 +41,16 @@ def results_details():
     conn = get_db()
     try:
         _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
+        try:
+            page = max(1, request.args.get('page', 1, type=int) or 1)
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            per_page = int(request.args.get('per_page', '25'))
+        except (TypeError, ValueError):
+            per_page = 50
+        per_page = 1000 if per_page >= 1000 else max(10, min(500, per_page))
+        details, _, _, _ = _paginate_details(details, page, per_page)
         resp = make_response(render_template('_results_details.html', details=details,
                                              has_penalties=has_penalties(conn, cid)))
         heat = (info or {}).get('heat') or {}
@@ -58,8 +69,7 @@ def results_chart():
         return jsonify({'categories': [], 'title': ''})
     conn = get_db()
     try:
-        _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
-        return jsonify(_build_chart_data(conn, details, info))
+        return jsonify(get_cached_chart_data(conn, cid, target, include_auto))
     finally:
         conn.close()
 
@@ -314,8 +324,6 @@ def summary_page():
         s['unfinished'] = s['running'] + s['lapped']
 
         issues = [
-            {'label': 'Участники без RFID-метки', 'count': s['participants'] - s['tagged'],
-             'url': url_for('participants_list', cid=cid)},
             {'label': 'Пустые категории', 'count': s['empty_categories'],
              'url': url_for('categories_list', cid=cid)},
             {'label': 'Старты без участников',

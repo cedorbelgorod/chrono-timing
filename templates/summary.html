@@ -20,19 +20,12 @@
         <span class="kpi-sub">{{ s.finished_share }}% от стартовавших</span>
         <span class="bar"><i style="width: {{ s.finished_share }}%"></i></span>
     </div>
-    <div class="kpi accent">
-        <span class="kpi-num">{{ s.auto_share }}%</span>
-        <span class="kpi-lbl">отметок от RFID</span>
-        <span class="kpi-sub">{{ s.auto_laps }} из {{ s.marks }}</span>
-        <span class="bar"><i style="width: {{ s.auto_share }}%"></i></span>
-    </div>
 </div>
 
 <div class="groups">
     <section class="grp">
         <h3>Участники</h3>
         <div class="row"><span class="lbl">Заявлено</span><span class="val">{{ s.participants }}</span></div>
-        <div class="row"><span class="lbl">С RFID-меткой</span><span class="val">{{ s.tagged }} <small>{{ s.tagged_share }}%</small></span></div>
         <div class="row"><span class="lbl">Мужчины / женщины</span><span class="val">{{ s.male }} / {{ s.female }}</span></div>
         <div class="row"><span class="lbl">Категорий</span><span class="val">{{ s.categories }}</span></div>
         {% if s.empty_categories %}
@@ -62,7 +55,6 @@
     <section class="grp">
         <h3>Отметки времени</h3>
         <div class="row"><span class="lbl">Всего отметок</span><span class="val">{{ s.marks }}</span></div>
-        <div class="row"><span class="lbl">Авто (RFID)</span><span class="val">{{ s.auto_laps }} <small>{{ s.auto_share }}%</small></span></div>
         <div class="row"><span class="lbl">Ручных</span><span class="val">{{ s.manual_laps }}</span></div>
         <div class="row"><span class="lbl">Последняя отметка</span><span class="val mono">{{ s.last_mark[11:19] if s.last_mark else '—' }}</span></div>
     </section>

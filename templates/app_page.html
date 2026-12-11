@@ -18,7 +18,7 @@
         <a class="btn btn-primary" href="{{ url_for('app_download') }}">⬇ Скачать APK</a>
         <span class="hint" style="margin-left:10px">Android 5.0 и новее</span>
         <p style="margin-top:12px">
-            <a class="btn btn-ghost" href="{{ url_for('downloads_page') }}">💻 Пакеты для сервера (Windows / Docker)</a>
+            <a class="btn btn-ghost app-server-pack" href="{{ url_for('downloads_page') }}">💻 Пакеты для сервера (Windows / Docker)</a>
         </p>
     </div>
 </div>
@@ -38,13 +38,14 @@
     <ul class="steps">
         <li><b>Офлайн.</b> Если связь пропала, КРУГ/ФИНИШ работают как обычно: отметки
             копятся в очереди и синхронизируются при возврате сети. Undo/DNF — только онлайн.</li>
-        <li><b>Закрыли приложение без сервера?</b> При следующем запуске откроется последняя
-            офлайн-сессия; данные сохраняются.</li>
-        <li><b>Внутри приложения нет меню и переходов</b> на другие разделы (RFID, результаты, настройки):
+        <li><b>Закрыли приложение без сервера?</b> При следующем запуске приложение останется
+            на экране выбора сервера. Офлайн-сессию можно открыть вручную кнопкой
+            «Продолжить офлайн».</li>
+        <li><b>Внутри приложения нет меню и переходов</b> на другие разделы (результаты, настройки):
             открыт только экран хронометража, чтобы судья случайно не ушёл с рабочего экрана.</li>
         <li>Кнопка «Назад» в приложении работает как в браузере.</li>
-        <li><b>Сервер и логин</b> вводятся на экране входа и запоминаются; пароль — по галочке.
-            Если сервер переехал, укажите новый адрес на экране входа.</li>
+        <li><b>Серверы, логины и пароли</b> сохраняются отдельно для каждого сервера.
+            Сервер можно выбрать из списка или сменить кнопкой «Сменить сервер».</li>
     </ul>
 </section>
 
@@ -63,5 +64,18 @@
 .card { background: #fff; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .card h3 { margin: 0 0 10px; font-size: 15px; color: #374151; }
 .steps { margin: 0 0 0 18px; padding: 0; font-size: 14px; line-height: 1.8; color: #374151; }
+/* На странице приложения ссылки на разделы хронометража не нужны. */
+header nav { display: none !important; }
+.app-hero .app-server-pack {
+    background: rgba(255,255,255,.10);
+    border-color: rgba(255,255,255,.55);
+    color: #fff;
+    font-weight: 600;
+}
+.app-hero .app-server-pack:hover {
+    background: rgba(255,255,255,.18);
+    border-color: #fff;
+    color: #fff;
+}
 </style>
 {% endblock %}

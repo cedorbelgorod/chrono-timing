@@ -39,13 +39,6 @@
             {% endif %}
         </select>
 
-        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;
-                      padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; background:#fff; font-size:14px;">
-            <input type="checkbox" id="auto-chk" {% if include_auto %}checked{% endif %}
-                   onchange="document.getElementById('auto-val').value = this.checked ? '1' : '0'; this.form.submit();">
-            <input type="hidden" name="include_auto" id="auto-val" value="{{ '1' if include_auto else '0' }}">
-            Учитывать автохронометраж
-        </label>
 
         {% if target %}
             {% if public_view %}
@@ -69,12 +62,12 @@
     <div class="empty">Выберите старт или категорию для детализации.</div>
 {% else %}
 
-    {% if chart_data and chart_data.categories %}
+    {% if chart_available %}
     <section class="card race-chart-card" id="race-chart">
         <div class="card-head">
             <h3>График гонки</h3>
             <div class="rc-controls">
-                {% if chart_data.categories|length > 1 %}
+                {% if details|length > 1 %}
                 <select id="race-chart-mode" aria-label="Просмотр"></select>
                 {% endif %}
                 <label class="rc-check"><input type="checkbox" id="race-chart-robust"> Убирать выбросы</label>
@@ -94,10 +87,26 @@
             <div class="rc-outliers" id="race-chart-outliers"></div>
         </div>
     </section>
-    <script>window.RACE_CHART_DATA = {{ chart_data|tojson }};
+    <script>
     window.RACE_CHART_API = {{ (url_for('public_results_chart', slug=public_slug) if public_view else url_for('results_chart'))|tojson }};
-    window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target, 'include_auto': '1' if include_auto else '0'}|tojson }};</script>
-    <script src="{{ url_for('static', filename='race-chart.js') }}"></script>
+    window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target, 'include_auto': '1' if include_auto else '0'}|tojson }};
+    (function () {
+        const q = new URLSearchParams(window.RACE_CHART_QUERY).toString();
+        const src = {{ url_for('static', filename='race-chart.js')|tojson }};
+        fetch(window.RACE_CHART_API + '?' + q, {credentials: 'same-origin'})
+            .then(function (r) { if (!r.ok) throw new Error('chart ' + r.status); return r.json(); })
+            .then(function (data) {
+                window.RACE_CHART_DATA = data;
+                const s = document.createElement('script');
+                s.src = src;
+                document.body.appendChild(s);
+            })
+            .catch(function () {
+                const note = document.getElementById('race-chart-note');
+                if (note) note.textContent = 'Не удалось загрузить график. Таблица результатов доступна ниже.';
+            });
+    })();
+    </script>
     {% endif %}
 
     <div id="results-head">
@@ -118,9 +127,31 @@
     {% endif %}
     </div>
 
+    {% if pagination and pagination.total > pagination.per_page %}
+    <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
+        <span style="color:#6b7280;font-size:13px">Показано {{ pagination.start }}–{{ pagination.end }} из {{ pagination.total }}</span>
+        {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
+        {% for p in pagination.links %}
+            {% if p.current %}<b style="padding:4px 8px">{{ p.n }}</b>{% else %}<a class="btn-ghost" href="{{ p.url }}">{{ p.n }}</a>{% endif %}
+        {% endfor %}
+        {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
+        <span style="color:#9ca3af;font-size:12px">на странице:</span>
+        {% for z in pagination.size_links %}
+            {% if z.current %}<b style="font-size:12px">{{ z.label }}</b>{% else %}<a class="btn-ghost" style="padding:3px 7px" href="{{ z.url }}">{{ z.label }}</a>{% endif %}
+        {% endfor %}
+        {% if pagination.all_url %}<a class="btn-ghost" href="{{ pagination.all_url }}">Все</a>{% endif %}
+    </div>
+    {% endif %}
     <div id="results-container">
         {% include '_results_details.html' %}
     </div>
+    {% if pagination and pagination.total > pagination.per_page %}
+    <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
+        <span style="color:#6b7280;font-size:13px">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
+        {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
+        {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
+    </div>
+    {% endif %}
 
 {% endif %}
 
@@ -165,6 +196,19 @@
 .row-lapped { background: #fffbeb; }
 .row-dns    { background: #f3f4f6; color: #6b7280; }
 
+
+.rt-num { font-weight: 700; }
+.rt-center { text-align: center; }
+.rt-muted { color: #6b7280; }
+.rt-muted-small { color: #6b7280; font-size: 12px; }
+.rt-gap { text-align: right; color: #b45309; }
+.rt-total { text-align: right; font-weight: 700; }
+.rt-total-ok { color: #16a34a; }
+.rt-total-other { color: #4b5563; }
+.rt-source { font-size: 11px; font-weight: 700; color: #b45309; }
+.rt-source-auto { color: #0e7490; }
+.rt-split { color: #6b7280; font-size: 12px; }
+.rt-dash { color: #d1d5db; }
 </style>
 
 {% if target %}
@@ -177,6 +221,8 @@
     const TARGET = {{ target|tojson }};
     const DETAILS_URL = {{ (url_for('public_results_details', slug=public_slug) if public_view else url_for('results_details'))|tojson }};
     const INCLUDE_AUTO = {{ 'true' if include_auto else 'false' }};
+    const PAGE = {{ pagination.page if pagination else 1 }};
+    const PER_PAGE = {{ pagination.per_page if pagination else 0 }};
     let isFetching = false;
     let lastHtml = container ? container.innerHTML.trim() : '';
 
@@ -188,7 +234,7 @@
 
         try {
             const resp = await fetch(
-                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}`,
+                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}&page=${PAGE}&per_page=${PER_PAGE}`,
                 { cache: 'no-store' });
             if (resp.ok) {
                 const heatStatus = resp.headers.get('X-Heat-Status');

@@ -24,6 +24,7 @@ def auto_page():
     try:
         competition = _get_competition(conn)
         cid = competition['id']
+        return redirect(url_for('integration_page', cid=cid))
         heats, rows, selected_heat_id, selected_heat = [], [], None, None
         if competition:
             heats = conn.execute("""
@@ -58,6 +59,13 @@ def auto_device_page():
     settings = {k: get_cached_setting(k, RFID_DEFAULTS[k]) for k in RFID_DEFAULTS}
     with _swrfid_status_lock: swrfid_snapshot = dict(_swrfid_status)
     cid = request.args.get('cid', type=int)
+    if not cid:
+        _conn = get_db()
+        try:
+            cid = _get_competition(_conn)['id']
+        finally:
+            _conn.close()
+    return redirect(url_for('integration_page', cid=cid))
     ports = []
     try:
         from serial.tools import list_ports

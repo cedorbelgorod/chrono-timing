@@ -53,6 +53,8 @@ def races_page():
             used_map = {r['category_id']: r['heat_number'] for r in conn.execute(
                 'SELECT hc.category_id, h.heat_number FROM heat_categories hc JOIN heats h ON h.id = hc.heat_id WHERE h.competition_id = ?',
                 (selected_cid,)).fetchall()}
+            lap_names = {r['id']: r['name'] for r in conn.execute(
+                'SELECT id, name FROM lap_types WHERE competition_id = ?', (selected_cid,)).fetchall()}
             tags_by_number = _tags_by_number(conn, selected_cid)
             for c in conn.execute('SELECT * FROM categories WHERE competition_id = ? ORDER BY COALESCE(sort_order, id), name', (selected_cid,)).fetchall():
                 cd = dict(c)
@@ -74,6 +76,8 @@ def races_page():
                 'rating_column': rating_column,
                 'categories': [{
                     'id': cd['id'], 'name': cd['name'], 'laps': cd['laps_total'],
+                    'lap_type_id': cd['lap_type_id'],
+                    'lap_name': lap_names.get(cd['lap_type_id'], 'Круг не задан'),
                     'heat_number': cd['heat_number'],
                     'people': [{'id': p['id'], 'number': p['number'], 'name': p['full_name'],
                                 'year': p['birth_year'],

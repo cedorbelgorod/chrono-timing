@@ -398,14 +398,26 @@ def _count_races(races):
     return counts
 
 def _assign_category_gaps(races):
-    """Проставляет gap_display/gap_kind внутри одной категории: лидер + отставание от него.
+    """Проставляет gap_display/gap_kind внутри одной категории.
 
-    DNF и ещё едущие не имеют конечного sort_time — для них отставание не считаем,
-    иначе inf попадает в format_secs_short (OverflowError).
+    Для финишировавших сравниваем итоговое время, для едущих — время
+    прохождения последнего общего круга. DNF/DNS и участники без кругов
+    отставание не получают.
     """
-    def finished(r):
+    def has_time(r):
         st = r.get('sort_time')
-        return r.get('status') == 'ok' and st is not None and math.isfinite(st)
+        return st is not None and math.isfinite(st)
+
+    def finished(r):
+        return r.get('status') == 'ok' and has_time(r)
+
+    def elapsed_at(r, lap_no):
+        """Накопленное время на общем круге (1-based)."""
+        laps = r.get('laps') or []
+        if lap_no < 1 or lap_no > len(laps):
+            return None
+        value = laps[lap_no - 1].get('elapsed_seconds')
+        return value if value is not None and math.isfinite(value) else None
 
     leader = None
     for r in races:
@@ -422,6 +434,10 @@ def _assign_category_gaps(races):
                 better = True
             elif finished(r) and finished(leader) and r['sort_time'] < leader['sort_time']:
                 better = True
+            elif (not finished(r) and not finished(leader)
+                  and has_time(r) and has_time(leader)
+                  and r['sort_time'] < leader['sort_time']):
+                better = True
         if better:
             leader = r
 
@@ -429,19 +445,34 @@ def _assign_category_gaps(races):
     for r in races:
         gap, kind = '', ''
         status = r.get('status')
-        if leader and r['laps'] and status in ('ok', 'lapped'):
+        if leader and r['laps'] and status in ('ok', 'running', 'lapped'):
             if r['id'] == leader['id']:
                 if leader_ok:
                     gap, kind = 'лидер', 'leader'
+                else:
+                    gap, kind = 'лидер', 'leader-running'
             else:
-                lap_diff = len(leader['laps']) - len(r['laps'])
-                if lap_diff > 0:
-                    gap, kind = f'+{lap_diff} кр.', 'laps'
+                if status == 'running' and not finished(r):
+                    # Для едущих сравниваем последний общий круг, а не
+                    # количество кругов: иначе отставший на круг получает
+                    # бессмысленное «+1 кр.» вместо реального времени.
+                    common_laps = min(len(leader['laps']), len(r['laps']))
+                    leader_elapsed = elapsed_at(leader, common_laps)
+                    r_elapsed = elapsed_at(r, common_laps)
+                    if leader_elapsed is not None and r_elapsed is not None:
+                        diff = r_elapsed - leader_elapsed
+                        if diff >= 0.05:
+                            gap = f'+{diff:.1f}' if diff < 60 else '+' + format_secs_short(diff)
+                            kind = 'time'
                 elif leader_ok and finished(r):
                     diff = r['sort_time'] - leader['sort_time']
                     if diff >= 0.05:
                         gap = f'+{diff:.1f}' if diff < 60 else '+' + format_secs_short(diff)
                         kind = 'time'
+                else:
+                    lap_diff = len(leader['laps']) - len(r['laps'])
+                    if lap_diff > 0:
+                        gap, kind = f'+{lap_diff} кр.', 'laps'
         r['gap_display'] = gap
         r['gap_kind'] = kind
     return races
@@ -883,8 +914,14 @@ def _build_races_heats(conn, cid):
         hd['races_total'] = sum(1 for r in hd['races'] if r['status'] != 'dns')
         hd['races_finished'] = sum(1 for r in hd['races'] if r['status'] in ('ok', 'dnf', 'lapped'))
         if h['started_at']:
-            st = datetime.fromisoformat(h['started_at']); hd['started_display'] = st.strftime('%H:%M:%S'); hd['started_dt_local'] = st.strftime('%Y-%m-%dT%H:%M:%S')
-        else: hd['started_display'] = None; hd['started_dt_local'] = None
+            st = datetime.fromisoformat(h['started_at'])
+            hd['started_display'] = st.strftime('%H:%M:%S')
+            hd['started_dt_local'] = st.strftime('%Y-%m-%dT%H:%M:%S')
+            hd['started_epoch_ms'] = int(st.timestamp() * 1000)
+        else:
+            hd['started_display'] = None
+            hd['started_dt_local'] = None
+            hd['started_epoch_ms'] = None
         hd['running_list'] = [{'id': r['id'], 'number': r['number'], 'name': r['full_name'],
                                'laps': len(r['laps']), 'total': r['laps_total']}
                               for r in hd['races'] if r['status'] == 'running']
@@ -982,4 +1019,41 @@ def _build_heat_view(conn, h):
     hd['running_list'] = [{'id': r['id'], 'number': r['number'], 'name': r['full_name'],
                            'laps': len(r['laps']), 'total': r['laps_total']}
                           for r in prepared if r['status'] == 'running']
+    hd['started_epoch_ms'] = None
+    hd['race_elapsed_ms'] = None
+    hd['race_elapsed_display'] = None
+    if hd.get('started_at'):
+        try:
+            started = datetime.fromisoformat(hd['started_at'])
+            hd['started_epoch_ms'] = int(started.timestamp() * 1000)
+            finished_at = hd.get('finished_at')
+            if hd.get('status') == 'finished':
+                # Берём финиш последнего участника, а не момент, когда
+                # система закрыла старт: он может быть на секунду позже.
+                finish_times = []
+                for x in prepared:
+                    if x.get('status') == 'ok' and x.get('finish_time'):
+                        try:
+                            finish_times.append(datetime.fromisoformat(x['finish_time']))
+                        except (TypeError, ValueError):
+                            pass
+                if finish_times:
+                    end = max(finish_times)
+                elif finished_at:
+                    end = datetime.fromisoformat(finished_at)
+                else:
+                    end = datetime.now()
+            else:
+                end = datetime.now()
+            # Округляем так же, как format_secs() в результатах участников,
+            # иначе итог гонки может быть на секунду меньше последнего финиша.
+            elapsed_secs = max(0, int(round((end - started).total_seconds())))
+            hd['race_elapsed_ms'] = elapsed_secs * 1000
+            hd['race_elapsed_display'] = (
+                f'{elapsed_secs // 3600:02d}:'
+                f'{(elapsed_secs % 3600) // 60:02d}:'
+                f'{elapsed_secs % 60:02d}'
+            )
+        except (TypeError, ValueError):
+            pass
     return hd

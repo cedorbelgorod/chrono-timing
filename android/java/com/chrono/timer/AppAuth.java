@@ -16,6 +16,7 @@ import java.net.URLEncoder;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,9 @@ import javax.net.ssl.X509TrustManager;
 
 /** Вход из приложения: проверка сервера, список соревнований и авторизация. */
 public class AppAuth {
+
+    private static final java.util.Map<String, java.util.Map<String, String>> COOKIE_JAR =
+            new HashMap<String, java.util.Map<String, String>>();
 
     public static class Comp {
         public String slug;
@@ -44,6 +48,67 @@ public class AppAuth {
         public boolean ok;
         public String base;
         public String error;
+        public double serverEpoch;
+        public String serverTime = "";
+    }
+
+    private static String cookieHost(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            return u.getHost() == null ? "" : u.getHost();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String nativeCookieHeader(String url) {
+        String host = cookieHost(url);
+        if (host.isEmpty()) return "";
+        synchronized (COOKIE_JAR) {
+            java.util.Map<String, String> jar = COOKIE_JAR.get(host);
+            if (jar == null || jar.isEmpty()) return "";
+            StringBuilder out = new StringBuilder();
+            for (String name : jar.keySet()) {
+                if (out.length() > 0) out.append("; ");
+                out.append(name).append('=').append(jar.get(name));
+            }
+            return out.toString();
+        }
+    }
+
+    private static void saveNativeCookie(String url, String header) {
+        if (header == null) return;
+        String host = cookieHost(url);
+        if (host.isEmpty()) return;
+        String pair = header.split(";", 2)[0].trim();
+        int eq = pair.indexOf('=');
+        if (eq <= 0) return;
+        String name = pair.substring(0, eq);
+        String value = pair.substring(eq + 1);
+        boolean expired = header.toLowerCase().contains("max-age=0")
+                || header.toLowerCase().contains("expires=thu, 01 jan 1970");
+        synchronized (COOKIE_JAR) {
+            java.util.Map<String, String> jar = COOKIE_JAR.get(host);
+            if (jar == null) {
+                jar = new HashMap<String, String>();
+                COOKIE_JAR.put(host, jar);
+            }
+            if (expired) jar.remove(name);
+            else jar.put(name, value);
+        }
+    }
+
+    private static void syncCookiesToWebView(String url) {
+        String host = cookieHost(url);
+        if (host.isEmpty()) return;
+        synchronized (COOKIE_JAR) {
+            java.util.Map<String, String> jar = COOKIE_JAR.get(host);
+            if (jar == null) return;
+            for (String name : jar.keySet()) {
+                CookieManager.getInstance().setCookie(url, name + "=" + jar.get(name) + "; Path=/");
+            }
+        }
+        CookieManager.getInstance().flush();
     }
 
     public static String normalize(String raw) {
@@ -132,6 +197,19 @@ public class AppAuth {
                 out.error = "Сервер ответил " + r.code;
                 return out;
             }
+
+            // Время сервера для предупреждения о рассинхронизации часов.
+            try {
+                Resp timeResp = request("GET", out.base + "/api/offline/time", null, null);
+                if (timeResp.code == 200) {
+                    JSONObject timeObj = new JSONObject(timeResp.body);
+                    out.serverEpoch = timeObj.optDouble("server_epoch", 0);
+                    out.serverTime = timeObj.optString("server_time", "");
+                }
+            } catch (Exception ignored) {
+            }
+
+            syncCookiesToWebView(out.base);
             CookieManager.getInstance().flush();
             out.ok = true;
             return out;
@@ -185,10 +263,15 @@ public class AppAuth {
                 conn.setConnectTimeout(connectMs);
                 conn.setReadTimeout(readMs);
                 conn.setRequestProperty("Accept", "application/json, text/html");
-                String cookie = CookieManager.getInstance().getCookie(currentUrl);
-                if (cookie != null && !cookie.isEmpty()) {
-                    conn.setRequestProperty("Cookie", cookie);
+                StringBuilder cookie = new StringBuilder();
+                String nativeCookie = nativeCookieHeader(currentUrl);
+                if (!nativeCookie.isEmpty()) cookie.append(nativeCookie);
+                String webCookie = CookieManager.getInstance().getCookie(currentUrl);
+                if (webCookie != null && !webCookie.isEmpty()) {
+                    if (cookie.length() > 0) cookie.append("; ");
+                    cookie.append(webCookie);
                 }
+                if (cookie.length() > 0) conn.setRequestProperty("Cookie", cookie.toString());
                 if ("POST".equals(currentMethod)) {
                     conn.setDoOutput(true);
                     if (contentType != null) conn.setRequestProperty("Content-Type", contentType);
@@ -232,6 +315,7 @@ public class AppAuth {
             for (Map.Entry<String, List<String>> entry : conn.getHeaderFields().entrySet()) {
                 if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())) continue;
                 for (String value : entry.getValue()) {
+                    saveNativeCookie(url, value);
                     String cookie = value.split(";", 2)[0];
                     if (!cookie.isEmpty()) CookieManager.getInstance().setCookie(url, cookie);
                 }

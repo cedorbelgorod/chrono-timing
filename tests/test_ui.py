@@ -32,9 +32,9 @@ class UiButtonsTest(ChronoTestCase):
     def test_toolbar_buttons_use_common_classes(self):
         self.login_admin()
         cid = self.comp['id']
-        tags = self.client.get(f'/competitions/{cid}/tags').get_data(as_text=True)
-        self.assertIn('class="btn btn-sm btn-ghost"', tags)
-        self.assertIn('class="btn btn-primary"', tags)
+        tags = self.client.get(f'/competitions/{cid}/integration').get_data(as_text=True)
+        self.assertIn('class="btn btn-ghost btn-sm"', tags)
+        self.assertIn('class="btn btn-primary btn-sm"', tags)
         regs = self.client.get('/registrations').get_data(as_text=True)
         self.assertIn('btn btn-sm btn-ghost', regs)
 
@@ -207,6 +207,6 @@ class UiTerminologyTest(ChronoTestCase):
     def test_heading_without_emoji(self):
         self.login_admin()
         cid = self.comp['id']
-        html = self.client.get(f'/competitions/{cid}/tags').get_data(as_text=True)
-        self.assertIn('<h2>Метки', html)
+        html = self.client.get(f'/competitions/{cid}/integration').get_data(as_text=True)
+        self.assertIn('Интеграция с Атохронометражем', html)
         self.assertNotIn('<h2>📡', html)

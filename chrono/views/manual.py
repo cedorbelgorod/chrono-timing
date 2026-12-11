@@ -2,6 +2,9 @@
 """Маршруты ручного хронометража и табло старта."""
 
 import sqlite3
+import threading
+import time
+from collections import deque
 from datetime import datetime, timedelta
 
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
@@ -15,6 +18,33 @@ from chrono.timing import (
 from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _push_manual_log)
 from chrono.checkpoints import (allowed_checkpoints, can_use_checkpoint, heat_checkpoint_ids,
                                 lap_for_checkpoint, last_split, user_checkpoint_ids)
+
+
+_MARK_LOCK = threading.Lock()
+_MARK_HISTORY = {}
+MARK_RATE_LIMIT = 10
+
+
+def _allow_marks(key, count=1):
+    """Не более MARK_RATE_LIMIT отметок в секунду на одного судью."""
+    now = time.monotonic()
+    with _MARK_LOCK:
+        q = _MARK_HISTORY.setdefault(key, deque())
+        while q and now - q[0] >= 1.0:
+            q.popleft()
+        if len(q) + max(1, count) > MARK_RATE_LIMIT:
+            return False
+        q.extend([now] * max(1, count))
+        if len(_MARK_HISTORY) > 512:
+            for k in list(_MARK_HISTORY):
+                if not _MARK_HISTORY[k]:
+                    _MARK_HISTORY.pop(k, None)
+        return True
+
+
+def reset_mark_limits():
+    with _MARK_LOCK:
+        _MARK_HISTORY.clear()
 
 
 def manual_page():
@@ -386,6 +416,22 @@ def manual_action():
         dropped = len(numbers) - len(unique)
         is_mass = len(unique) > 1
 
+        rate_key = (cid, judge_id or judge or 'anon')
+        if not _allow_marks(rate_key, len(unique)):
+            msg = f'Не более {MARK_RATE_LIMIT} отметок в секунду'
+            last = {'ok': False, 'number': number_str, 'message': msg,
+                    'time': _now.strftime('%H:%M:%S'), 'action_ts': _now.isoformat(),
+                    'is_finish': False, 'rate_limited': True}
+            with conn:
+                _log_timing(conn, 'manual', 'lap', False, reason=msg,
+                            competition_id=cid, number=number_str, user_login=judge)
+            session['manual_last'] = last
+            _push_manual_log(last)
+            if request.form.get('json') == '1':
+                return jsonify(last), 429
+            flash(msg, 'error')
+            return back()
+
         results = []
         for index, number in enumerate(unique):
             results.append(_manual_record(conn, cid, number,
@@ -565,6 +611,21 @@ def manual_checkpoint_action():
         for n in numbers:
             if n not in unique:
                 unique.append(n)
+        rate_key = (cid, judge_id or judge or 'anon', 'checkpoint')
+        if not _allow_marks(rate_key, len(unique)):
+            msg = f'Не более {MARK_RATE_LIMIT} отметок в секунду'
+            last = {'ok': False, 'number': number_str, 'message': msg,
+                    'time': now.strftime('%H:%M:%S'), 'action_ts': now.isoformat(),
+                    'is_finish': False, 'is_finish_lap': False, 'rate_limited': True}
+            with conn:
+                _log_timing(conn, 'manual', 'checkpoint', False, reason=msg,
+                            competition_id=cid, number=number_str, user_login=judge)
+            session['manual_last'] = last
+            _push_manual_log(last)
+            if request.form.get('json') == '1':
+                return jsonify(last), 429
+            flash(msg, 'error')
+            return back()
         results = [_manual_checkpoint_record(conn, cid, number, checkpoint_id,
                                              now + timedelta(seconds=0.1 * i),
                                              judge, judge_id, is_admin)

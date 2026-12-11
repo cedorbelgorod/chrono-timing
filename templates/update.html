@@ -5,26 +5,46 @@
 
 <div class="card">
     <p>Установленная версия: <b>{{ current_version }}</b> ({{ build_date }}).</p>
-    <p>Источник обновлений: <code>https://hrono.cedor.ru/releases/latest.json</code>.</p>
-    <button type="button" class="btn btn-primary" id="check-update">Проверить обновление</button>
+    <div class="form-row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <label for="update-source"><b>Сервер обновлений:</b></label>
+        <select id="update-source" style="min-width:260px">
+            {% for s in sources %}
+            <option value="{{ s }}" {% if s == selected_source %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+        <button type="button" class="btn btn-ghost" id="save-source">Сохранить</button>
+    </div>
+    <p style="color:#6b7280;margin-top:8px">
+        Для теста выберите <code>test.hrono.cedor.ru</code>, для production — <code>hrono.cedor.ru</code>.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" class="btn btn-primary" id="check-update">Проверить обновление</button>
+        <button type="button" class="btn btn-primary" id="apply-update" style="display:none">⬆ Установить обновление</button>
+    </div>
     <div id="update-result" style="margin-top:12px"></div>
 </div>
 
 <section class="card">
-    <h3>Как обновляться</h3>
-    <p><b>Windows:</b> закройте приложение и запустите <code>update.ps1</code> из папки установки.
-        Скрипт проверит версию, скачает ZIP с hrono.cedor.ru, проверит SHA-256 и заменит код.
-        Базы и логи остаются на месте.</p>
-    <p><b>Linux / Docker:</b> запустите <code>bash update.sh</code>. Скрипт скачает архив,
-        проверит SHA-256, пересоберёт контейнер; данные в <code>/opt/chrono-data</code> сохраняются.</p>
+    <h3>Как это работает</h3>
+    <p>Кнопка «Установить обновление» скачивает пакет с выбранного сервера, проверяет SHA-256,
+        заменяет код и перезапускает сервис. Базы, соревнования, сертификаты и логи остаются на месте.</p>
+    <p><b>Windows:</b> приложение закроется/перезапустится; после обновления обновите страницу.</p>
+    <p><b>Linux:</b> сервис перезапускается автоматически; данные в <code>/opt/chrono</code>
+        сохраняются.</p>
+    <p><b>Docker:</b> приложение передаёт пакет host-агенту, агент пересобирает compose.
+        Данные в томе <code>/data</code> сохраняются.</p>
     <p><a href="{{ url_for('downloads_page') }}">Скачать пакеты вручную →</a></p>
 </section>
 
 <script>
 (function () {
-    const btn = document.getElementById('check-update');
+    const sourceSel = document.getElementById('update-source');
+    const saveBtn = document.getElementById('save-source');
+    const checkBtn = document.getElementById('check-update');
+    const applyBtn = document.getElementById('apply-update');
     const box = document.getElementById('update-result');
-    if (!btn || !box) return;
+    if (!sourceSel || !checkBtn || !box) return;
+    let latest = null;
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -32,31 +52,98 @@
         });
     }
 
-    btn.addEventListener('click', async function () {
-        btn.disabled = true;
+    async function saveSource() {
+        const resp = await fetch('/api/update/source', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({source: sourceSel.value})
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || 'Не удалось сохранить источник');
+        box.innerHTML = 'Источник сохранён: <b>' + esc(data.source) + '</b>.';
+    }
+
+    saveBtn.addEventListener('click', async function () {
+        saveBtn.disabled = true;
+        try { await saveSource(); }
+        catch (e) { box.innerHTML = '<span style="color:#b91c1c">' + esc(e.message) + '</span>'; }
+        finally { saveBtn.disabled = false; }
+    });
+
+    checkBtn.addEventListener('click', async function () {
+        checkBtn.disabled = true;
+        applyBtn.style.display = 'none';
         box.textContent = 'Проверяю…';
         try {
-            const resp = await fetch('/api/update/check', { cache: 'no-store' });
+            const resp = await fetch('/api/update/check?source=' + encodeURIComponent(sourceSel.value), {cache: 'no-store'});
             const data = await resp.json();
             if (!data.ok) {
                 box.innerHTML = '<span style="color:#b91c1c">' + esc(data.error || 'Не удалось проверить обновления') + '</span>';
                 return;
             }
-            const latest = data.latest;
+            latest = data.latest;
             if (!data.update_available) {
-                box.innerHTML = 'Установлена актуальная версия <b>' + esc(data.current) + '</b>.';
+                box.innerHTML = 'Установлена актуальная версия <b>' + esc(data.current) + '</b> с сервера <b>' + esc(data.source) + '</b>.';
                 return;
             }
             const m = data.manifest || {};
             let html = '<p>Доступна версия <b>' + esc(latest) + '</b> (сейчас ' + esc(data.current) + ').</p>';
             if (m.notes) html += '<p>' + esc(m.notes) + '</p>';
-            if (m.windows) html += '<p><a class="btn btn-primary" href="' + esc(m.windows.url) + '">⬇ Windows ZIP</a></p>';
-            if (m.docker) html += '<p><a class="btn btn-primary" href="' + esc(m.docker.url) + '">⬇ Linux/Docker TAR.GZ</a></p>';
+            if (m.windows) html += '<p><a class="btn btn-ghost" href="' + esc(m.windows.url) + '">⬇ Windows ZIP</a></p>';
+            if (m.docker) html += '<p><a class="btn btn-ghost" href="' + esc(m.docker.url) + '">⬇ Linux/Docker TAR.GZ</a></p>';
             box.innerHTML = html;
+            applyBtn.style.display = '';
         } catch (e) {
             box.innerHTML = '<span style="color:#b91c1c">Нет связи с сервером обновлений</span>';
         } finally {
-            btn.disabled = false;
+            checkBtn.disabled = false;
+        }
+    });
+
+    async function pollStatus() {
+        for (let i = 0; i < 90; i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            try {
+                const r = await fetch('/api/update/status', {cache: 'no-store'});
+                const st = await r.json();
+                if (st.pending) continue;
+                if (st.ok) {
+                    box.innerHTML = '<p><b>Обновление установлено: ' + esc(st.version || '') + '</b></p>' +
+                        '<p>Страница перезагрузится.</p>';
+                    setTimeout(() => location.reload(), 2000);
+                    return;
+                }
+                box.innerHTML = '<span style="color:#b91c1c">' + esc(st.error || st.message || 'Ошибка обновления') + '</span>';
+                return;
+            } catch (e) { /* агент ещё перезапускает контейнер */ }
+        }
+        box.innerHTML = '<span style="color:#b45309">Обновление ещё выполняется. Проверьте версию позже.</span>';
+    }
+
+    applyBtn.addEventListener('click', async function () {
+        if (!confirm('Установить обновление ' + (latest || '') + '? Приложение перезапустится.')) return;
+        applyBtn.disabled = true;
+        checkBtn.disabled = true;
+        box.textContent = 'Скачиваю и проверяю обновление…';
+        try {
+            const resp = await fetch('/api/update/apply', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({source: sourceSel.value})
+            });
+            const data = await resp.json();
+            if (!data.ok) {
+                box.innerHTML = '<span style="color:#b91c1c">' + esc(data.error || 'Ошибка обновления') + '</span>';
+                return;
+            }
+            box.innerHTML = '<p><b>' + esc(data.message) + '</b></p>' +
+                '<p>Ожидаю завершения обновления…</p>';
+            if (data.queued) pollStatus();
+        } catch (e) {
+            box.innerHTML = '<span style="color:#b91c1c">Не удалось запустить обновление</span>';
+        } finally {
+            applyBtn.disabled = false;
+            checkBtn.disabled = false;
         }
     });
 })();

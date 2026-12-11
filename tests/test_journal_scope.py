@@ -37,9 +37,9 @@ class AutoLogScopeTest(ChronoTestCase):
         rfid._auto_log.clear()
         rfid._push_auto_log({'ok': True, 'number': 1, 'message': 'Круг 1/1 (авто)'}, key)
         rfid._push_auto_log({'ok': True, 'number': 2, 'message': 'ЧУЖОЙ ЖУРНАЛ'}, '/tmp/other.db')
-        html = self.client.get('/auto').get_data(as_text=True)
-        self.assertIn('Круг 1/1 (авто)', html)
-        self.assertNotIn('ЧУЖОЙ ЖУРНАЛ', html)
+        resp = self.client.get('/auto')
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/integration', resp.headers['Location'])
 
     def test_auto_log_endpoint_filtered(self):
         self.login_admin()

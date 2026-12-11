@@ -3,6 +3,13 @@
 {% else %}
     <div class="fs-heat-title">
         {{ heat.name or ('Старт №' ~ heat.heat_number) }}
+        {% if heat.status in ('running', 'finished') and heat.race_elapsed_ms is not none %}
+        <span class="fs-race-timer {{ 'fs-race-timer-ok' if heat.status == 'finished' }}"
+              data-elapsed-ms="{{ heat.race_elapsed_ms }}"
+              data-timer-key="{{ heat.id }}-{{ heat.started_epoch_ms }}"
+              {% if heat.status == 'finished' %}data-timer-static="1"{% endif %}
+              title="{{ 'Длительность гонки' if heat.status == 'finished' else 'Сколько прошло с момента старта' }}">{{ heat.race_elapsed_display or '00:00:00' }}</span>
+        {% endif %}
         <span class="fs-heat-stat">{{ heat.finished_count }} из {{ heat.total }} финишировали</span>
     </div>
 
@@ -14,6 +21,7 @@
             </div>
             <table class="fs-table">
                 <colgroup>
+                    <col class="col-pos">
                     <col class="col-num">
                     <col class="col-name">
                     <col class="col-laps">
@@ -23,6 +31,7 @@
                 </colgroup>
                 <thead>
                     <tr>
+                        <th>Поз.</th>
                         <th>№</th>
                         <th>ФИО</th>
                         <th>Круги</th>
@@ -34,6 +43,13 @@
                 <tbody>
                 {% for r in c.races %}
                     <tr class="fs-row-{{ r.status }}">
+                        <td class="fs-pos">
+                            {% set pos = r.position_display %}
+                            <span class="fs-pos-badge{% if pos == 1 %} fs-medal-1{% elif pos == 2 %} fs-medal-2{% elif pos == 3 %} fs-medal-3{% endif %}"
+                                  {% if pos == 1 %}title="Золото"{% elif pos == 2 %}title="Серебро"{% elif pos == 3 %}title="Бронза"{% endif %}>
+                                {{ pos or '—' }}
+                            </span>
+                        </td>
                         <td class="fs-num">{{ r.number_display }}</td>
                         <td class="fs-name">{{ r.full_name }}</td>
                         <td class="fs-laps">{{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}</td>
@@ -42,7 +58,11 @@
                                 <span class="fs-ok">{{ r.total_display }}</span>
                                 {% if r.penalty_display %}<small class="fs-penalty">{{ r.penalty_display }}</small>{% endif %}
                             {% elif r.status == 'running' %}
-                                <span class="fs-running">на дистанции</span>
+                                {% if r.laps %}
+                                    <span class="fs-running" title="Последний круг">{{ r.laps[-1].split_display }}</span>
+                                {% else %}
+                                    <span class="fs-running">на дистанции</span>
+                                {% endif %}
                             {% elif r.status == 'lapped' %}
                                 <span class="fs-lapped">+{{ r.laps_behind }} кр.</span>
                             {% elif r.status == 'dnf' %}
@@ -55,7 +75,7 @@
                                 —
                             {% endif %}
                         </td>
-                        <td class="fs-gap fs-gap-{{ r.gap_kind }}">
+                        <td class="fs-gap fs-gap-{{ r.gap_kind }} {{ 'fs-gap-ok' if r.status == 'ok' else 'fs-gap-running' }}">
                             {{ r.gap_display or '' }}
                         </td>
                         <td class="fs-eta">

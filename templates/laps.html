@@ -10,6 +10,11 @@
 </div>
 {% include '_competition_nav.html' %}
 
+<div class="m-lap-toolbar">
+    <button type="button" class="btn btn-primary" id="m-lap-add">＋ Круг</button>
+    <span class="save-status" id="lap-status-mobile"></span>
+</div>
+
 <form method="post" class="toolbar lap-add">
             <input type="hidden" name="action" value="add">
             <input class="lap-name" type="text" name="name" placeholder="Название круга" required>
@@ -57,9 +62,96 @@
             {% endfor %}
             </tbody>
         </table>
+
+<div class="m-lap-list" id="m-lap-list">
+    {% for lap in laps %}
+    <article class="m-lap-card"
+             data-id="{{ lap.id }}"
+             data-name="{{ lap.name|e }}"
+             data-length="{{ lap.length_km or '' }}"
+             data-hd="{{ lap.hd or '' }}"
+             data-ms="{{ lap.ms or '' }}"
+             data-ts="{{ lap.ts or '' }}"
+             data-used="{{ lap.used }}"
+             data-save-url="{{ url_for('laps_row_save', cid=competition.id) }}"
+             data-del-url="{{ url_for('laps_delete', cid=competition.id, lap_id=lap.id) }}">
+        <div class="m-lap-head">
+            <span class="m-lap-icon">◯</span>
+            <div class="m-lap-title-wrap">
+                <h3>{{ lap.name }}</h3>
+                <div class="m-lap-meta">
+                    {% if lap.length_km %}<span>{{ lap.length_km }} км</span>{% endif %}
+                    {% if lap.hd %}<span>HD {{ lap.hd }}</span>{% endif %}
+                    {% if lap.ms %}<span>МС {{ lap.ms }}</span>{% endif %}
+                    {% if lap.ts %}<span>ТС {{ lap.ts }}</span>{% endif %}
+                    {% if not lap.length_km and not lap.hd and not lap.ms and not lap.ts %}
+                    <span class="muted">Параметры не заданы</span>
+                    {% endif %}
+                </div>
+            </div>
+            <span class="m-lap-used">{{ lap.used }}<small>кат.</small></span>
+        </div>
+        <div class="m-lap-actions">
+            <button type="button" class="m-lap-edit">Изменить</button>
+            <button type="button" class="m-lap-del">Удалить</button>
+        </div>
+    </article>
+    {% endfor %}
+</div>
 {% else %}
 <div class="empty">Кругов пока нет.</div>
 {% endif %}
+
+<div class="lap-sheet-overlay" id="lap-sheet-overlay" hidden></div>
+
+<div class="lap-sheet" id="m-lap-add-sheet" hidden>
+    <form method="post">
+        <input type="hidden" name="action" value="add">
+        <div class="lap-sheet-head">
+            <b>Новый круг</b>
+            <button type="button" class="lap-sheet-close" id="m-lap-add-close" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="lap-sheet-body">
+            <label class="lap-fld"><span>Название</span>
+                <input type="text" name="name" placeholder="Например, Большой круг" required>
+            </label>
+            <label class="lap-fld"><span>Длина, км</span>
+                <input type="text" name="length_km" inputmode="decimal" placeholder="необязательно">
+            </label>
+            <div class="lap-fld-row">
+                <label class="lap-fld"><span>HD</span><input type="text" name="hd"></label>
+                <label class="lap-fld"><span>МС</span><input type="text" name="ms"></label>
+                <label class="lap-fld"><span>ТС</span><input type="text" name="ts"></label>
+            </div>
+        </div>
+        <div class="lap-sheet-foot">
+            <button type="button" class="lap-btn-ghost" id="m-lap-add-cancel">Отмена</button>
+            <button type="submit" class="lap-btn-primary">Добавить круг</button>
+        </div>
+    </form>
+</div>
+
+<div class="lap-sheet" id="m-lap-edit-sheet" hidden>
+    <div class="lap-sheet-head">
+        <b>Круг</b>
+        <button type="button" class="lap-sheet-close" id="m-lap-edit-close" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="lap-sheet-body">
+        <input type="hidden" id="m-lap-id">
+        <label class="lap-fld"><span>Название</span><input type="text" id="m-lap-name"></label>
+        <label class="lap-fld"><span>Длина, км</span><input type="text" id="m-lap-length" inputmode="decimal"></label>
+        <div class="lap-fld-row">
+            <label class="lap-fld"><span>HD</span><input type="text" id="m-lap-hd"></label>
+            <label class="lap-fld"><span>МС</span><input type="text" id="m-lap-ms"></label>
+            <label class="lap-fld"><span>ТС</span><input type="text" id="m-lap-ts"></label>
+        </div>
+        <div class="lap-status" id="m-lap-status"></div>
+    </div>
+    <div class="lap-sheet-foot">
+        <button type="button" class="lap-btn-danger" id="m-lap-delete">Удалить</button>
+        <button type="button" class="lap-btn-primary" id="m-lap-save">Сохранить</button>
+    </div>
+</div>
 
 <style>
 .lap-add { margin-bottom: 4px; }
@@ -69,6 +161,101 @@
 #laps-table .name-input { width: 100%; font-size: 15px; font-weight: 600; }
 #laps-table .num-input { width: 90px; text-align: center; }
 #laps-table .td-act { width: 1px; }
+
+.m-lap-toolbar { display: none; }
+.m-lap-list { display: none; }
+.lap-sheet-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(15, 23, 42, .45);
+}
+.lap-sheet-overlay[hidden] { display: none; }
+.lap-sheet {
+    position: fixed; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: 430px; max-height: 92vh;
+    overflow-y: auto; z-index: 80;
+    background: #fff; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+}
+.lap-sheet[hidden] { display: none; }
+.lap-sheet form { margin: 0; }
+.lap-sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 14px 16px; border-bottom: 1px solid #eef2f7;
+}
+.lap-sheet-head b { font-size: 16px; }
+.lap-sheet-close {
+    width: 34px; height: 34px; border: 0; border-radius: 9px;
+    background: #f3f4f6; color: #4b5563; font-size: 16px;
+}
+.lap-sheet-body { padding: 13px 16px; display: flex; flex-direction: column; gap: 10px; }
+.lap-fld { display: flex; flex-direction: column; gap: 4px; }
+.lap-fld > span {
+    color: #6b7280; font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .04em;
+}
+.lap-fld input {
+    width: 100%; padding: 8px 9px;
+    border: 1px solid #d1d5db; border-radius: 8px;
+    background: #fff; color: #111827; font-size: 14px;
+}
+.lap-fld input:focus {
+    outline: none; border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+}
+.lap-fld-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.lap-sheet-foot {
+    display: flex; gap: 8px; align-items: center;
+    padding: 11px 16px calc(15px + env(safe-area-inset-bottom));
+    border-top: 1px solid #eef2f7; background: #fafbfc;
+}
+.lap-btn-primary, .lap-btn-ghost, .lap-btn-danger {
+    height: 42px; border-radius: 9px; font-size: 13px; font-weight: 650;
+}
+.lap-btn-primary { flex: 1; border: 0; background: #2563eb; color: #fff; }
+.lap-btn-ghost { padding: 0 13px; border: 1px solid #dbe2ea; background: #fff; color: #475569; }
+.lap-btn-danger { padding: 0 12px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; }
+.lap-status { min-height: 17px; font-size: 12px; color: #6b7280; }
+.lap-status.ok { color: #047857; }
+.lap-status.err { color: #b91c1c; }
+
+@media (max-width: 900px) {
+    .m-lap-toolbar { display: flex; align-items: center; gap: 7px; margin: 4px 0 9px; }
+    .m-lap-toolbar .btn { flex: 1; min-height: 39px; }
+    .m-lap-toolbar .save-status { font-size: 11px; }
+    .lap-add, #laps-table, .table-tools { display: none; }
+    .m-lap-list { display: block; }
+    .m-lap-card {
+        background: #fff; border: 1px solid #e4e9f0;
+        border-radius: 11px; padding: 9px 10px;
+        margin-bottom: 7px; box-shadow: 0 1px 2px rgba(15,23,42,.035);
+    }
+    .m-lap-head { display: flex; align-items: flex-start; gap: 8px; }
+    .m-lap-icon {
+        width: 35px; height: 35px; flex: 0 0 auto;
+        border-radius: 9px; background: #eff6ff; color: #2563eb;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 19px;
+    }
+    .m-lap-title-wrap { flex: 1; min-width: 0; }
+    .m-lap-title-wrap h3 { margin: 0; font-size: 14.5px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+    .m-lap-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; color: #6b7280; font-size: 10.5px; }
+    .m-lap-meta span { background: #f1f5f9; border-radius: 4px; padding: 1px 4px; }
+    .m-lap-meta .muted { color: #94a3b8; background: transparent; padding: 0; }
+    .m-lap-used {
+        flex: 0 0 auto; min-width: 32px; text-align: center;
+        border-radius: 6px; background: #f1f5f9; color: #475569;
+        padding: 2px 4px; font-size: 10.5px; font-weight: 750;
+    }
+    .m-lap-used small { display: block; font-size: 8px; font-weight: 500; color: #94a3b8; }
+    .m-lap-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 7px; }
+    .m-lap-actions button {
+        height: 28px; padding: 0 8px;
+        border: 1px solid #dbe2ea; border-radius: 7px;
+        background: #fff; color: #475569; font-size: 10.5px;
+    }
+    .m-lap-actions .m-lap-del { color: #b91c1c; border-color: #fecaca; }
+}
 </style>
 
 <script>
@@ -138,6 +325,164 @@
             });
         }
     });
+})();
+</script>
+
+<script>
+/* Мобильные карточки кругов и шторки */
+(function () {
+    const list = document.getElementById('m-lap-list');
+    const addSheet = document.getElementById('m-lap-add-sheet');
+    const editSheet = document.getElementById('m-lap-edit-sheet');
+    const overlay = document.getElementById('lap-sheet-overlay');
+    const addBtn = document.getElementById('m-lap-add');
+    if (!addSheet || !editSheet) return;
+
+    let current = null;
+    const fId = document.getElementById('m-lap-id');
+    const fName = document.getElementById('m-lap-name');
+    const fLength = document.getElementById('m-lap-length');
+    const fHd = document.getElementById('m-lap-hd');
+    const fMs = document.getElementById('m-lap-ms');
+    const fTs = document.getElementById('m-lap-ts');
+    const editStatus = document.getElementById('m-lap-status');
+    const mobileStatus = document.getElementById('lap-status-mobile');
+
+    function setStatus(el, text, kind) {
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = (el === editStatus ? 'lap-status ' : 'save-status ') + (kind || '');
+    }
+    function show(sheet) {
+        addSheet.hidden = true;
+        editSheet.hidden = true;
+        sheet.hidden = false;
+        overlay.hidden = false;
+        document.body.classList.add('modal-open');
+    }
+    function close() {
+        addSheet.hidden = true;
+        editSheet.hidden = true;
+        overlay.hidden = true;
+        document.body.classList.remove('modal-open');
+    }
+    addBtn.addEventListener('click', () => {
+        show(addSheet);
+        const first = addSheet.querySelector('input[name="name"]');
+        if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 60);
+    });
+    document.getElementById('m-lap-add-close').addEventListener('click', close);
+    document.getElementById('m-lap-add-cancel').addEventListener('click', close);
+    document.getElementById('m-lap-edit-close').addEventListener('click', close);
+    overlay.addEventListener('click', close);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+    function fillCard(card, data) {
+        card.dataset.name = data.name;
+        card.dataset.length = data.length;
+        card.dataset.hd = data.hd;
+        card.dataset.ms = data.ms;
+        card.dataset.ts = data.ts;
+        card.querySelector('h3').textContent = data.name;
+        const meta = card.querySelector('.m-lap-meta');
+        meta.innerHTML = '';
+        const parts = [];
+        if (data.length) parts.push(data.length + ' км');
+        if (data.hd) parts.push('HD ' + data.hd);
+        if (data.ms) parts.push('МС ' + data.ms);
+        if (data.ts) parts.push('ТС ' + data.ts);
+        if (!parts.length) {
+            const s = document.createElement('span');
+            s.className = 'muted';
+            s.textContent = 'Параметры не заданы';
+            meta.appendChild(s);
+        } else {
+            parts.forEach(p => {
+                const s = document.createElement('span');
+                s.textContent = p;
+                meta.appendChild(s);
+            });
+        }
+        const used = card.querySelector('.m-lap-used');
+        if (data.used !== undefined) used.innerHTML = data.used + '<small>кат.</small>';
+    }
+
+    function openEdit(card) {
+        current = card;
+        fId.value = card.dataset.id;
+        fName.value = card.dataset.name || '';
+        fLength.value = card.dataset.length || '';
+        fHd.value = card.dataset.hd || '';
+        fMs.value = card.dataset.ms || '';
+        fTs.value = card.dataset.ts || '';
+        setStatus(editStatus, '', '');
+        show(editSheet);
+        setTimeout(() => { try { fName.focus(); } catch (e) {} }, 60);
+    }
+
+    if (list) {
+        list.addEventListener('click', e => {
+            const card = e.target.closest('.m-lap-card');
+            if (!card) return;
+            if (e.target.closest('.m-lap-del')) {
+                e.stopPropagation();
+                deleteLap(card);
+                return;
+            }
+            if (e.target.closest('.m-lap-edit') || e.target.closest('.m-lap-head') || e.target.closest('.m-lap-meta')) {
+                e.stopPropagation();
+                openEdit(card);
+            }
+        });
+    }
+
+    document.getElementById('m-lap-save').addEventListener('click', async () => {
+        if (!current) return;
+        const body = new FormData();
+        body.append('lap_id', current.dataset.id);
+        body.append('name', fName.value.trim());
+        body.append('length_km', fLength.value.trim());
+        body.append('hd', fHd.value.trim());
+        body.append('ms', fMs.value.trim());
+        body.append('ts', fTs.value.trim());
+        setStatus(editStatus, 'Сохраняем…', '');
+        try {
+            const r = await fetch(current.dataset.saveUrl, {
+                method: 'POST', body: body,
+                headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store'
+            });
+            const data = await r.json();
+            if (!data.ok) {
+                setStatus(editStatus, data.error || 'Не сохранено', 'err');
+                return;
+            }
+            fillCard(current, {
+                name: fName.value.trim(), length: fLength.value.trim(),
+                hd: fHd.value.trim(), ms: fMs.value.trim(), ts: fTs.value.trim(),
+                used: data.used
+            });
+            setStatus(editStatus, 'Сохранено', 'ok');
+            setTimeout(close, 350);
+        } catch (e) {
+            setStatus(editStatus, 'Нет связи с сервером', 'err');
+        }
+    });
+
+    async function deleteLap(card) {
+        const ok = await window.uiConfirm('Удалить круг «' + (card.dataset.name || '') + '»?',
+            { okText: 'Удалить', danger: true });
+        if (!ok) return;
+        try {
+            const r = await fetch(card.dataset.delUrl, {
+                method: 'POST', cache: 'no-store',
+                headers: { 'X-Requested-With': 'fetch' }
+            });
+            if (r.ok || r.redirected) location.reload();
+            else setStatus(mobileStatus, 'Не удалось удалить', 'err');
+        } catch (e) {
+            setStatus(mobileStatus, 'Нет связи с сервером', 'err');
+        }
+    }
 })();
 </script>
 {% endblock %}

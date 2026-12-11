@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Интеграция — {{ competition.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Интеграция с Атохронометражем <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Устройство отправляет только номер, время и свой серийный номер.
+            Финиш или отсечка задаются здесь, на сервере. Первый этап — только журнал.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
+
+{% if new_key %}
+<section class="card" style="border-color:#86efac;background:#f0fdf4">
+    <div class="card-head"><h3>Ключ выпущен — скопируйте сейчас</h3></div>
+    <div class="card-body">
+        <p>После обновления страницы секрет больше не показывается.</p>
+        <p><b>Серийный номер:</b> <code>{{ new_key.serial_number }}</code></p>
+        <p><b>URL:</b></p>
+        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">{{ endpoint }}</pre>
+        <p><b>Заголовки:</b></p>
+        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">Authorization: Bearer {{ new_key.token }}
+Content-Type: application/json</pre>
+        <p><b>Пример тела:</b></p>
+        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">{
+  "device_id": "{{ new_key.serial_number }}",
+  "sent_at": "2026-12-04T12:40:00+03:00",
+  "events": [
+    {
+      "event_id": "uuid",
+      "number": "123",
+      "detected_at": "2026-12-04T12:34:56.789+03:00"
+    }
+  ]
+}</pre>
+        <p class="hint">Ключ действует до {{ new_key.expires[:16].replace('T', ' ') }} UTC.</p>
+    </div>
+</section>
+{% endif %}
+
+<section class="card">
+    <div class="card-head"><h3>Новое устройство</h3></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('integration_device_create', cid=competition.id) }}"
+              class="toolbar int-add">
+            <input type="text" name="serial_number" placeholder="Серийный номер" required maxlength="64" style="min-width:220px">
+            <input type="text" name="name" placeholder="Название" maxlength="120" style="min-width:180px">
+            <select name="target_type" id="new-target" style="min-width:160px">
+                <option value="finish">Финиш</option>
+                <option value="checkpoint">Промежуточная отсечка</option>
+            </select>
+            <select name="checkpoint_id" id="new-checkpoint" style="min-width:180px;display:none">
+                <option value="">— отсечка —</option>
+                {% for c in checkpoints %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary btn-sm" type="submit">Добавить</button>
+        </form>
+        <p class="hint" style="margin:8px 0 0">Серийный номер — произвольная строка до 64 символов.
+            На одной отметке может быть несколько устройств.</p>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head"><h3>Устройства</h3></div>
+    <div class="card-body">
+        {% if devices %}
+        <div class="tw">
+        <table class="data-table" style="width:100%">
+            <thead>
+                <tr>
+                    <th>Серийный номер</th>
+                    <th>Название</th>
+                    <th style="width:170px">Привязка</th>
+                    <th style="width:180px">Отсечка</th>
+                    <th style="width:80px">Активно</th>
+                    <th style="width:300px">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for d in devices %}
+                <tr data-device-row>
+                    <td class="mono"><b>{{ d.serial_number }}</b><br>
+                        <small class="hint">последнее: {{ (d.last_event_at or '—')[:16].replace('T', ' ') }}</small>
+                    </td>
+                    <td><input form="dev-form-{{ d.id }}" class="row-input" name="name" value="{{ d.name or '' }}" maxlength="120" style="width:100%"></td>
+                    <td>
+                        <select form="dev-form-{{ d.id }}" name="target_type" class="target-select row-input" style="width:100%">
+                            <option value="finish" {% if d.target_type == 'finish' %}selected{% endif %}>Финиш</option>
+                            <option value="checkpoint" {% if d.target_type == 'checkpoint' %}selected{% endif %}>Отсечка</option>
+                        </select>
+                    </td>
+                    <td class="checkpoint-cell" {% if d.target_type != 'checkpoint' %}style="display:none"{% endif %}>
+                        <select form="dev-form-{{ d.id }}" name="checkpoint_id" class="row-input" style="width:100%">
+                            <option value="">—</option>
+                            {% for c in checkpoints %}<option value="{{ c.id }}" {% if d.checkpoint_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td style="text-align:center"><input form="dev-form-{{ d.id }}" type="checkbox" name="active" value="1" {% if d.active %}checked{% endif %}></td>
+                    <td class="td-act" style="white-space:nowrap">
+                        <button form="dev-form-{{ d.id }}" class="btn btn-ghost btn-sm" type="submit">Сохранить</button>
+                        <form method="post" action="{{ url_for('integration_key_issue', cid=competition.id) }}" style="display:inline">
+                            <input type="hidden" name="device_id" value="{{ d.id }}">
+                            <button class="btn btn-primary btn-sm" type="submit">Ключ на 7 дней</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr data-device-hint-row>
+                    <td colspan="6" style="padding-top:0">
+                        <details>
+                            <summary style="cursor:pointer;color:#2563eb;font-size:13px">URL и заголовки для устройства</summary>
+                            <pre class="mono" style="white-space:pre-wrap;background:#f9fafb;padding:10px;border-radius:8px;margin-top:8px">POST {{ endpoint }}
+Authorization: Bearer &lt;ключ устройства&gt;
+Content-Type: application/json
+
+{
+  "device_id": "{{ d.serial_number }}",
+  "sent_at": "2026-12-04T12:40:00+03:00",
+  "events": [
+    {"event_id": "uuid", "number": "123", "detected_at": "2026-12-04T12:34:56.789+03:00"}
+  ]
+}</pre>
+                        </details>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% for d in devices %}
+        <form id="dev-form-{{ d.id }}" method="post"
+              action="{{ url_for('integration_device_update', cid=competition.id, did=d.id) }}" hidden></form>
+        {% endfor %}
+        {% else %}
+        <div class="empty">Устройств пока нет.</div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head"><h3>Ключи</h3></div>
+    <div class="card-body">
+        {% if keys %}
+        <div class="tw">
+        <table class="data-table" style="width:100%">
+            <thead><tr>
+                <th>Серийный номер</th><th>Выпущен</th><th>Действует до</th><th>Статус</th><th style="width:100px"></th>
+            </tr></thead>
+            <tbody>
+            {% for k in keys %}
+                <tr>
+                    <td class="mono">{{ k.serial_number }}</td>
+                    <td>{{ (k.created_at or '')[:16].replace('T', ' ') }}</td>
+                    <td>{{ (k.expires_at or '')[:16].replace('T', ' ') }} UTC</td>
+                    <td>{% if k.revoked_at %}отозван{% elif k.expires_at < now_iso %}истёк{% else %}активен{% endif %}</td>
+                    <td class="td-act">
+                        {% if not k.revoked_at %}
+                        <form method="post" action="{{ url_for('integration_key_revoke', cid=competition.id, kid=k.id) }}">
+                            <button class="btn btn-ghost btn-sm" type="submit">Отозвать</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="empty">Ключей пока нет.</div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head">
+        <h3>Журнал событий</h3>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('integration_export', cid=competition.id) }}">Экспорт CSV</a>
+    </div>
+    <div class="card-body">
+        <form method="get" class="toolbar" style="margin-bottom:10px">
+            <select name="device">
+                <option value="">Все устройства</option>
+                {% for d in devices %}<option value="{{ d.id }}" {% if device_id == d.id %}selected{% endif %}>{{ d.serial_number }}</option>{% endfor %}
+            </select>
+            <select name="status">
+                <option value="">Все статусы</option>
+                {% for s in ('accepted','duplicate','rejected') %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-ghost btn-sm" type="submit">Фильтр</button>
+        </form>
+        {% if events %}
+        <div class="tw">
+        <table class="data-table" style="width:100%">
+            <thead><tr>
+                <th>Время</th><th>Устройство</th><th>Номер</th><th>Отметка</th><th>Статус</th><th>Причина</th>
+            </tr></thead>
+            <tbody>
+            {% for e in events %}
+                <tr>
+                    <td class="mono">{{ (e.detected_at or '')[:19].replace('T', ' ') }}</td>
+                    <td class="mono">{{ e.serial_number }}</td>
+                    <td class="mono">{{ e.number }}</td>
+                    <td>{{ 'финиш' if e.target_type == 'finish' else (e.checkpoint_name or 'отсечка') }}</td>
+                    <td>{{ e.status }}</td>
+                    <td>{{ e.reason or '' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="empty">Событий пока нет.</div>
+        {% endif %}
+    </div>
+</section>
+
+<script>
+(function () {
+    function syncTarget(select) {
+        const row = select.closest('tr');
+        const cell = row ? row.querySelector('.checkpoint-cell') : null;
+        if (cell) cell.style.display = select.value === 'checkpoint' ? '' : 'none';
+    }
+    document.querySelectorAll('.target-select').forEach(function (s) {
+        s.addEventListener('change', function () { syncTarget(s); });
+        syncTarget(s);
+    });
+    const nt = document.getElementById('new-target');
+    const nc = document.getElementById('new-checkpoint');
+    function syncNew() { if (nc) nc.style.display = nt.value === 'checkpoint' ? '' : 'none'; }
+    if (nt) { nt.addEventListener('change', syncNew); syncNew(); }
+})();
+</script>
+{% endblock %}

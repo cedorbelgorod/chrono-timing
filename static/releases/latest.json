@@ -1,15 +1,15 @@
 {
-  "version": "1.7.23",
-  "date": "2026-12-03",
-  "notes": "1.7.23: из протокола убрана таблица промежуточных отсечек.",
+  "version": "1.7.95",
+  "date": "2026-12-11",
+  "notes": "1.7.95: длительность гонки по финишу последнего участника.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.23.zip",
-    "sha256": "aaaeff3b84264be6e00582a1972f932ba6d2662673b0abcab3fa0488b75d22c0",
-    "size": 381156
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.95.zip",
+    "sha256": "2d806eb22ff381cfca2695f7c1a8d34eadca2a277d1512029ff30af985e7aecb",
+    "size": 429795
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.23.tar.gz",
-    "sha256": "71a0bcf24c95a92e8d319a29030fa0d03d9b8a7919433236db611463a572b040",
-    "size": 314878
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.95.tar.gz",
+    "sha256": "8e3978dd80ecfb227dbd02bd22af4421d17746488d31fb89dc78fe7e96929b38",
+    "size": 360721
   }
 }

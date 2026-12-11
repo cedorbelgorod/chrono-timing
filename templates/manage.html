@@ -260,6 +260,10 @@
         .side-form .btn { width: 100%; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 7px; }
         .side-note { font-size: 12px; color: #6b7280; margin-top: 10px; line-height: 1.45; }
         .side-note b { color: #111827; }
+        .side-time .time-row { display:flex; justify-content:space-between; gap:10px; font-size:12px; padding:4px 0; color:#6b7280; }
+        .side-time .time-row b { color:#111827; font-variant-numeric: tabular-nums; white-space:nowrap; }
+        .side-time .time-row b.warn { color:#b45309; }
+        .side-time .time-row b.ok { color:#047857; }
         .side-preview { margin-top: 10px; padding: 9px 10px; border: 1px solid #fde68a; border-radius: 8px; background: #fffbeb; font-size: 12px; color: #4b5563; }
         .side-preview form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
         @media (max-width: 900px) {
@@ -579,6 +583,9 @@
             {% endif %}
             <a href="#people">👥 Участники для подстановки</a>
             <a href="#access">🔑 Доступ к управлению</a>
+            {% if session.get('manage') %}
+            <a href="{{ url_for('update_page') }}">⬆ Обновление сервера</a>
+            {% endif %}
         </div>
         <div class="card side-sync" id="sync">
             {% if sync_role == 'local' %}
@@ -682,6 +689,15 @@
             <h2>🖥 Сервер синхронизации</h2>
             <div class="hint" style="margin-top:0">Этот экземпляр отдаёт соревнования локальным копиям и принимает их обратно.</div>
             {% endif %}
+        </div>
+
+        <div class="card side-time" id="time-sync">
+            <h2>🕒 Время</h2>
+            <div class="time-row"><span>Сервер</span><b id="time-server">—</b></div>
+            <div class="time-row"><span>Это устройство</span><b id="time-device">—</b></div>
+            <div class="time-row"><span>Расхождение</span><b id="time-delta">—</b></div>
+            <div class="hint" id="time-note" style="margin:8px 0 10px"></div>
+            <button type="button" class="btn btn-primary" id="time-set" hidden>Установить время с этого устройства</button>
         </div>
 
         <div class="card side-logout">
@@ -861,6 +877,93 @@
         }
         e.preventDefault();
     });
+})();
+</script>
+<script>
+(function () {
+    var card = document.getElementById('time-sync');
+    if (!card) return;
+    var serverEl = document.getElementById('time-server');
+    var deviceEl = document.getElementById('time-device');
+    var deltaEl = document.getElementById('time-delta');
+    var noteEl = document.getElementById('time-note');
+    var btn = document.getElementById('time-set');
+    var baseServer = 0;
+    var basePerf = 0;
+    var canSet = false;
+    var timer = null;
+
+    function fmt(epoch) {
+        return new Date(epoch * 1000).toLocaleTimeString('ru-RU', {
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+    }
+
+    function render() {
+        if (!baseServer) return;
+        var server = baseServer + (performance.now() - basePerf) / 1000;
+        var device = Date.now() / 1000;
+        var d = device - server;
+        serverEl.textContent = fmt(server);
+        deviceEl.textContent = fmt(device);
+        deltaEl.textContent = (d >= 0 ? '+' : '') + d.toFixed(2) + ' с';
+        deltaEl.className = Math.abs(d) < 0.5 ? 'ok' : 'warn';
+    }
+
+    async function load() {
+        try {
+            var r = await fetch('{{ url_for("manage_time") }}', {
+                headers: { 'Accept': 'application/json' }
+            });
+            var d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            baseServer = d.server_epoch;
+            basePerf = performance.now();
+            canSet = !!d.can_set;
+            btn.hidden = !canSet;
+            if (canSet) {
+                noteEl.textContent = 'Можно установить системное время Raspberry Pi. NTP при этом будет отключён.';
+            } else {
+                noteEl.textContent = 'Только просмотр расхождения. Установка системного времени доступна на Raspberry Pi.';
+            }
+            render();
+            if (timer) clearInterval(timer);
+            timer = setInterval(render, 1000);
+        } catch (e) {
+            noteEl.textContent = 'Не удалось получить время сервера: ' + e.message;
+        }
+    }
+
+    btn.addEventListener('click', async function () {
+        if (!canSet) return;
+        var server = baseServer + (performance.now() - basePerf) / 1000;
+        var preview = Date.now() / 1000 - server;
+        if (!confirm('Установить системное время Raspberry Pi по этому устройству?\n\n'
+                + 'Расхождение: ' + (preview >= 0 ? '+' : '') + preview.toFixed(2) + ' с\n'
+                + 'NTP будет отключён.')) return;
+        // Время берём только после подтверждения: диалог может быть открыт долго.
+        var client = Date.now() / 1000;
+        btn.disabled = true;
+        try {
+            var r = await fetch('{{ url_for("manage_time") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ action: 'set', client_epoch: client, confirm: true })
+            });
+            var data = await r.json();
+            if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
+            baseServer = data.server_epoch;
+            basePerf = performance.now();
+            render();
+            noteEl.textContent = 'Время установлено по этому устройству. NTP отключён.';
+        } catch (e) {
+            noteEl.textContent = 'Ошибка установки: ' + e.message;
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    load();
 })();
 </script>
 </body>

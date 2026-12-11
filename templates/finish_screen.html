@@ -20,10 +20,11 @@
         .fs-heat-title { font-size: 28px; font-weight: 700; margin-bottom: 16px; }
         /* одинаковая сетка колонок во всех таблицах категорий */
         .fs-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .fs-table .col-num    { width: 8%; }
-        .fs-table .col-name   { width: 35%; }
-        .fs-table .col-laps   { width: 10%; }
-        .fs-table .col-result { width: 17%; }
+        .fs-table .col-pos    { width: 7%; }
+        .fs-table .col-num    { width: 7%; }
+        .fs-table .col-name   { width: 31%; }
+        .fs-table .col-laps   { width: 9%; }
+        .fs-table .col-result { width: 16%; }
         .fs-table .col-gap    { width: 15%; }
         .fs-table .col-eta    { width: 15%; }
         .fs-table th, .fs-table td {
@@ -34,6 +35,28 @@
         .fs-table th {
             background: #1f2937; color: #9ca3af;
             font-size: 14px; text-transform: uppercase;
+        }
+        .fs-pos  { font-weight: 800; color: #e5e7eb; white-space: nowrap; text-align: center; }
+        .fs-pos-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 30px; height: 28px; padding: 0 7px;
+            border-radius: 999px;
+            font-weight: 800; line-height: 1;
+        }
+        .fs-medal-1 {
+            color: #422006;
+            background: linear-gradient(180deg, #fde047, #eab308);
+            box-shadow: 0 0 0 1px #a16207, 0 2px 7px rgba(234,179,8,.35);
+        }
+        .fs-medal-2 {
+            color: #1f2937;
+            background: linear-gradient(180deg, #f1f5f9, #94a3b8);
+            box-shadow: 0 0 0 1px #64748b, 0 2px 7px rgba(148,163,184,.3);
+        }
+        .fs-medal-3 {
+            color: #fff7ed;
+            background: linear-gradient(180deg, #d97706, #92400e);
+            box-shadow: 0 0 0 1px #7c2d12, 0 2px 7px rgba(146,64,14,.35);
         }
         .fs-num  { font-weight: 800; white-space: nowrap; }
         .fs-name { font-weight: 600; }
@@ -51,6 +74,9 @@
             white-space: nowrap;
         }
         .fs-gap-leader { color: #4ade80; font-weight: 700; font-size: 16px; }
+        .fs-gap-leader-running { color: #fbbf24; font-weight: 700; font-size: 16px; }
+        .fs-gap.fs-gap-ok { color: #4ade80; }
+        .fs-gap.fs-gap-running { color: #fbbf24; }
         .fs-eta {
             color: #93c5fd; font-weight: 600; font-size: 17px;
             white-space: nowrap; font-variant-numeric: tabular-nums;
@@ -59,6 +85,25 @@
         .fs-gap-time { color: #fbbf24; }
 
         .fs-heat-stat { font-size: 16px; color: #9ca3af; font-weight: 500; margin-left: 12px; }
+        .fs-race-timer {
+            display: inline-block;
+            margin-left: 12px;
+            padding: 3px 10px;
+            border-radius: 7px;
+            border: 1px solid #92400e;
+            background: #292018;
+            color: #fbbf24;
+            font-family: "SF Mono", Consolas, "Liberation Mono", monospace;
+            font-size: 20px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            vertical-align: middle;
+        }
+        .fs-race-timer-ok {
+            color: #4ade80;
+            border-color: #166534;
+            background: #052e16;
+        }
         .fs-cat { margin-bottom: 20px; }
         .fs-cat-name {
             font-size: 18px; font-weight: 700; color: #93c5fd;
@@ -81,30 +126,28 @@
     
 @media (max-width: 900px) {
     .fs-table { table-layout: fixed; }
-    .fs-table .col-num { width: 8%; }
-    .fs-table .col-name { width: 38%; }
-    .fs-table .col-laps { width: 12%; }
-    .fs-table .col-result { width: 20%; }
-    .fs-table .col-gap { width: 22%; }
-    .fs-table .col-eta { display: none; }
+    .fs-table .col-pos { width: 8%; }
+    .fs-table .col-num { width: 9%; }
+    .fs-table .col-name { width: 35%; }
+    .fs-table .col-laps { width: 13%; }
+    .fs-table .col-result { width: 35%; }
+    .fs-table .col-gap, .fs-table .col-eta { display: none; }
     .fs-table th, .fs-table td { padding: 5px 4px; font-size: 15px; }
     .fs-table th { font-size: 11px; letter-spacing: 0; white-space: normal; }
     .fs-table td { overflow: visible; text-overflow: clip; }
     .fs-table th:last-child, .fs-table td:last-child { display: none; }
-    .fs-table th:nth-child(5), .fs-table td:nth-child(5) { display: none; }
-    .fs-table .col-name { width: 42%; }
-    .fs-table .col-laps { width: 17%; }
-    .fs-table .col-result { width: 33%; }
+    .fs-table th:nth-child(6), .fs-table td:nth-child(6) { display: none; }
     .fs-name { white-space: normal; word-break: break-word; }
     .fs-ok { font-size: 17px; white-space: nowrap; }
     .fs-result { font-size: 16px; }
-    .fs-table td:first-child { padding-right: 8px; overflow: hidden; text-align: right; }
-    .fs-table th:first-child { text-align: right; }
-    .fs-table td:nth-child(2) { padding-left: 16px; }
-    .fs-table th:nth-child(3) { font-size: 10px; white-space: normal; }
+    .fs-table td:first-child { padding-right: 4px; text-align: left; }
+    .fs-table th:first-child { text-align: left; }
+    .fs-table td:nth-child(2) { padding-left: 4px; }
     .fs-table td { padding-top: 7px; padding-bottom: 7px; }
     .fs-header h1 { font-size: 18px; }
     .fs-heat-title { font-size: 22px; }
+    .fs-race-timer { font-size: 16px; padding: 2px 7px; margin-left: 7px; }
+    .fs-pos-badge { min-width: 25px; height: 24px; padding: 0 4px; font-size: 13px; }
 }
 </style>
 </head>
@@ -130,6 +173,40 @@
     let lastHtml = '';
     let page = 0;
     let perPage = 0;
+
+    function fmtElapsed(ms) {
+        if (ms < 0) ms = 0;
+        const total = Math.round(ms / 1000);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const p = n => String(n).padStart(2, '0');
+        return p(h) + ':' + p(m) + ':' + p(s);
+    }
+    let timerState = { key: '', baseElapsed: 0, basePerf: 0 };
+    function tickTimers() {
+        const now = performance.now();
+        document.querySelectorAll('[data-elapsed-ms]').forEach(el => {
+            if (el.dataset.timerStatic === '1') {
+                el.textContent = fmtElapsed(parseFloat(el.dataset.elapsedMs || '0') || 0);
+                return;
+            }
+            const key = el.dataset.timerKey || '';
+            // При автообновлении разметка таймера заменяется, но для того же
+            // старта сохраняем локальную точку отсчёта — без мигания и сброса.
+            if (timerState.key !== key) {
+                timerState = {
+                    key: key,
+                    baseElapsed: parseFloat(el.dataset.elapsedMs || '0') || 0,
+                    basePerf: now
+                };
+            }
+            const elapsed = timerState.baseElapsed + (now - timerState.basePerf);
+            el.textContent = fmtElapsed(elapsed);
+        });
+    }
+    setInterval(tickTimers, 200);
+    tickTimers();
 
     function cats() {
         return Array.from(container.querySelectorAll('.fs-cat'));
@@ -201,7 +278,24 @@
                 const html = (await resp.text()).trim();
                 if (html === lastHtml) return;   // данные не изменились — не трогаем разметку
                 lastHtml = html;
+                const oldTimer = container.querySelector('[data-elapsed-ms]');
                 container.innerHTML = html;
+                const newTimer = container.querySelector('[data-elapsed-ms]');
+                if (oldTimer && newTimer
+                        && oldTimer.dataset.timerKey === newTimer.dataset.timerKey) {
+                    // Не заменяем уже идущий таймер — иначе на экране
+                    // появляется рывок/мигание при каждом автообновлении.
+                    oldTimer.className = newTimer.className;
+                    if (newTimer.dataset.timerStatic === '1') {
+                        oldTimer.dataset.timerStatic = '1';
+                        oldTimer.dataset.elapsedMs = newTimer.dataset.elapsedMs;
+                        oldTimer.textContent = newTimer.textContent;
+                    } else {
+                        oldTimer.removeAttribute('data-timer-static');
+                    }
+                    newTimer.replaceWith(oldTimer);
+                }
+                tickTimers();
                 applyPage();
                 if (indicator) {
                     indicator.textContent = '● обновлено';

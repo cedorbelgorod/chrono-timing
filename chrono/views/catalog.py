@@ -1062,6 +1062,7 @@ def numbers_page(cid):
 
 def bib_tags_template(cid):
     """Шаблон Excel для импорта меток на номера."""
+    return redirect(url_for('integration_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
@@ -1089,6 +1090,7 @@ def bib_tags_template(cid):
 
 def bib_tags_import(cid):
     """Импорт меток из Excel: проверка и предпросмотр."""
+    return redirect(url_for('integration_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
@@ -1179,6 +1181,7 @@ def bib_tags_import(cid):
 
 def bib_tags_import_confirm(cid):
     """Записывает проверенные метки из предпросмотра (заменяет метки номера)."""
+    return redirect(url_for('integration_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
@@ -1206,6 +1209,7 @@ def bib_tags_import_confirm(cid):
 
 def bib_tags_page(cid):
     """Метки на номерах: номер ↔ RFID-метка (основная и резервная)."""
+    return redirect(url_for('integration_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()

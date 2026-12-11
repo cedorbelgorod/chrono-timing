@@ -4,7 +4,7 @@ import os
 import threading
 from datetime import datetime
 
-from chrono.db import _active_db_path, _connect
+from chrono.db import _active_db_path, _connect, _db_key
 
 
 AUTH_USERNAME = os.environ.get('CHRONO_USER', 'admin')
@@ -90,8 +90,8 @@ def _reload_settings_cache_from_db(conn, path=None):
     with _settings_lock:
         _settings_cache[key] = {r['key']: r['value'] for r in rows}
 
-def get_cached_setting(key, default=None):
-    path = _active_db_path()
+def get_cached_setting(key, default=None, conn=None):
+    path = _db_key(conn) if conn is not None else _active_db_path()
     with _settings_lock:
         data = _settings_cache.get(path)
     if data is None:
