@@ -1,15 +1,15 @@
 {
-  "version": "1.8.1",
+  "version": "1.8.2",
   "date": "2026-12-13",
-  "notes": "1.8.1: мобильные протоколы, тёмная тема, единые таймеры, живые фильтры журнала.",
+  "notes": "1.8.2: исправлена кодировка строк APK (UTF-8 при компиляции), приложение 1.16.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.8.1.zip",
-    "sha256": "6cd71c0927397a42301583caf5c29e5ffa4eff79eb407c00b03f4dd03cc01ac1",
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.8.2.zip",
+    "sha256": "663c1ac6b8ce7185f8d689e2b60501275c7e9a484c449a430c13ad26894c32fe",
     "size": 443900
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.8.1.tar.gz",
-    "sha256": "66065dca9fffad65c113f8e9bd7ac9aeb1422e63d8def6498d2d1fc4a6837282",
-    "size": 374978
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.8.2.tar.gz",
+    "sha256": "36ad7ebe15bb21bc065f19a37b927d88114d1be83056437659e7caf2b52d2086",
+    "size": 374977
   }
 }

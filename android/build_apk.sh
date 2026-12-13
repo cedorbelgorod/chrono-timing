@@ -1,4 +1,4 @@
-﻿#!/bin/bash
+#!/bin/bash
 # РЎР±РѕСЂРєР° APK Р±РµР· Gradle: aapt2 + javac + d8 + apksigner
 set -e
 SDK="$HOME/sdk"
@@ -19,7 +19,7 @@ echo "== aapt2 link =="
     --manifest AndroidManifest.xml -R "$OUT/res.zip" --auto-add-overlay
 
 echo "== javac =="
-javac -source 8 -target 8 -nowarn -bootclasspath "$PLAT" -d "$OUT/classes" \
+javac -encoding UTF-8 -source 8 -target 8 -nowarn -bootclasspath "$PLAT" -d "$OUT/classes" \
     $(find java -name '*.java')
 
 echo "== d8 =="
