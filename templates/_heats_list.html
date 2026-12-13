@@ -224,6 +224,31 @@
                 </div>
 
                 <div class="heat-body">
+                    {% if h.status in ('pending', 'running') %}
+                    <details class="heat-add-participant">
+                        <summary>＋ Добавить участника</summary>
+                        {% if h.available_participants %}
+                        <form method="post" action="{{ url_for('heat_add_participant', hid=h.id) }}">
+                            <select name="participant_id" required>
+                                <option value="">Выберите участника</option>
+                                {% for p in h.available_participants %}
+                                <option value="{{ p.id }}">№{{ p.number }} — {{ p.full_name }} · {{ p.category_name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-primary">Добавить</button>
+                        </form>
+                        <small class="heat-add-note">
+                            {% if h.status == 'running' %}
+                                {% if h.is_itt %}Старт будет с момента добавления.{% else %}Участник стартует с общего времени старта заезда.{% endif %}
+                            {% else %}
+                                Участник будет включён в старт до его запуска.
+                            {% endif %}
+                        </small>
+                        {% else %}
+                        <small class="heat-add-note">Нет доступных участников: все уже в стартах или без номера/категории.</small>
+                        {% endif %}
+                    </details>
+                    {% endif %}
                     {% if checkpoints or h.checkpoints %}
                     <details class="heat-params">
                         <summary>Параметры старта{% if h.checkpoints %} · отсечек: {{ h.checkpoints|length }}{% endif %}</summary>

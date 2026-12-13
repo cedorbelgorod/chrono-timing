@@ -338,6 +338,110 @@ def heat_undns(hid):
         conn.close()
 
 
+def heat_add_participant(hid):
+    """Добавить участника в созданный или идущий старт."""
+    pid = request.form.get('participant_id', type=int)
+    conn = get_db()
+    try:
+        h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+        if not h:
+            flash('Старт не найден', 'error')
+            return redirect(url_for('races_page'))
+        cid = h['competition_id']
+        if h['status'] not in ('pending', 'running'):
+            flash('В завершённый старт добавлять участников нельзя', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if not pid:
+            flash('Выберите участника', 'error')
+            return redirect(url_for('races_page', cid=cid))
+
+        person = conn.execute(
+            'SELECT p.*, c.laps_total AS category_laps '
+            'FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
+            'WHERE p.id = ? AND p.competition_id = ?', (pid, cid)).fetchone()
+        if not person:
+            flash('Участник не найден', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if not person['number']:
+            flash('Участнику сначала нужно выдать стартовый номер', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if not person['category_id']:
+            flash('Участнику сначала нужно назначить категорию', 'error')
+            return redirect(url_for('races_page', cid=cid))
+
+        other = conn.execute(
+            'SELECT h.heat_number, h.name FROM heat_participants hp '
+            'JOIN heats h ON h.id = hp.heat_id '
+            "WHERE hp.participant_id = ? AND hp.status = 'active' "
+            "AND h.status IN ('pending', 'running') AND h.id != ?",
+            (pid, hid)).fetchone()
+        if other:
+            label = other['name'] or f'Старт №{other["heat_number"]}'
+            flash(f'Участник уже активен в старте «{label}»', 'error')
+            return redirect(url_for('races_page', cid=cid))
+
+        member = conn.execute(
+            'SELECT status FROM heat_participants WHERE heat_id = ? AND participant_id = ?',
+            (hid, pid)).fetchone()
+        if member and member['status'] == 'active':
+            flash('Участник уже в этом старте', 'error')
+            return redirect(url_for('races_page', cid=cid))
+
+        now_iso = datetime.now().isoformat()
+        start_iso = h['started_at'] or now_iso
+        if h['status'] == 'running' and _heat_format(h) == 'itt':
+            # В разделке поздний участник стартует с момента добавления.
+            start_iso = now_iso
+
+        with conn:
+            conn.execute(
+                'INSERT INTO heat_categories (heat_id, category_id) '
+                'SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM heat_categories '
+                'WHERE heat_id = ? AND category_id = ?)',
+                (hid, person['category_id'], hid, person['category_id']))
+            if member:
+                conn.execute(
+                    "UPDATE heat_participants SET status = 'active', sort_order = NULL "
+                    'WHERE heat_id = ? AND participant_id = ?', (hid, pid))
+            else:
+                conn.execute(
+                    'INSERT INTO heat_participants (heat_id, participant_id, status, sort_order) '
+                    "VALUES (?, ?, 'active', NULL)", (hid, pid))
+
+            if h['status'] == 'running':
+                existing = conn.execute(
+                    'SELECT id, status FROM races WHERE heat_id = ? AND participant_id = ?',
+                    (hid, pid)).fetchone()
+                if existing:
+                    conn.execute(
+                        "UPDATE races SET status = 'running', start_time = ?, "
+                        'laps_total = ?, planned_laps = ?, finish_time = NULL '
+                        'WHERE id = ?',
+                        (start_iso, person['category_laps'] or 1,
+                         person['category_laps'] or 1, existing['id']))
+                else:
+                    conn.execute(
+                        'INSERT INTO races (participant_id, competition_id, heat_id, '
+                        'laps_total, planned_laps, start_time, status) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (pid, cid, hid, person['category_laps'] or 1,
+                         person['category_laps'] or 1, start_iso, 'running'))
+            else:
+                conn.execute(
+                    "DELETE FROM races WHERE heat_id = ? AND participant_id = ? AND status = 'dns'",
+                    (hid, pid))
+            _log_timing(conn, 'races', 'participant_add', True, competition_id=cid,
+                        heat_id=hid, participant_id=pid,
+                        user_login=session.get('user'),
+                        detail='Добавлен в старт' if h['status'] == 'pending'
+                        else f'Добавлен в идущий старт с {start_iso}')
+
+        flash(f'В старт добавлен: №{person["number"]} {person["full_name"]}', 'success')
+        return redirect(url_for('races_page', cid=cid))
+    finally:
+        conn.close()
+
+
 def heat_mark_dnf(hid):
     conn = get_db()
     try:
@@ -889,6 +993,7 @@ RULES = [
     ('/heats/<int:hid>/force_finish_and_next', 'heat_force_finish_and_next', heat_force_finish_and_next, ['POST']),
     ('/heats/<int:hid>/set_dns', 'heat_set_dns', heat_set_dns, ['POST']),
     ('/heats/<int:hid>/undns', 'heat_undns', heat_undns, ['POST']),
+    ('/heats/<int:hid>/participants/add', 'heat_add_participant', heat_add_participant, ['POST']),
     ('/heats/<int:hid>/mark_dnf', 'heat_mark_dnf', heat_mark_dnf, ['POST']),
     ('/heats/<int:hid>/delete', 'heat_delete', heat_delete, ['POST']),
     ('/races/<int:rid>/undnf', 'race_undnf', race_undnf, ['POST']),

@@ -886,6 +886,21 @@ def _build_races_heats(conn, cid):
             'FROM participants p JOIN heat_participants hp ON hp.participant_id = p.id '
             'LEFT JOIN categories c ON c.id = p.category_id '
             'WHERE hp.heat_id = ? ORDER BY hp.status, p.number', (h['id'],)).fetchall()
+        hd['available_participants'] = conn.execute(
+            "SELECT p.id, p.number, p.full_name, p.category_id, "
+            "COALESCE(c.name, 'Без категории') AS category_name "
+            'FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
+            'WHERE p.competition_id = ? AND p.number IS NOT NULL AND p.category_id IS NOT NULL '
+            'AND p.id NOT IN ('
+            '  SELECT hp.participant_id FROM heat_participants hp '
+            '  JOIN heats h2 ON h2.id = hp.heat_id '
+            "  WHERE hp.status = 'active' AND h2.status IN ('pending', 'running') "
+            '  AND h2.id != ?'
+            ') '
+            "AND p.id NOT IN (SELECT participant_id FROM heat_participants "
+            "                 WHERE heat_id = ? AND status = 'active') "
+            'ORDER BY COALESCE(c.sort_order, c.id), p.number',
+            (cid, h['id'], h['id'])).fetchall()
         race_rows = conn.execute(
             "SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, "
             "COALESCE(c.name, 'Без категории') AS category_name, c.sort_order AS category_sort "

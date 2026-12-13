@@ -1,15 +1,15 @@
 {
-  "version": "1.7.97",
+  "version": "1.7.98",
   "date": "2026-12-13",
-  "notes": "1.7.97: смена кругов категории с обновлением созданных и идущих стартов.",
+  "notes": "1.7.98: добавление участников в созданные и идущие старты.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.97.zip",
-    "sha256": "00a94f65c322d2e028c0e12ffc833ded6815edd9c3eba38addd34b0ef9d2eb49",
-    "size": 431494
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.98.zip",
+    "sha256": "6021f0efd5a058d71c27f87101c020af84835a70842d2e6da20f95263bc17cc2",
+    "size": 432992
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.97.tar.gz",
-    "sha256": "b84b83ac77c19bef61887d156cc32f13b52ded27235d91985977db4c0db65e2c",
-    "size": 362579
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.98.tar.gz",
+    "sha256": "74e26c94217924464de47e60c8c99c47b0c9dc6677831490fbcfc19e4ba8c243",
+    "size": 364170
   }
 }

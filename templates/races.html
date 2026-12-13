@@ -375,6 +375,25 @@
 .heat-card.heat-finished { border-left-color: #16a34a; }
 
 .heat-card.collapsed .heat-body { display: none; }
+.heat-add-participant {
+    margin: 0 0 10px; border: 1px solid #dbeafe; border-radius: 8px;
+    background: #f8fbff;
+}
+.heat-add-participant > summary {
+    cursor: pointer; padding: 8px 10px; font-size: 12px;
+    font-weight: 700; color: #1d4ed8;
+}
+.heat-add-participant[open] > summary { border-bottom: 1px solid #dbeafe; }
+.heat-add-participant form {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 8px 10px 4px;
+}
+.heat-add-participant select {
+    flex: 1 1 280px; min-width: 0; max-width: 100%;
+    padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 7px;
+    font: inherit; font-size: 13px; background: #fff;
+}
+.heat-add-note { display: block; padding: 0 10px 9px; color: #6b7280; font-size: 11.5px; }
 .heat-params { margin: 0 0 10px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; }
 .heat-params > summary { cursor: pointer; padding: 8px 10px; font-size: 12px; font-weight: 700; color: #4b5563; }
 .heat-params > summary::marker { color: #9ca3af; }
@@ -667,6 +686,9 @@
     .heat-startlist { font-size: 11px; padding: 4px 7px; }
     .heat-body { overflow-x: auto; }
     .heat-actions { gap: 6px; }
+    .heat-add-participant form { flex-direction: column; align-items: stretch; }
+    .heat-add-participant select { flex: 1 1 auto; width: 100%; }
+    .heat-add-participant button { min-height: 38px; }
     .btn-start { width: 100%; min-height: 42px; }
 
     /* таблицы стартов на телефоне — карточками */
