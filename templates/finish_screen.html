@@ -162,7 +162,17 @@
 <div class="fs-container" id="fs-container">
     <div class="fs-empty">Загрузка…</div>
 </div>
+<script src="{{ url_for('static', filename='wakelock.js') }}"></script>
 <script>
+// Табло не должно уходить в сон во время гонки.
+(function () {
+    if (!window.ChronoWakeLock) return;
+    window.ChronoWakeLock.acquire();
+    document.addEventListener('pointerdown', function () {
+        window.ChronoWakeLock.acquire();
+    }, { once: true });
+})();
+
 (function () {
     const CID = {{ cid or 'null' }};
     const PAGE_SECONDS = {{ page_seconds|default(10) }};

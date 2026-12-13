@@ -472,6 +472,43 @@
 .m-log-time { opacity: .6; font-variant-numeric: tabular-nums; }
 .m-log-num { font-weight: 700; }
 
+/* Ноутбук: ввод и активные слева, последние отметки — справа. */
+.m-side-stats { display: none; }
+@media (min-width: 1100px) {
+    .m { max-width: 1120px; padding: 0 16px 40px; }
+    .m-layout {
+        display: grid; grid-template-columns: minmax(0, 1fr) 330px;
+        gap: 16px; align-items: start;
+    }
+    .m-main-col { min-width: 0; }
+    .m-side-col {
+        position: sticky; top: 12px; display: flex;
+        flex-direction: column; gap: 10px; min-width: 0;
+    }
+    .m-side-card {
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+        padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+    }
+    .m-side-stats { display: block; }
+    .m-side-title {
+        font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+        color: #6b7280; font-weight: 700; margin-bottom: 8px;
+    }
+    .m-side-stat {
+        display: flex; justify-content: space-between; align-items: baseline;
+        padding: 4px 0; font-size: 13px; color: #4b5563;
+    }
+    .m-side-stat b { font-size: 16px; color: #111827; }
+    .m-side-hint { margin-top: 8px; color: #9ca3af; font-size: 11px; line-height: 1.4; }
+    .m-side-log-card .m-log { max-height: 52vh; overflow-y: auto; }
+    .m-active-row { padding: 4px 8px; gap: 6px; }
+    .m-active-info { gap: 2px 6px; }
+    .m-active-num { font-size: 16px; }
+    .m-active-name { font-size: 13px; }
+    .m-active-meta { font-size: 11px; line-height: 1.25; }
+    .m-tap { min-height: 36px; padding: 6px 9px; font-size: 13px; }
+}
+
 /* ======================= ПУСТЫЕ СОСТОЯНИЯ ======================= */
 .m-empty {
     text-align: center;
@@ -504,6 +541,15 @@
 </style>
 
 <script>
+// Судья у финиша: не даём экрану погаснуть во время гонки.
+(function () {
+    if (!window.ChronoWakeLock) return;
+    window.ChronoWakeLock.acquire();
+    document.addEventListener('pointerdown', function () {
+        window.ChronoWakeLock.acquire();
+    }, { once: true });
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
     const inp = document.getElementById('m-number');
     if (inp) inp.focus();
@@ -542,6 +588,14 @@ document.addEventListener('DOMContentLoaded', () => {
             gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + (n.dur || 0.12));
             osc.start(now + n.start); osc.stop(now + n.start + (n.dur || 0.12) + 0.03);
         });
+    }
+
+    // Короткий тактильный отклик на отметку (на шумной трассе звук не слышен).
+    function buzz(pattern) {
+        if (localStorage.getItem('chrono_vibrate') === '0') return;
+        if (navigator.vibrate) {
+            try { navigator.vibrate(pattern); } catch (e) {}
+        }
     }
 
     // ===== Оверлей финиша =====
@@ -596,6 +650,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = document.getElementById('offline-msg');
         if (!el) return;
         if (!text) { el.hidden = true; return; }
+        if (text.indexOf('Повторная') === -1 && text.indexOf('дубли') === -1) {
+            buzz([60, 40, 60]);
+        }
         el.textContent = text;
         el.hidden = false;
         clearTimeout(offlineMsgTimer);
@@ -1305,6 +1362,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // синхронизация и проверки идут в фоне.
             if (nativeBridge) {
                 if (queueOffline(rawValue)) {
+                    buzz(30);
                     inp.value = '';
                     inp.focus();
                     if (isMass) {
@@ -1329,6 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showOfflineMessage(data.message || 'Отметка не принята');
                     return;
                 }
+                if (!data.is_finish) buzz(30);
                 inp.value = ''; // Очищаем поле
                 inp.focus();    // Оставляем фокус, чтобы клавиатура не закрылась
                 if (isMass) {
@@ -1501,6 +1560,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (nativeBridge) {
                     const raw = String(fd.get('number') || '').trim();
                     if (queueOffline(raw)) {
+                        buzz(30);
                         if (inp) { inp.value = ''; inp.focus(); }
                     } else {
                         showOfflineMessage('Не удалось сохранить отметку');
@@ -1531,6 +1591,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         showOfflineMessage(data.message || 'Отметка не принята');
                         return;
                     }
+                    if (!data.is_finish) buzz(30);
                     if (inp) { inp.value = ''; inp.focus(); }
                     await refreshActive();
                 } catch (err) {
@@ -1538,9 +1599,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     const loginRedirect = err && err.kind === 'redirect'
                         && (err.url || '').indexOf('/login') !== -1;
                     if (nativeBridge && err && (err.kind === 'network' || loginRedirect)) {
-                        if (queueOffline(raw) && inp) {
-                            inp.value = '';
-                            inp.focus();
+                        if (queueOffline(raw)) {
+                            buzz(30);
+                            if (inp) { inp.value = ''; inp.focus(); }
                         }
                     } else if (err && err.kind === 'redirect') {
                         showOfflineMessage('Сервер в режиме «только чтение» — изменения запрещены');

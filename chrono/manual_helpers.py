@@ -8,7 +8,7 @@ from chrono.timing import (_load_laps_by_race, _predict_race, prepare_race)
 from chrono.checkpoints import checkpoint_eta
 from chrono.utils import (_fmt_eta_short, _fmt_hms)
 
-LOG_SIZE = 8
+LOG_SIZE = 12
 
 AUTO_LOG_SIZE = 20
 

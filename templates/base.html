@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Хронометраж{% endblock %}</title>
     {% block head %}{% endblock %}
+    <script src="{{ url_for('static', filename='wakelock.js') }}"></script>
     <style>
         /* ======================= ТОКЕНЫ ДИЗАЙН-СИСТЕМЫ ======================= */
         :root {

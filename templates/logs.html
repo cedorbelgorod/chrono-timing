@@ -38,6 +38,7 @@
 {% if not rows %}
     <div class="empty">Записей нет.</div>
 {% else %}
+<div class="tw log-table-wrap">
 <table class="log-table">
     <thead>
         <tr>
@@ -54,15 +55,15 @@
     <tbody>
     {% for r in rows %}
         <tr class="{{ 'log-err' if not r.ok else '' }}">
-            <td class="mono time">
+            <td class="mono time" data-log-label="Время">
                 {{ r.created_at[8:10] }}.{{ r.created_at[5:7] }} {{ r.created_at[11:19] }}
             </td>
-            <td>
+            <td data-log-label="Источник">
                 <span class="src src-{{ r.source }}">
                     {% if r.source == 'auto' %}авто{% elif r.source == 'manual' %}ручной{% else %}{{ r.source }}{% endif %}
                 </span>
             </td>
-            <td>
+            <td data-log-label="Действие">
                 {% if r.action == 'lap' %}круг
                 {% elif r.action == 'finish' %}финиш
                 {% elif r.action == 'scan' %}сканирование
@@ -80,24 +81,25 @@
                 {% elif r.action == 'offline_sync' %}офлайн-синхронизация
                 {% else %}{{ r.action }}{% endif %}
             </td>
-            <td class="mono">{{ r.number or '—' }}</td>
-            <td>{{ r.full_name or '' }}</td>
-            <td>
+            <td data-log-label="№" class="mono">{{ r.number or '—' }}</td>
+            <td data-log-label="Участник">{{ r.full_name or '' }}</td>
+            <td data-log-label="Итог">
                 {% if r.ok %}
                     <span class="res res-ok">успешно</span>
                 {% else %}
                     <span class="res res-err">ошибка</span>
                 {% endif %}
             </td>
-            <td class="reason">
+            <td class="reason" data-log-label="Причина">
                 {% if r.reason %}<span class="why">{{ r.reason }}</span>{% endif %}
                 {% if r.detail %}<small>{{ r.detail }}</small>{% endif %}
             </td>
-            <td class="muted">{{ r.user_login or '' }}</td>
+            <td data-log-label="Кто" class="muted">{{ r.user_login or '' }}</td>
         </tr>
     {% endfor %}
     </tbody>
 </table>
+</div>
 
 {% if pages > 1 %}
     <div class="pager">
@@ -142,6 +144,33 @@
 .log-table .time { color: #6b7280; white-space: nowrap; }
 .log-table .reason small { display: block; color: #9ca3af; font-size: 12px; margin-top: 2px; }
 .log-table .muted { color: #9ca3af; }
+
+@media (max-width: 900px) {
+    .log-table-wrap { overflow: visible; }
+    .log-table, .log-table tbody, .log-table tr, .log-table td { display: block; width: 100%; }
+    .log-table thead { display: none; }
+    .log-table tr {
+        border: 1px solid #e5e7eb; border-radius: 10px;
+        padding: 8px 10px; margin-bottom: 8px; background: #fff;
+    }
+    .log-table td {
+        display: flex; gap: 10px; align-items: flex-start;
+        padding: 3px 0; border: none; font-size: 13px;
+    }
+    .log-table td::before {
+        content: attr(data-log-label);
+        flex: 0 0 82px; color: #94a3b8; font-size: 10px;
+        font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+        padding-top: 2px;
+    }
+    .log-table td[data-log-label=""]::before { display: none; }
+    .log-table .reason { overflow-wrap: anywhere; }
+    .log-table .time { white-space: normal; }
+    .log-filters { flex-direction: column; align-items: stretch; }
+    .log-filters select, .log-filters input, .log-filters button { width: 100%; }
+    .log-filters .chk { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+}
+
 
 .src { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
 .src-manual { background: #dbeafe; color: #1e40af; }

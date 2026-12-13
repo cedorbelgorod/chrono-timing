@@ -1,15 +1,15 @@
 {
-  "version": "1.7.99",
+  "version": "1.8.0",
   "date": "2026-12-13",
-  "notes": "1.7.99: рейтинги передаются в локальную копию вместе с соревнованием.",
+  "notes": "1.8.0: wake lock, вибро, мобильный журнал, сохранение спойлеров и десктопный хронометраж.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.99.zip",
-    "sha256": "bab964045a474732a59f1992843871b563a8a1836e61150d4b9501d15dea37dd",
-    "size": 433368
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.8.0.zip",
+    "sha256": "a648f5b7988965d749df6a1b807573c1b2d012c46cf73e553cbe0447bcb5d930",
+    "size": 435729
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.99.tar.gz",
-    "sha256": "e0b2491e5470bd469f3fc7114024b4705a4e95525f182e5d220a5f433176f914",
-    "size": 364691
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.8.0.tar.gz",
+    "sha256": "038396fdb5a865cb4706350bfd788dfd5ca75ecd11d876bba53e9fd5c787a04a",
+    "size": 367209
   }
 }

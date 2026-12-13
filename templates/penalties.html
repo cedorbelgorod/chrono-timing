@@ -85,6 +85,7 @@
         {% if not races %}
             <div class="empty">В этом старте нет участников.</div>
         {% else %}
+        <div class="tw pen-table-wrap">
         <table class="pen-table">
             <thead>
                 <tr>
@@ -131,6 +132,7 @@
             {% endfor %}
             </tbody>
         </table>
+        </div>
         {% endif %}
     </div>
 </section>
@@ -147,5 +149,12 @@
 .pen-link { color: #2563eb; text-decoration: none; font-size: 14px; }
 .pen-del { background: none; border: none; color: #dc2626; cursor: pointer; font-size: 14px; padding: 0 4px; }
 .row-dsq { background: #fef2f2; }
+@media (max-width: 700px) {
+    .pen-table-wrap { overflow: visible; }
+    .pen-table th:nth-child(3), .pen-table td:nth-child(3) { display: none; }
+    .pen-table th, .pen-table td { padding: 7px 6px; font-size: 12.5px; }
+    .pen-table th { font-size: 10.5px; }
+    .pen-table .pen-link { font-size: 13px; }
+}
 </style>
 {% endblock %}

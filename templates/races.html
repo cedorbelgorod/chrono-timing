@@ -1379,8 +1379,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const html = (await resp.text()).trim();
             if (html === last) return;
             last = html;
+            const openDetails = [];
+            box.querySelectorAll('.heat-card details[data-detail-key][open]').forEach(d => {
+                const card = d.closest('.heat-card');
+                if (card) openDetails.push(card.dataset.hid + ':' + d.dataset.detailKey);
+            });
             box.innerHTML = html;
             applyCollapsed();
+            // Возвращаем раскрытые спойлеры: иначе «Параметры старта»
+            // и «Добавить участника» закрывались каждые 4 секунды.
+            box.querySelectorAll('.heat-card').forEach(card => {
+                const prefix = card.dataset.hid + ':';
+                openDetails.forEach(key => {
+                    if (key.indexOf(prefix) !== 0) return;
+                    const kind = key.slice(prefix.length);
+                    const detail = card.querySelector('details[data-detail-key="' + kind + '"]');
+                    if (detail) detail.open = true;
+                });
+            });
             if (typeof window.initStartOrder === 'function') window.initStartOrder();
             if (typeof window.initHeatAutosave === 'function') window.initHeatAutosave();
             if (typeof tick === 'function') tick();
