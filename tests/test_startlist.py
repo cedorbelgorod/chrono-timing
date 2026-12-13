@@ -92,3 +92,43 @@ class StartlistTest(ChronoTestCase):
         first = self.client.post(f'/heats/{hid}/startlist_link').get_json()
         second = self.client.post(f'/heats/{hid}/startlist_link').get_json()
         self.assertEqual(first['token'], second['token'])
+
+
+class StartlistMobileCardsTest(ChronoTestCase):
+    """Задача A (1.8.1): карточный вид стартового протокола на телефоне."""
+
+    def _prepare(self):
+        hid, p1, p2 = self.itt_heat(laps=(2, 3))
+        self.board('begin')
+        self.board('start')
+        return hid, p1, p2
+
+    def test_admin_page_has_cards_with_time_and_status(self):
+        hid, p1, p2 = self._prepare()
+        html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
+        self.assertIn('slt-cards', html)
+        self.assertIn('slt-card-time', html)
+        self.assertIn('Время старта', html)
+        self.assertIn('на дистанции', html)
+        # десктопная таблица сохранена
+        self.assertIn('<table class="slt">', html)
+
+    def test_public_page_uses_same_cards(self):
+        hid, p1, p2 = self._prepare()
+        token = self.client.post(f'/heats/{hid}/startlist_link').get_json()['token']
+        html = self.public_client().get(f'/sl/{token}').get_data(as_text=True)
+        self.assertIn('slt-cards', html)
+        self.assertIn('slt-card-time', html)
+
+    def test_cards_hidden_in_print_css(self):
+        hid, p1, p2 = self._prepare()
+        html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
+        self.assertIn('.slt-cards { display: none !important; }', html)
+
+    def test_dns_card_present(self):
+        hid, p1, p2 = self.itt_heat(laps=(2, 3))
+        resp = self.client.post(f'/heats/{hid}/set_dns', data={'pid': str(p2)})
+        self.assertTrue(resp.get_json()['ok'])
+        html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
+        self.assertIn('slt-card-dns', html)
+        self.assertIn('slt-badge-dns', html)

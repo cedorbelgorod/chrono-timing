@@ -1,0 +1,38 @@
+{
+  "source_options_initial": [
+    {
+      "v": "",
+      "t": "— все источники —"
+    },
+    {
+      "v": "manual",
+      "t": "Ручной"
+    },
+    {
+      "v": "races",
+      "t": "Старты"
+    }
+  ],
+  "real_sources": [
+    {
+      "v": "manual",
+      "t": "Ручной"
+    },
+    {
+      "v": "races",
+      "t": "Старты"
+    }
+  ],
+  "filter_races": {
+    "badges": [
+      "старты",
+      "старты",
+      "старты",
+      "старты",
+      "старты",
+      "старты"
+    ],
+    "selected": "races",
+    "resetVisible": true
+  }
+}

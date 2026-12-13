@@ -163,6 +163,7 @@
     <div class="fs-empty">Загрузка…</div>
 </div>
 <script src="{{ url_for('static', filename='wakelock.js') }}"></script>
+<script src="{{ url_for('static', filename='timers.js') }}"></script>
 <script>
 // Табло не должно уходить в сон во время гонки.
 (function () {
@@ -184,15 +185,9 @@
     let page = 0;
     let pageCount = 0;
 
-    function fmtElapsed(ms) {
-        if (ms < 0) ms = 0;
-        const total = Math.round(ms / 1000);
-        const h = Math.floor(total / 3600);
-        const m = Math.floor((total % 3600) / 60);
-        const s = total % 60;
-        const p = n => String(n).padStart(2, '0');
-        return p(h) + ':' + p(m) + ':' + p(s);
-    }
+    /* Единое округление — static/timers.js (Math.round). Логику timerState
+       и анти-мигание не трогаем: своя привязка к performance.now сохранена. */
+    const fmtElapsed = (ms) => ChronoTimers.fmtElapsedMs(ms);
     let timerState = { key: '', baseElapsed: 0, basePerf: 0 };
     function tickTimers() {
         const now = performance.now();

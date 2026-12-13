@@ -6,7 +6,7 @@
 {% block content %}
 <h2>
     Результаты стартов
-    <span id="live-indicator" style="font-size:13px;color:#16a34a;font-weight:normal;margin-left:10px;display:none;">
+    <span id="live-indicator" style="font-size:13px;color:var(--ok, #16a34a);font-weight:normal;margin-left:10px;display:none;">
         ● автообновление
     </span>
 </h2>
@@ -14,7 +14,7 @@
 <form method="get" class="toolbar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
     {% if competition %}
         <select name="target" onchange="this.form.submit()"
-                style="padding:8px;font-size:14px;border:1px solid #d1d5db;border-radius:6px;min-width:280px">
+                style="padding:8px;font-size:14px;border:1px solid var(--border-strong, #d1d5db);border-radius:6px;min-width:280px">
             <option value="">— старт или категория —</option>
             {% if heats %}
                 <optgroup label="Старты">
@@ -43,12 +43,12 @@
         {% if target %}
             {% if public_view %}
             <a href="{{ url_for('public_results_export', slug=public_slug, target=target, include_auto='1' if include_auto else '0') }}"
-               style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+               style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
                 📥 Экспорт в Excel
             </a>
             {% else %}
             <a href="{{ url_for('results_export', cid=competition.id, target=target, include_auto='1' if include_auto else '0') }}"
-               style="display:inline-flex;align-items:center; gap:6px; padding:8px 16px; background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+               style="display:inline-flex;align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
                 📥 Экспорт в Excel
             </a>
             {% endif %}
@@ -113,14 +113,14 @@
     {% if info.mode == 'heat' %}
         <h3>
             {{ info.heat.name or ('Старт №' ~ info.heat.heat_number) }}
-            <small style="color:#6b7280;font-weight:400">
+            <small style="color:var(--text-3, #6b7280);font-weight:400">
                 ({% if info.heat.status == 'running' %}идёт{% else %}завершён{% endif %})
             </small>
         </h3>
     {% elif info.mode == 'category' and info.category %}
         <h3>
             Категория: {{ info.category.name }}
-            <small style="color:#6b7280;font-weight:400">
+            <small style="color:var(--text-3, #6b7280);font-weight:400">
                 (старт: {{ info.heat.name or ('№' ~ info.heat.heat_number) }})
             </small>
         </h3>
@@ -129,13 +129,13 @@
 
     {% if pagination and pagination.total > pagination.per_page %}
     <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-        <span style="color:#6b7280;font-size:13px">Показано {{ pagination.start }}–{{ pagination.end }} из {{ pagination.total }}</span>
+        <span style="color:var(--text-3, #6b7280);font-size:13px">Показано {{ pagination.start }}–{{ pagination.end }} из {{ pagination.total }}</span>
         {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
         {% for p in pagination.links %}
             {% if p.current %}<b style="padding:4px 8px">{{ p.n }}</b>{% else %}<a class="btn-ghost" href="{{ p.url }}">{{ p.n }}</a>{% endif %}
         {% endfor %}
         {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
-        <span style="color:#9ca3af;font-size:12px">на странице:</span>
+        <span style="color:var(--text-4, #9ca3af);font-size:12px">на странице:</span>
         {% for z in pagination.size_links %}
             {% if z.current %}<b style="font-size:12px">{{ z.label }}</b>{% else %}<a class="btn-ghost" style="padding:3px 7px" href="{{ z.url }}">{{ z.label }}</a>{% endif %}
         {% endfor %}
@@ -147,7 +147,7 @@
     </div>
     {% if pagination and pagination.total > pagination.per_page %}
     <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-        <span style="color:#6b7280;font-size:13px">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
+        <span style="color:var(--text-3, #6b7280);font-size:13px">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
         {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
         {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
     </div>
@@ -157,23 +157,23 @@
 
 <style>
 .result-card {
-    background: #fff;
+    background:var(--surface, #fff);
     border-radius: 8px;
     box-shadow: 0 1px 3px rgba(0,0,0,.06);
     margin-bottom: 20px;
     overflow: hidden;
-    border-left: 4px solid #2563eb;
+    border-left:4px solid var(--primary, #2563eb);
 }
 .result-cat-header {
     padding: 10px 16px;
-    background: #f9fafb;
-    border-bottom: 1px solid #e5e7eb;
+    background:var(--surface-2, #f9fafb);
+    border-bottom:1px solid var(--border, #e5e7eb);
     display: flex;
     align-items: baseline;
     gap: 10px;
 }
 .result-cat-header b { font-size: 15px; }
-.result-cat-header small { color: #6b7280; }
+.result-cat-header small { color:var(--text-3, #6b7280); }
 .results-table {
     width: 100%;
     border-collapse: collapse;
@@ -181,34 +181,34 @@
 }
 .results-table th, .results-table td {
     padding: 8px 10px;
-    border-bottom: 1px solid #e5e7eb;
+    border-bottom:1px solid var(--border, #e5e7eb);
 }
 .results-table th {
-    background: #f9fafb;
-    color: #6b7280;
+    background:var(--surface-2, #f9fafb);
+    color:var(--text-3, #6b7280);
     text-transform: uppercase;
     font-size: 12px;
     font-weight: 600;
 }
-.results-table tr:last-child td { border-bottom: none; }
-.row-ok     { background: #f0fdf4; }
-.row-dnf    { background: #fef2f2; }
-.row-lapped { background: #fffbeb; }
-.row-dns    { background: #f3f4f6; color: #6b7280; }
+.results-table tr:last-child td { border-bottom:none; }
+.row-ok     { background:var(--ok-row-bg, #f0fdf4); }
+.row-dnf    { background:var(--err-row-bg, #fef2f2); }
+.row-lapped { background:var(--run-row-bg, #fffbeb); }
+.row-dns    { background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-3, #6b7280); }
 
 
 .rt-num { font-weight: 700; }
 .rt-center { text-align: center; }
-.rt-muted { color: #6b7280; }
-.rt-muted-small { color: #6b7280; font-size: 12px; }
-.rt-gap { text-align: right; color: #b45309; }
+.rt-muted { color:var(--text-3, #6b7280); }
+.rt-muted-small { color:var(--text-3, #6b7280); font-size: 12px; }
+.rt-gap { text-align: right; color:var(--gap-text, #b45309); }
 .rt-total { text-align: right; font-weight: 700; }
-.rt-total-ok { color: #16a34a; }
-.rt-total-other { color: #4b5563; }
-.rt-source { font-size: 11px; font-weight: 700; color: #b45309; }
-.rt-source-auto { color: #0e7490; }
-.rt-split { color: #6b7280; font-size: 12px; }
-.rt-dash { color: #d1d5db; }
+.rt-total-ok { color:var(--ok, #16a34a); }
+.rt-total-other { color:var(--text-2, #4b5563); }
+.rt-source { font-size: 11px; font-weight: 700; color:var(--gap-text, #b45309); }
+.rt-source-auto { color:var(--auto-text, #0e7490); }
+.rt-split { color:var(--text-3, #6b7280); font-size: 12px; }
+.rt-dash { color:var(--border-strong, #d1d5db); }
 </style>
 
 {% if target %}

@@ -98,7 +98,7 @@
                 {{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}
                 {% if r.laps %}
                 <details data-detail-key="times-{{ r.id }}">
-                    <summary style="cursor:pointer;font-size:12px;color:#6b7280">времена</summary>
+                    <summary style="cursor:pointer;font-size:12px;color:var(--text-3, #6b7280)">времена</summary>
                     <ul style="margin:6px 0 0;padding-left:16px;font-size:12px" class="mono">
                     {% for lap in r.laps %}
                         {% set prev_iso = (r.laps[loop.index0 - 1]['lap_time'][:19] if loop.index0 > 0 else r.start_time[:19]) %}
@@ -109,11 +109,11 @@
                             <button type="button"
                                     onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
                                     title="Изменить время круга"
-                                    style="padding:0 6px;font-size:10px;background:#3b82f6;line-height:1.6">✎</button>
+                                    style="padding:0 6px;font-size:10px;background:var(--primary-bright, #3b82f6);line-height:1.6">✎</button>
                             <button type="button"
                                     onclick='deleteLap({{ lap.id }}, {{ ("Удалить круг? Финиш будет снят" if loop.last and r.finish_time else "Удалить круг?")|tojson }})'
                                     title="Удалить круг"
-                                    style="padding:0 6px;font-size:10px;background:#dc2626;line-height:1.6">🗑</button>
+                                    style="padding:0 6px;font-size:10px;background:var(--danger, #dc2626);line-height:1.6">🗑</button>
                             {% endif %}
                         </li>
                     {% endfor %}
@@ -123,7 +123,7 @@
             </td>
             <td data-label="Результат">
                 {% if r.status == 'ok' %}
-                    <span class="mono" style="color:#16a34a;font-weight:700">
+                    <span class="mono" style="color:var(--ok, #16a34a);font-weight:700">
                         {{ r.total_display }}
                     </span>
                     {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
@@ -133,11 +133,11 @@
                     <button type="button"
                             onclick="editFinish({{ r.id }}, '{{ r.start_time[:19] }}', '{{ r.finish_time[:19] }}')"
                             title="Изменить время финиша"
-                            style="padding:1px 6px;font-size:11px;background:#3b82f6;margin-left:4px">✎</button>
+                            style="padding:1px 6px;font-size:11px;background:var(--primary-bright, #3b82f6);margin-left:4px">✎</button>
                 {% elif r.status == 'lapped' %}
                     <span class="tag tag-lapped">+{{ r.laps_behind }} кр.</span>
                     {% if r.last_lap_display %}
-                        <small class="mono" style="color:#6b7280;">({{ r.last_lap_display }})</small>
+                        <small class="mono" style="color:var(--text-3, #6b7280);">({{ r.last_lap_display }})</small>
                     {% endif %}
                 {% elif r.status in ('dnf', 'dsq') %}
                     <span class="tag tag-dnf">{{ 'DSQ' if r.status == 'dsq' else 'DNF' }}</span>
@@ -184,19 +184,19 @@
                         </span>
                     {% endif %}
                     {% if h.finish_on_leader %}
-                        <span class="badge" style="background:#e0e7ff;color:#3730a3;border:1px solid #a5b4fc;">🏁 Финиш после лидера</span>
+                        <span class="badge" style="background:var(--leader-bg, #e0e7ff);color:var(--leader-text, #3730a3);border:1px solid var(--leader-border, #a5b4fc);">🏁 Финиш после лидера</span>
                     {% endif %}
                     {% if h.auto_enabled %}
-                        <span class="badge" style="background:#cffafe;color:#0e7490;border:1px solid #67e8f9;">📡 Авто</span>
+                        <span class="badge" style="background:var(--auto-bg, #cffafe);color:var(--auto-text, #0e7490);border:1px solid var(--auto-border, #67e8f9);">📡 Авто</span>
                     {% endif %}
                     {% if h.min_lap_time > 0 %}
-                        <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">⏱ Мин. круг: {{ h.min_lap_time }} с</span>
+                        <span class="badge" style="background:var(--run-bg, #fef3c7);color:var(--run-text, #92400e);border:1px solid var(--run-border, #fcd34d);">⏱ Мин. круг: {{ h.min_lap_time }} с</span>
                     {% endif %}
                     {% if h.started_display %}
                         <span class="heat-start">
                             Старт: <span class="mono">{{ h.started_display }}</span>
                             <details data-detail-key="start-edit" style="display:inline-block;margin-left:4px">
-                                <summary style="cursor:pointer;color:#2563eb">✎</summary>
+                                <summary style="cursor:pointer;color:var(--primary, #2563eb)">✎</summary>
                                 <input type="datetime-local" class="heat-start-input" data-hid="{{ h.id }}"
                                        value="{{ h.started_dt_local }}" step="1"
                                        style="margin-top:6px;padding:4px;font-size:12px"
@@ -285,7 +285,7 @@
                                 <form method="post" action="{{ url_for('heat_start', hid=h.id) }}" style="display:inline">
                                     <button type="submit" class="btn-start">▶ СТАРТ</button>
                                 </form>
-                                <small style="color:#6b7280;align-self:center">
+                                <small style="color:var(--text-3, #6b7280);align-self:center">
                                     Участники стартуют по очереди, интервал {{ h.interval }} с
                                 </small>
                             </div>
@@ -295,7 +295,7 @@
                                 <form method="post" action="{{ url_for('heat_start', hid=h.id) }}" style="display:inline">
                                     <button type="submit" class="btn-start">▶ СТАРТ</button>
                                 </form>
-                                <small style="color:#6b7280;align-self:center">
+                                <small style="color:var(--text-3, #6b7280);align-self:center">
                                     Активные участники стартуют одновременно, DNS — пропускают заезд
                                 </small>
                             </div>
@@ -345,16 +345,16 @@
                                                 --:--:--.---
                                             </span>
                                         {% elif r.status == 'ok' %}
-                                            <span class="mono" style="color:#16a34a;font-weight:700;font-size:15px">
+                                            <span class="mono" style="color:var(--ok, #16a34a);font-weight:700;font-size:15px">
                                                 {{ r.total_display }}
                                             </span>
                                             {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
                                             <button type="button"
                                                     onclick="editFinish({{ r.id }}, '{{ r.start_time[:19] }}', '{{ r.finish_time[:19] }}')"
                                                     title="Изменить время финиша"
-                                                    style="padding:1px 6px;font-size:11px;background:#3b82f6;margin-left:4px">✎</button>
+                                                    style="padding:1px 6px;font-size:11px;background:var(--primary-bright, #3b82f6);margin-left:4px">✎</button>
                                         {% else %}
-                                            <span class="mono" style="font-size:14px;color:#b45309">
+                                            <span class="mono" style="font-size:14px;color:var(--gap-text, #b45309)">
                                                 {{ r.status_display }}
                                             </span>
                                             {% if r.penalty_display %}<span class="tag tag-lapped">{{ r.penalty_display }}</span>{% endif %}
@@ -372,7 +372,7 @@
                                         {{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}
                                         {% if r.laps %}
                                         <details data-detail-key="times-{{ r.id }}">
-                                            <summary style="cursor:pointer;font-size:12px;color:#6b7280">времена</summary>
+                                            <summary style="cursor:pointer;font-size:12px;color:var(--text-3, #6b7280)">времена</summary>
                                             <ul style="margin:6px 0 0;padding-left:16px;font-size:12px" class="mono">
                                             {% for lap in r.laps %}
                                                 {% set prev_iso = (r.laps[loop.index0 - 1]['lap_time'][:19] if loop.index0 > 0 else r.start_time[:19]) %}
@@ -383,11 +383,11 @@
                                                     <button type="button"
                                                             onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
                                                             title="Изменить время круга"
-                                                            style="padding:0 6px;font-size:10px;background:#3b82f6;line-height:1.6">✎</button>
+                                                            style="padding:0 6px;font-size:10px;background:var(--primary-bright, #3b82f6);line-height:1.6">✎</button>
                                                     <button type="button"
                                                             onclick='deleteLap({{ lap.id }}, {{ ("Удалить круг? Финиш будет снят" if loop.last and r.finish_time else "Удалить круг?")|tojson }})'
                                                             title="Удалить круг"
-                                                            style="padding:0 6px;font-size:10px;background:#dc2626;line-height:1.6">🗑</button>
+                                                            style="padding:0 6px;font-size:10px;background:var(--danger, #dc2626);line-height:1.6">🗑</button>
                                                     {% endif %}
                                                 </li>
                                             {% endfor %}
@@ -443,7 +443,7 @@
                                     🔗 Объединить категории
                                 </a>
                                 {% endif %}
-                                <small style="color:#6b7280;align-self:center">
+                                <small style="color:var(--text-3, #6b7280);align-self:center">
                                     Отметьте DNF для тех, кто не финишировал по уважительной причине.
                                     Остальные сохранят свой результат.
                                 </small>

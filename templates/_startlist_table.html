@@ -42,3 +42,87 @@
     {% endfor %}
     </tbody>
 </table>
+
+{# Мобильный карточный вид (≤700px): судья на старте видит время старта и статус
+   без горизонтальной прокрутки. Десктопная таблица выше не меняется; в печати
+   карточки скрыты (@media print). #}
+<div class="slt-cards">
+    {% for r in rows|default(data.rows) %}
+    <div class="slt-card slt-card-{{ r.status }}">
+        <div class="slt-card-top">
+            <span class="slt-card-pos mono" title="{% if data.heat.format == 'mass' %}Вызов{% else %}№ п/п{% endif %}">{{ r.position if r.position else '—' }}</span>
+            <span class="slt-card-num mono">№{{ r.number if r.number is not none else '—' }}</span>
+            <span class="slt-card-name">{{ r.full_name }}</span>
+        </div>
+        <div class="slt-card-meta">
+            {{ r.category or 'без категории' }}
+            {% if r.birth_year %} · {{ r.birth_year }}{% endif %}
+            · круги {{ r.laps or 1 }}
+            {% if r.rating_display and r.rating_display != '—' %} · рейтинг {{ r.rating_display }}{% endif %}
+        </div>
+        {% if r.city or r.team %}
+        <div class="slt-card-sub">
+            {{ r.city }}{% if r.city and r.team %} · {% endif %}{{ r.team }}
+        </div>
+        {% endif %}
+        <div class="slt-card-bottom">
+            <span class="slt-card-timewrap">
+                <span class="slt-card-tlabel">Время старта</span>
+                <span class="slt-card-time mono">{{ r.actual_display or r.planned_display or '—' }}</span>
+            </span>
+            {% if r.status == 'dns' %}
+                <span class="slt-badge slt-badge-dns">DNS</span>
+            {% elif r.status == 'running' %}
+                <span class="slt-badge slt-badge-running">на дистанции</span>
+            {% elif r.status == 'finished' %}
+                <span class="slt-badge slt-badge-finished">финиш {{ r.finish_display }}</span>
+            {% else %}
+                <span class="slt-badge slt-badge-waiting">ожидает</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<style>
+/* карточки стартового протокола — только экран ≤700px (и админка, и публичная копия) */
+.slt-cards { display: none; }
+@media (max-width: 700px) {
+    .slt-scroll table.slt { display: none; }
+    .slt-scroll { overflow-x: visible; }
+    .card.slt-scroll { padding: 8px; }
+    .slt-cards { display: block; }
+    .slt-card {
+        background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb);
+        border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .slt-card-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .slt-card-pos { font-size: 20px; font-weight: 800; color: var(--text, #111827); min-width: 26px; }
+    .slt-card-num { font-size: 15px; font-weight: 700; color: var(--text-2, #374151); }
+    .slt-card-name { font-size: 15px; font-weight: 600; color: var(--text, #111827); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .slt-card-meta { margin-top: 3px; font-size: 12.5px; color: var(--text-2, #374151); }
+    .slt-card-sub { margin-top: 2px; font-size: 11.5px; color: var(--text-3, #6b7280); }
+    .slt-card-bottom {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border, #e5e7eb);
+    }
+    .slt-card-timewrap { display: flex; flex-direction: column; gap: 1px; }
+    .slt-card-tlabel { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-4, #9ca3af); font-weight: 700; }
+    .slt-card-time { font-size: 18px; font-weight: 700; color: var(--text, #111827); }
+    .slt-badge {
+        display: inline-block; padding: 2px 10px; border-radius: 999px;
+        font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .slt-badge-dns { background: var(--badge-neutral-bg, #f3f4f6); color: var(--text-3, #6b7280); }
+    .slt-badge-running { background: var(--run-bg, #fef3c7); color: var(--run-text, #92400e); }
+    .slt-badge-finished { background: var(--ok-bg, #dcfce7); color: var(--ok-text, #166534); }
+    .slt-badge-waiting { background: var(--badge-neutral-bg, #f3f4f6); color: var(--text-3, #6b7280); }
+    .slt-card-dns { opacity: .55; }
+    .slt-card-running { border-left: 4px solid #f59e0b; background: var(--run-row-bg, #fffbeb); }
+    .slt-card-finished { border-left: 4px solid #16a34a; background: var(--ok-row-bg, #f0fdf4); }
+}
+@media print {
+    .slt-cards { display: none !important; }
+}
+</style>

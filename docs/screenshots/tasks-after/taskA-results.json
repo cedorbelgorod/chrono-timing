@@ -1,0 +1,32 @@
+{
+  "hid": "90",
+  "startlist_mobile": {
+    "scrollW": 375,
+    "innerW": 390,
+    "cardsVisible": true,
+    "tableVisible": false,
+    "cardCount": 9,
+    "timeText": "15:39:13",
+    "hasTimeLabel": true,
+    "hasStatus": true
+  },
+  "protocol_mobile": {
+    "scrollW": 375,
+    "innerW": 390,
+    "cardsVisible": true,
+    "cardCount": 9,
+    "tableVisible": false,
+    "detailsClosed": true,
+    "hintAfterCards": true
+  },
+  "protocol_pdf_status": 200,
+  "startlist_desktop": {
+    "tableVisible": true,
+    "cardsVisible": false
+  },
+  "protocol_desktop": {
+    "tableVisible": true,
+    "cardsVisible": false,
+    "headMobileVisible": false
+  }
+}

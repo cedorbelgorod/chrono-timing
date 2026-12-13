@@ -1,0 +1,25 @@
+{
+  "unit": {
+    "a": "00:04:21",
+    "b": "00:04:20",
+    "neg": "00:00:00",
+    "secs": "00:04:21",
+    "hasTickAll": true
+  },
+  "race_timer": {
+    "t1": "00:19:01",
+    "t2": "00:19:04"
+  },
+  "dashboard": {
+    "has": true,
+    "timer": "00:19:04"
+  },
+  "finish_screen": {
+    "fs1": "00:19:06",
+    "fs2": "00:19:09"
+  },
+  "manual_elapsed": {
+    "m1": null,
+    "m2": null
+  }
+}

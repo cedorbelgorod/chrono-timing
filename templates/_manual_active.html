@@ -53,7 +53,7 @@
                     <div class="m-active-num">{{ r.number or "—" }}</div>
                     <div class="m-active-name">{{ r.full_name }}</div>
                     <div class="m-active-meta">
-                        <span style="font-weight:600;color:#4b5563;">Ст. №{{ r.heat_number }}</span>
+                        <span style="font-weight:600;color:var(--text-2, #4b5563);">Ст. №{{ r.heat_number }}</span>
                         · {{ r.category_name }}
                         {% if competition and competition.format == 'itt' %}
                             · Круги: {{ laps_done }} / {{ r.laps_total }}

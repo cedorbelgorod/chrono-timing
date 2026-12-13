@@ -34,6 +34,35 @@
 </table>
 {% endmacro %}
 
+{# Мобильная шапка бланка (≤900px): жюри и трасса свёрнуты в details, закрыт по умолчанию #}
+{% macro head_block_mobile(track_name='', track_reg='', hd='', ms='', ts='', lap_length='', laps='', route='') %}
+<details class="proto-head-mobile no-print">
+    <summary>📋 Жюри и данные трассы</summary>
+    <div class="phm-body">
+        <div class="phm-line">Место проведения: {{ settings.proto_venue or '—' }}</div>
+        <div class="phm-line">Дата гонки: {{ date_display or '—' }} · Время старта:
+            {% if starts_display|length > 1 %}{{ starts_display|join(' / ') }}{% else %}{{ start_display or '—' }}{% endif %}</div>
+        <div class="phm-group">
+            <div class="phm-title">Жюри и ГСК</div>
+            <div class="kv"><span>Главный судья:</span><b>{{ settings.proto_chief_judge or '' }}</b></div>
+            <div class="kv"><span>Судья на старте:</span><b>{{ settings.proto_start_judge or '' }}</b></div>
+            <div class="kv"><span>Судья на финише:</span><b>{{ settings.proto_finish_judge or '' }}</b></div>
+            <div class="kv"><span>Главный секретарь:</span><b>{{ settings.proto_chief_secretary or '' }}</b></div>
+        </div>
+        <div class="phm-group">
+            <div class="phm-title">Трасса</div>
+            <div class="kv"><span>Название / рег. номер:</span><b>{{ track_name or '' }}{% if track_reg %} / {{ track_reg }}{% endif %}</b></div>
+            <div class="kv"><span>Перепад (HD):</span><b>{{ hd or '' }}</b></div>
+            <div class="kv"><span>Подъём (МС):</span><b>{{ ms or '' }}</b></div>
+            <div class="kv"><span>Сумма перепадов (ТС):</span><b>{{ ts or '' }}</b></div>
+            <div class="kv"><span>Длина круга, км:</span><b>{{ lap_length or '' }}</b></div>
+            <div class="kv"><span>Кругов:</span><b>{{ laps if laps is not none else '' }}</b></div>
+            <div class="kv"><span>Маршрут, км:</span><b>{{ route or '' }}</b></div>
+        </div>
+    </div>
+</details>
+{% endmacro %}
+
 {% block content %}
 {% set comp_nav_active = 'protocol' %}
 {% include '_competition_nav.html' %}
@@ -41,9 +70,6 @@
     <a class="btn-ghost" href="{{ url_for('competitions_list') }}">← К соревнованию</a>
     <a class="btn btn-secondary" href="{{ url_for('protocol_pdf') }}">⬇ Скачать PDF</a>
     <span class="hint-print">Данные ниже попадают в шапку и подвал протокола; техданные трассы — в «Категориях»</span>
-</div>
-<div class="proto-mobile-hint no-print">
-    На телефоне удобнее <a href="{{ url_for('protocol_pdf') }}">открыть протокол в PDF</a> — бланк не обрезается.
 </div>
 
 <details class="proto-data no-print" {{ '' if protocol_filled else 'open' }}>
@@ -113,6 +139,9 @@
             {{ head_block(settings.proto_track_name, settings.proto_track_reg,
                           b.category.hd, b.category.ms, b.category.ts,
                           b.category.lap_length, b.category.laps_total, b.route_display) }}
+            {{ head_block_mobile(settings.proto_track_name, settings.proto_track_reg,
+                          b.category.hd, b.category.ms, b.category.ts,
+                          b.category.lap_length, b.category.laps_total, b.route_display) }}
 
             <div class="cat-title">{{ b.category.name }}</div>
             <table class="proto-table">
@@ -156,8 +185,48 @@
                 </tbody>
             </table>
 
+            {# Мобильный вид результатов (≤900px, только экран): карточка на участника #}
+            <div class="proto-cards no-print">
+                {% for r in b.races %}
+                <div class="proto-card {{ 'proto-card-nf' if r.status != 'ok' }}">
+                    <div class="pc-top">
+                        <span class="pc-place">{{ r.place if r.place else '—' }}</span>
+                        <span class="pc-num mono">№{{ r.number_display }}</span>
+                        <span class="pc-name">{{ r.full_name }}</span>
+                    </div>
+                    <div class="pc-meta">
+                        круги {{ (r.laps|length) if r.laps is defined else 0 }} / {{ r.laps_display }}
+                        {% if r.birth_year %} · {{ r.birth_year }}{% endif %}
+                        {% if r.city %} · {{ r.city }}{% endif %}
+                        {% if r.team %} · {{ r.team }}{% endif %}
+                    </div>
+                    {% if format == 'itt' and (r.start_display or r.finish_display) %}
+                    <div class="pc-times mono">старт {{ r.start_display or '—' }} → финиш {{ r.finish_display or '—' }}</div>
+                    {% endif %}
+                    <div class="pc-bottom">
+                        <span class="pc-result mono">{{ r.time_display or ('н/ф' if r.status == 'running' else r.status_display) }}</span>
+                        {% if r.gap_display %}<span class="pc-gap mono">+{{ r.gap_display }}</span>{% endif %}
+                        {% if has_penalties and r.penalty_display %}<span class="pc-pen">штраф {{ r.penalty_display }}</span>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+                {% if b.dns_races %}
+                <div class="pc-dns-title">Не стартовали (DNS)</div>
+                {% for row in b.dns_races %}
+                <div class="proto-card proto-card-nf proto-card-dns">
+                    <div class="pc-top">
+                        <span class="pc-place">—</span>
+                        <span class="pc-num mono">№{{ row.number or '—' }}</span>
+                        <span class="pc-name">{{ row.full_name }}</span>
+                    </div>
+                    <div class="pc-meta">DNS{% if row.birth_year %} · {{ row.birth_year }}{% endif %}{% if row.city %} · {{ row.city }}{% endif %}{% if row.team %} · {{ row.team }}{% endif %}</div>
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+
             {% if b.dns_races %}
-            <div class="cat-title">Не стартовали (DNS) — {{ b.category.name }}</div>
+            <div class="cat-title proto-dns-head">Не стартовали (DNS) — {{ b.category.name }}</div>
             <table class="proto-table proto-dns-table">
                 <thead><tr><th style="width:44px">№</th><th>ФИО</th><th style="width:70px">Год рожд.</th><th>Город</th><th>Команда</th></tr></thead>
                 <tbody>
@@ -216,6 +285,10 @@
         </div>
         {% endif %}
     {% endfor %}
+</div>
+
+<div class="proto-mobile-hint no-print">
+    На телефоне удобнее <a href="{{ url_for('protocol_pdf') }}">открыть протокол в PDF</a> — бланк не обрезается.
 </div>
 
 <style>
@@ -330,6 +403,9 @@
 .btn-weather:hover { background: #155e75; }
 .weather-hint { color: #9ca3af; font-size: 12px; }
 
+/* мобильные блоки скрыты на десктопе и в печати */
+.proto-cards, .proto-head-mobile { display: none; }
+
 @media print {
     header, .no-print { display: none !important; }
     body { background: #fff !important; }
@@ -344,20 +420,90 @@
 }
 
 @media (max-width: 900px) {
-    .proto { overflow-x: auto; }
-    .proto-table, .proto-sign, .proto-head2, .proto-foot2 { min-width: 980px; }
+    /* мобильный вид: карточки результатов вместо бланка со скроллом 980px */
+    .proto { overflow-x: visible; padding: 14px 12px; }
+    .proto-place, .proto-head2, .proto-table, .proto-dns-table, .proto-foot2, .proto-dns-head { display: none; }
+    .tw-proto { display: none; }
+    .proto-sign { min-width: 0; font-size: 9px; }
+    .proto-sign th, .proto-sign td { padding: 4px 4px; }
+    .proto-sign .tall td { height: 64px; font-size: 10px; }
     .proto-actions { position: sticky; left: 0; }
     .proto-data { min-width: 0; }
+
+    .proto-head-mobile {
+        display: block; margin: 0 0 10px;
+        border: 1px solid var(--border, #e5e7eb); border-radius: 8px;
+        background: var(--surface-2, #f9fafb);
+    }
+    .proto-head-mobile > summary {
+        cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 700;
+        color: var(--text-2, #374151); list-style: none;
+    }
+    .proto-head-mobile > summary::-webkit-details-marker { display: none; }
+    .proto-head-mobile[open] > summary { border-bottom: 1px solid var(--border, #e5e7eb); }
+    .phm-body { padding: 10px 12px; font-size: 12.5px; color: var(--text-2, #374151); }
+    .phm-line { margin-bottom: 4px; }
+    .phm-group { margin-top: 8px; }
+    .phm-title {
+        font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+        color: var(--text-3, #6b7280); margin-bottom: 3px;
+    }
+    .phm-body .kv { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+    .phm-body .kv b { font-weight: 600; text-align: right; }
+
+    .proto-cards { display: block; margin: 6px 0 10px; }
+    .proto-card {
+        background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb);
+        border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .pc-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .pc-place {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 28px; height: 26px; padding: 0 6px; border-radius: 999px;
+        background: var(--primary-soft, #eff6ff); color: var(--primary-deep, #1e40af);
+        font-weight: 800; font-size: 15px;
+    }
+    .pc-num { font-weight: 700; font-size: 14px; color: var(--text-2, #374151); }
+    .pc-name { font-weight: 600; font-size: 15px; color: var(--text, #111827); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .pc-meta { margin-top: 3px; font-size: 12px; color: var(--text-3, #6b7280); }
+    .pc-times { margin-top: 3px; font-size: 12px; color: var(--text-3, #6b7280); }
+    .pc-bottom {
+        display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+        margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border, #e5e7eb);
+    }
+    .pc-result { font-size: 19px; font-weight: 800; color: var(--ok-text, #166534); }
+    .pc-gap { font-size: 14px; font-weight: 600; color: var(--gap-text, #b45309); }
+    .pc-pen { font-size: 12px; font-weight: 600; color: var(--danger-text, #991b1b); }
+    .proto-card-nf .pc-result { color: var(--text-3, #6b7280); }
+    .proto-card-dns { opacity: .6; }
+    .pc-dns-title { font-size: 13px; font-weight: 700; color: var(--text-3, #6b7280); margin: 10px 0 6px; }
 }
 
 .proto-mobile-hint { display: none; }
 @media (max-width: 900px) {
     .proto-mobile-hint {
-        display: block; margin: 0 0 10px; padding: 9px 12px;
+        display: block; margin: 12px 0 0; padding: 9px 12px;
         border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe;
         color: #1e3a8a; font-size: 13px; line-height: 1.4;
     }
     .proto-mobile-hint a { color: #1d4ed8; font-weight: 700; }
 }
+@media print {
+    .proto-cards, .proto-head-mobile { display: none !important; }
+}
 </style>
+<script>
+/* base.js оборачивает все таблицы в .tw; помечаем обёртки бланка,
+   чтобы на мобильном скрывать их вместе с таблицами (без пустых полос). */
+(function () {
+    document.querySelectorAll('.proto table').forEach(function (t) {
+        var w = t.parentElement;
+        if (w && w.classList.contains('tw')) {
+            if (t.classList.contains('proto-sign')) w.classList.add('tw-sign');
+            else w.classList.add('tw-proto');
+        }
+    });
+})();
+</script>
 {% endblock %}

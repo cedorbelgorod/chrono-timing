@@ -18,9 +18,9 @@
 
 <style>
 .heat-card {
-    background: #fff; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;
+    background:var(--surface, #fff); border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;
     box-shadow: 0 1px 3px rgba(0,0,0,.06);
-    border-left: 4px solid #f59e0b;
+    border-left:4px solid var(--warn-bright, #f59e0b);
 }
 .heat-top {
     display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
@@ -28,71 +28,59 @@
 }
 .heat-title { font-size: 18px; font-weight: 700; }
 .heat-finish-form { margin-left: auto; margin: 0; }
-.heat-finish-form button { background: #f59e0b; }
-.heat-finish-form button:hover { background: #d97706; }
+.heat-finish-form button { background:var(--warn-bright, #f59e0b); }
+.heat-finish-form button:hover { background:var(--warn, #d97706); }
 
 .dash-bar {
     display: flex; justify-content: space-between; align-items: center;
     gap: 10px; margin: -6px 0 8px;
 }
-.live { color: #16a34a; font-size: 12px; }
-.to-manual { font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; }
+.live { color:var(--ok, #16a34a); font-size: 12px; }
+.to-manual { font-size: 13px; font-weight: 600; color:var(--primary, #2563eb); text-decoration: none; }
 .to-manual:hover { text-decoration: underline; }
 
 .dash-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 .cat-head {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin: 16px 0 8px; padding-top: 10px; border-top: 1px solid #eef2f7;
+    margin: 16px 0 8px; padding-top: 10px; border-top:1px solid var(--row-border, #eef2f7);
 }
-.heat-top + .cat-head { border-top: none; padding-top: 0; margin-top: 2px; }
-.cat-name { font-weight: 700; font-size: 14px; color: #374151; }
+.heat-top + .cat-head { border-top:none; padding-top: 0; margin-top: 2px; }
+.cat-name { font-weight: 700; font-size: 14px; color:var(--text-2, #374151); }
 .cat-head .stat { font-size: 12px; padding: 2px 9px; }
 .stat {
-    font-size: 13px; color: #374151; background: #f3f4f6;
+    font-size: 13px; color:var(--text-2, #374151); background:var(--badge-neutral-bg, #f3f4f6);
     border-radius: 999px; padding: 3px 11px; white-space: nowrap;
 }
-.stat b { color: #111827; }
-.stat.running { background: #fef3c7; color: #92400e; }
-.stat.running b { color: #92400e; }
-.stat.done { background: #dcfce7; color: #166534; }
-.stat.done b { color: #166534; }
-.stat.dnf { background: #fee2e2; color: #991b1b; }
-.stat.dnf b { color: #991b1b; }
-.stat.lapped { background: #fef3c7; color: #92400e; }
-.stat.lapped b { color: #92400e; }
+.stat b { color:var(--text, #111827); }
+.stat.running { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
+.stat.running b { color:var(--run-text, #92400e); }
+.stat.done { background:var(--ok-bg, #dcfce7); color:var(--ok-text, #166534); }
+.stat.done b { color:var(--ok-text, #166534); }
+.stat.dnf { background:var(--err-bg, #fee2e2); color:var(--err-text, #991b1b); }
+.stat.dnf b { color:var(--err-text, #991b1b); }
+.stat.lapped { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
+.stat.lapped b { color:var(--run-text, #92400e); }
 
-.row-ok      { background: #f0fdf4; }
-.row-running { background: #fffbeb; }
-.row-dnf     { background: #fef2f2; }
-.row-lapped  { background: #fffbeb; }
+.row-ok      { background:var(--ok-row-bg, #f0fdf4); }
+.row-running { background:var(--run-row-bg, #fffbeb); }
+.row-dnf     { background:var(--err-row-bg, #fef2f2); }
+.row-lapped  { background:var(--run-row-bg, #fffbeb); }
 .num { font-weight: 700; }
-.res-ok { color: #16a34a; font-weight: 700; }
-.gap { color: #b45309; }
-.gap-leader { color: #16a34a; font-weight: 600; }
-.gap-laps { color: #b45309; font-weight: 600; }
-.gap-time { color: #b45309; }
+.res-ok { color:var(--ok, #16a34a); font-weight: 700; }
+.gap { color:var(--gap-text, #b45309); }
+.gap-leader { color:var(--ok, #16a34a); font-weight: 600; }
+.gap-laps { color:var(--gap-text, #b45309); font-weight: 600; }
+.gap-time { color:var(--gap-text, #b45309); }
 .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-.tag-dnf    { background: #fee2e2; color: #991b1b; }
-.tag-lapped { background: #fef3c7; color: #92400e; }
+.tag-dnf    { background:var(--err-bg, #fee2e2); color:var(--err-text, #991b1b); }
+.tag-lapped { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
 </style>
 
 <script>
-function fmtElapsed(ms) {
-    if (ms < 0) ms = 0;
-    const totalSeconds = Math.floor(ms / 1000);
-    const h = Math.floor(totalSeconds / 3600);
-    const m = Math.floor((totalSeconds % 3600) / 60);
-    const s = totalSeconds % 60;
-    const p = (n, w) => String(n).padStart(w, '0');
-    return `${p(h, 2)}:${p(m, 2)}:${p(s, 2)}`;
-}
-
+/* Единое округление таймеров — static/timers.js (Math.round, как на сервере). */
 function tick() {
-    const now = Date.now();
-    document.querySelectorAll('[data-start-ms]').forEach(el => {
-        el.textContent = fmtElapsed(now - parseInt(el.dataset.startMs, 10));
-    });
+    ChronoTimers.tickAll(document);
 }
 setInterval(tick, 200);
 tick();

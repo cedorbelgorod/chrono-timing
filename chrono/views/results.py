@@ -169,12 +169,18 @@ def logs_page():
         page = max(1, request.args.get('page', type=int) or 1)
         per_page = 100
 
+        # реальные источники журнала этого соревнования (задача D, 1.8.1):
+        # селект наполняется из SELECT DISTINCT, фильтр принимает любое значение
+        sources = [r['source'] for r in conn.execute(
+            'SELECT DISTINCT source FROM timing_log WHERE competition_id = ? '
+            'ORDER BY source', (cid,)).fetchall() if r['source']]
+
         where, params = [], []
         if cid:
             where.append('competition_id = ?'); params.append(cid)
         if hid:
             where.append('heat_id = ?'); params.append(hid)
-        if source in ('manual', 'auto'):
+        if source and source in sources:
             where.append('source = ?'); params.append(source)
         if only_errors:
             where.append('ok = 0')
@@ -190,7 +196,7 @@ def logs_page():
                             params + [per_page, (page - 1) * per_page]).fetchall()
         pages = max(1, (total + per_page - 1) // per_page)
         return render_template('logs.html', rows=rows, total=total, heats=heats, hid=hid,
-                               errors_total=errors_total, source=source,
+                               errors_total=errors_total, source=source, sources=sources,
                                only_errors=only_errors, page=page, pages=pages)
     finally: conn.close()
 

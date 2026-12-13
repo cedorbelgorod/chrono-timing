@@ -15,7 +15,11 @@
 
     <select name="source">
         <option value="">— все источники —</option>
-        <option value="manual" {% if source == 'manual' %}selected{% endif %}>Ручной</option>
+        {% for s in sources %}
+            <option value="{{ s }}" {% if source == s %}selected{% endif %}>
+                {% if s == 'manual' %}Ручной{% elif s == 'races' %}Старты{% elif s == 'auto' %}Авто{% elif s == 'offline_sync' %}Синхронизация{% else %}{{ s }}{% endif %}
+            </option>
+        {% endfor %}
     </select>
 
     <label class="chk">
@@ -60,7 +64,7 @@
             </td>
             <td data-log-label="Источник">
                 <span class="src src-{{ r.source }}">
-                    {% if r.source == 'auto' %}авто{% elif r.source == 'manual' %}ручной{% else %}{{ r.source }}{% endif %}
+                    {% if r.source == 'auto' %}авто{% elif r.source == 'manual' %}ручной{% elif r.source == 'races' %}старты{% elif r.source == 'offline_sync' %}синхронизация{% else %}{{ r.source }}{% endif %}
                 </span>
             </td>
             <td data-log-label="Действие">
@@ -117,49 +121,49 @@
 <style>
 .log-filters {
     display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-    background: #fff; padding: 12px 16px; border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 12px;
-    border-left: 4px solid #2563eb;
+    background:var(--surface, #fff); padding: 12px 16px; border-radius: 8px;
+    box-shadow:0 1px 3px rgba(0,0,0,.06); margin-bottom: 12px;
+    border-left:4px solid var(--primary, #2563eb);
 }
 .log-filters select {
-    padding: 7px 10px; font-size: 14px; border: 1px solid #d1d5db;
+    padding: 7px 10px; font-size: 14px; border:1px solid var(--border-strong, #d1d5db);
     border-radius: 6px; font-family: inherit; min-width: 180px;
 }
 .chk { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-.chk input { width: 16px; height: 16px; accent-color: #2563eb; }
+.chk input { width: 16px; height: 16px; accent-color:var(--primary, #2563eb); }
 
-.log-summary { color: #6b7280; font-size: 13px; margin-bottom: 10px; }
-.log-summary b { color: #111827; }
-.log-summary .sep { color: #d1d5db; }
-.err-count { color: #b91c1c; }
+.log-summary { color:var(--text-3, #6b7280); font-size: 13px; margin-bottom: 10px; }
+.log-summary b { color:var(--text, #111827); }
+.log-summary .sep { color:var(--border-strong, #d1d5db); }
+.err-count { color:var(--danger-hover, #b91c1c); }
 
-.log-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
+.log-table { width: 100%; border-collapse: collapse; background:var(--surface, #fff); font-size: 13px; }
 .log-table th {
     text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .03em;
-    color: #6b7280; background: #f9fafb; padding: 8px 10px; border-bottom: 1px solid #e5e7eb;
+    color:var(--text-3, #6b7280); background:var(--surface-2, #f9fafb); padding: 8px 10px; border-bottom:1px solid var(--border, #e5e7eb);
 }
-.log-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-.log-table tr.log-err { background: #fff7f7; }
-.log-table tr.log-err td { border-bottom-color: #fecaca; }
-.log-table .time { color: #6b7280; white-space: nowrap; }
-.log-table .reason small { display: block; color: #9ca3af; font-size: 12px; margin-top: 2px; }
-.log-table .muted { color: #9ca3af; }
+.log-table td { padding: 8px 10px; border-bottom:1px solid var(--row-border, #f1f5f9); vertical-align: top; }
+.log-table tr.log-err { background:var(--logerr-row-bg, #fff7f7); }
+.log-table tr.log-err td { border-bottom-color:var(--err-border, #fecaca); }
+.log-table .time { color:var(--text-3, #6b7280); white-space: nowrap; }
+.log-table .reason small { display: block; color:var(--text-4, #9ca3af); font-size: 12px; margin-top: 2px; }
+.log-table .muted { color:var(--text-4, #9ca3af); }
 
 @media (max-width: 900px) {
     .log-table-wrap { overflow: visible; }
     .log-table, .log-table tbody, .log-table tr, .log-table td { display: block; width: 100%; }
     .log-table thead { display: none; }
     .log-table tr {
-        border: 1px solid #e5e7eb; border-radius: 10px;
-        padding: 8px 10px; margin-bottom: 8px; background: #fff;
+        border:1px solid var(--border, #e5e7eb); border-radius: 10px;
+        padding: 8px 10px; margin-bottom: 8px; background:var(--surface, #fff);
     }
     .log-table td {
         display: flex; gap: 10px; align-items: flex-start;
-        padding: 3px 0; border: none; font-size: 13px;
+        padding: 3px 0; border:none; font-size: 13px;
     }
     .log-table td::before {
         content: attr(data-log-label);
-        flex: 0 0 82px; color: #94a3b8; font-size: 10px;
+        flex: 0 0 82px; color:var(--text-4, #94a3b8); font-size: 10px;
         font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
         padding-top: 2px;
     }
@@ -173,18 +177,20 @@
 
 
 .src { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
-.src-manual { background: #dbeafe; color: #1e40af; }
-.src-auto { background: #cffafe; color: #0e7490; }
+.src-manual { background:var(--info-bg, #dbeafe); color:var(--primary-deep, #1e40af); }
+.src-auto { background:var(--auto-bg, #cffafe); color:var(--auto-text, #0e7490); }
+.src-races { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
+.src-offline_sync { background:var(--sync-bg, #f3e8ff); color:var(--sync-text, #6b21a8); }
 
 .res { font-size: 12px; font-weight: 700; }
-.res-ok { color: #16a34a; }
-.res-err { color: #b91c1c; }
+.res-ok { color:var(--ok, #16a34a); }
+.res-err { color:var(--danger-hover, #b91c1c); }
 
 .pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 16px; }
 .btn-ghost {
-    display: inline-block; background: #fff; color: #374151; border: 1px solid #d1d5db;
+    display: inline-block; background:var(--surface, #fff); color:var(--text-2, #374151); border:1px solid var(--border-strong, #d1d5db);
     padding: 6px 12px; font-size: 13px; border-radius: 6px; text-decoration: none;
 }
-.btn-ghost:hover { background: #f3f4f6; }
+.btn-ghost:hover { background:var(--badge-neutral-bg, #f3f4f6); }
 </style>
 {% endblock %}

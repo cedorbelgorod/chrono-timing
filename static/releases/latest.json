@@ -1,15 +1,15 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "date": "2026-12-13",
-  "notes": "1.8.0: wake lock, вибро, мобильный журнал, сохранение спойлеров и десктопный хронометраж.",
+  "notes": "1.8.1: мобильные протоколы, тёмная тема, единые таймеры, живые фильтры журнала.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.8.0.zip",
-    "sha256": "a648f5b7988965d749df6a1b807573c1b2d012c46cf73e553cbe0447bcb5d930",
-    "size": 435729
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.8.1.zip",
+    "sha256": "6cd71c0927397a42301583caf5c29e5ffa4eff79eb407c00b03f4dd03cc01ac1",
+    "size": 443900
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.8.0.tar.gz",
-    "sha256": "038396fdb5a865cb4706350bfd788dfd5ca75ecd11d876bba53e9fd5c787a04a",
-    "size": 367209
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.8.1.tar.gz",
+    "sha256": "66065dca9fffad65c113f8e9bd7ac9aeb1422e63d8def6498d2d1fc4a6837282",
+    "size": 374978
   }
 }
