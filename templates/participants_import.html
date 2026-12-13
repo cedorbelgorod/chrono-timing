@@ -6,7 +6,7 @@
 {% if step == 'upload' %}
     <div class="manual-block">
         <h3 style="margin-top:0">Загрузка файла</h3>
-        <p style="color:#374151">
+        <p style="color:var(--text-2)">
             Файл <b>.xlsx</b> с колонками: <b>ФИО</b>, <b>Год рождения</b>, <b>Категория</b>,
             <b>Пол</b>.
         </p>
@@ -15,7 +15,7 @@
                 ⬇ Скачать шаблон (.xlsx)
             </a>
         </p>
-        <p style="color:#6b7280;font-size:13px">
+        <p style="color:var(--text-3);font-size:13px">
             <b>Категория</b> должна совпадать с названием существующей категории соревнования
             (регистр не важен). Если категории нет — её можно создать при импорте
             <b>с 1 кругом по умолчанию</b>; количество кругов судья сможет изменить позже
@@ -28,12 +28,26 @@
         </form>
     </div>
 
+    {% if last_import and last_import.count %}
+        <div class="import-undo">
+            <div>
+                Последний импорт добавил участников: <b>{{ last_import.count }}</b>
+                <span class="muted">({{ last_import.batch }})</span>
+            </div>
+            <form method="post" action="{{ url_for('participants_import_undo', cid=competition.id) }}"
+                  data-confirm-submit="Отменить последний импорт? Будут удалены только участники, добавленные этим импортом ({{ last_import.count }}), их заезды и круги. Остальные записи не изменятся."
+                  data-confirm-ok="Отменить импорт">
+                <button type="submit" class="btn btn-ghost">↩ Отменить последний импорт</button>
+            </form>
+        </div>
+    {% endif %}
+
 {% elif step == 'preview' %}
     {% set dup_count = parsed | selectattr('dup_kind') | list | length %}
     <form method="post" action="{{ url_for('participants_import_confirm', cid=competition.id) }}">
-        <p style="color:#374151">
-            Проверьте данные. Номер можно оставить пустым — его выдадите на старте; при необходимости впишите номера вручную
-            тех, кого не нужно импортировать.
+        <p style="color:var(--text-2)">
+            Проверьте данные. Номер можно оставить пустым — его выдадите на старте.
+            Снимите галочку «Импорт» у строки, которую не нужно импортировать вовсе.
         </p>
         {% if dup_count %}
             <div class="dup-banner">
@@ -43,12 +57,11 @@
         {% endif %}
 
         {% if missing_categories %}
-            <div class="dup-banner" style="background:#eff6ff; color:#1e40af; border-left-color:#2563eb; margin-bottom:16px;">
+            <div class="dup-banner missing-cats">
                 <b>Обнаружены отсутствующие категории:</b>
                 {% for cat in missing_categories %}{{ cat }}{% if not loop.last %}, {% endif %}{% endfor %}.
-                <label style="display:block; margin-top:8px; cursor:pointer; font-weight:600;">
-                    <input type="checkbox" name="create_missing_categories" value="1" checked
-                           style="transform: scale(1.2); vertical-align: middle; margin-right: 4px;">
+                <label class="missing-cats-check">
+                    <input type="checkbox" name="create_missing_categories" value="1" checked>
                     Создать отсутствующие категории (с 1 кругом по умолчанию)
                 </label>
             </div>
@@ -57,6 +70,7 @@
         <table>
             <thead>
                 <tr>
+                    <th style="width:60px" title="Снимите галочку, чтобы не импортировать строку">Импорт</th>
                     <th style="width:50px">Стр.</th>
                     <th style="width:90px">Номер</th>
                     <th>ФИО</th>
@@ -69,6 +83,11 @@
             <tbody>
             {% for row in parsed %}
                 <tr class="{% if row.dup_kind %}row-dup{% endif %}">
+                    <td style="text-align:center">
+                        <input type="checkbox" name="row_{{ loop.index0 }}_skip" value="1"
+                               title="Не импортировать эту строку">
+                        <input type="hidden" name="row_{{ loop.index0 }}_rowno" value="{{ row.row }}">
+                    </td>
                     <td>{{ row.row }}</td>
                     <td>
                         <input type="number" min="1" style="width:80px"
@@ -96,7 +115,7 @@
                         </select>
                         <input type="hidden" name="row_{{ loop.index0 }}_category_name" value="{{ row.category_name }}">
                         {% if row.category_name and not row.category_id %}
-                            <small style="color:#dc2626">«{{ row.category_name }}» не найдена</small>
+                            <small class="err-text">«{{ row.category_name }}» не найдена</small>
                         {% endif %}
                     </td>
                     <td>
@@ -115,16 +134,16 @@
                             <span class="badge-dup">{{ row.dup_msg }}</span>
                         {% elif not row.category_id %}
                             {% if not row.category_name %}
-                                <span style="color:#6b7280">без категории</span>
+                                <span class="muted">без категории</span>
                             {% elif missing_categories %}
-                                <span style="color:#b45309">Будет создана (1 круг)</span>
+                                <span class="warn-text">Будет создана (1 круг)</span>
                             {% else %}
-                                <span style="color:#dc2626">нет категории</span>
+                                <span class="err-text">нет категории</span>
                             {% endif %}
                         {% elif not row.gender %}
-                            <span style="color:#dc2626">не определён пол</span>
+                            <span class="err-text">не определён пол</span>
                         {% else %}
-                            <span style="color:#16a34a">готово</span>
+                            <span class="ok-text">готово</span>
                         {% endif %}
                     </td>
                 </tr>
@@ -141,6 +160,90 @@
             </a>
         </div>
     </form>
+
+{% elif step == 'report' %}
+    <div class="imp-summary">
+        <span class="pill ok">Импортировано: <b>{{ report.created }}</b></span>
+        {% if report.excluded %}<span class="pill">Исключено строк: <b>{{ report.excluded }}</b></span>{% endif %}
+        {% if report.dup_skipped %}<span class="pill">Дубликатов: <b>{{ report.dup_skipped }}</b></span>{% endif %}
+        {% if report.tag_skipped %}<span class="pill">Метки заняты: <b>{{ report.tag_skipped }}</b></span>{% endif %}
+        {% if report.skipped %}<span class="pill">Пропущено: <b>{{ report.skipped }}</b></span>{% endif %}
+        {% if report.errors %}<span class="pill err">Ошибок: <b>{{ report.errors|length }}</b></span>{% endif %}
+    </div>
+
+    <div class="imp-actions" style="margin-bottom:14px">
+        <button type="button" class="btn btn-ghost" id="dl-report">⬇ Скачать отчёт (.csv)</button>
+        {% if report.created %}
+            <form method="post" action="{{ url_for('participants_import_undo', cid=competition.id) }}"
+                  data-confirm-submit="Отменить этот импорт? Будут удалены только участники, добавленные сейчас ({{ report.created }}), их заезды и круги."
+                  data-confirm-ok="Отменить импорт" style="margin:0">
+                <button type="submit" class="btn btn-ghost">↩ Отменить этот импорт</button>
+            </form>
+        {% endif %}
+        <a class="link" href="{{ url_for('participants_import', cid=competition.id) }}">← Загрузить другой файл</a>
+        <a class="link" href="{{ url_for('participants_list', cid=competition.id) }}">К списку участников</a>
+    </div>
+
+    {% if report.errors %}
+        <div class="report-errors">
+            <b>Ошибки импорта (полный список, {{ report.errors|length }}):</b>
+            <ol>
+                {% for e in report.errors %}<li>{{ e }}</li>{% endfor %}
+            </ol>
+        </div>
+    {% endif %}
+
+    <div class="tw">
+    <table class="imp-report">
+        <thead>
+            <tr>
+                <th style="width:70px">Стр.</th>
+                <th>ФИО</th>
+                <th style="width:140px">Статус</th>
+                <th>Сообщение</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in report.rows %}
+            <tr>
+                <td>{{ r.row }}</td>
+                <td>{{ r.fio }}</td>
+                <td>{{ r.status }}</td>
+                <td>{{ r.message }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <script type="application/json" id="imp-report-data">{{ report.rows|tojson }}</script>
+    <script>
+    (function () {
+        var btn = document.getElementById('dl-report');
+        var data = document.getElementById('imp-report-data');
+        if (!btn || !data) return;
+        btn.addEventListener('click', function () {
+            var rows;
+            try { rows = JSON.parse(data.textContent || '[]'); } catch (e) { rows = []; }
+            var lines = ['Строка;ФИО;Статус;Сообщение'];
+            rows.forEach(function (r) {
+                var cells = [r.row, r.fio, r.status, r.message].map(function (v) {
+                    return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+                });
+                lines.push(cells.join(';'));
+            });
+            var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'import-report.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        });
+    })();
+    </script>
 {% endif %}
 
 <div class="toolbar" style="margin-top:16px">
@@ -149,19 +252,47 @@
 
 <style>
 .manual-block {
-    background: #fff; padding: 16px 20px; border-radius: 8px;
+    background: var(--surface); padding: 16px 20px; border-radius: 8px;
     box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 16px;
-    border-left: 4px solid #16a34a;
+    border-left: 4px solid var(--primary);
 }
 .dup-banner {
-    background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626;
+    background: var(--danger-soft); color: var(--danger-text); border-left: 4px solid var(--danger);
     padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px;
 }
-.row-dup { background: #fef2f2; }
-.row-dup input, .row-dup select { background: #fff7f7; }
+.missing-cats { background: var(--primary-soft); color: var(--primary-deep); border-left-color: var(--primary); }
+.missing-cats-check { display:block; margin-top:8px; cursor:pointer; font-weight:600; }
+.missing-cats-check input { transform: scale(1.2); vertical-align: middle; margin-right: 4px; }
+.row-dup { background: var(--danger-soft); }
+.row-dup input, .row-dup select { background: var(--surface); }
 .badge-dup {
     display: inline-block; padding: 2px 8px; border-radius: 10px;
-    background: #fee2e2; color: #991b1b; font-size: 12px; line-height: 1.4;
+    background: var(--danger-soft); color: var(--danger-text); font-size: 12px; line-height: 1.4;
 }
+.err-text { color: var(--danger); }
+.warn-text { color: var(--danger-hover); }
+.ok-text { color: var(--primary-deep); }
+.muted { color: var(--text-3); }
+.import-undo {
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 16px;
+}
+.imp-summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.pill {
+    font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+    background: var(--surface-2); color: var(--text-2);
+}
+.pill.ok { background: var(--primary-soft); color: var(--primary-deep); }
+.pill.err { background: var(--danger-soft); color: var(--danger-text); }
+.imp-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.report-errors {
+    background: var(--danger-soft); color: var(--danger-text); border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 14px; font-size: 14px;
+}
+.report-errors ol { margin: 8px 0 0 20px; padding: 0; }
+.imp-report { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); }
+.imp-report th, .imp-report td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.imp-report th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-3); }
 </style>
 {% endblock %}

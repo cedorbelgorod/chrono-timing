@@ -11,9 +11,9 @@
     </span>
 </h2>
 
-<form method="get" class="toolbar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+<form method="get" class="toolbar" id="results-filter-form" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
     {% if competition %}
-        <select name="target" onchange="this.form.submit()"
+        <select name="target" id="results-target-filter" aria-label="Старт или категория"
                 style="padding:8px;font-size:14px;border:1px solid var(--border-strong, #d1d5db);border-radius:6px;min-width:280px">
             <option value="">— старт или категория —</option>
             {% if heats %}
@@ -38,6 +38,7 @@
                 </optgroup>
             {% endif %}
         </select>
+        <noscript><button type="submit" class="btn btn-sm">Применить</button></noscript>
 
 
         {% if target %}
@@ -211,25 +212,38 @@
 .rt-dash { color:var(--border-strong, #d1d5db); }
 </style>
 
-{% if target %}
+{% if competition %}
 <script>
 (function () {
     const POLL_INTERVAL = 10000; // 10 секунд
-    const container = document.getElementById('results-container');
     const indicator = document.getElementById('live-indicator');
     const CID = {{ competition.id if competition else 'null' }};
-    const TARGET = {{ target|tojson }};
+    let TARGET = {{ target|tojson }};
     const DETAILS_URL = {{ (url_for('public_results_details', slug=public_slug) if public_view else url_for('results_details'))|tojson }};
     const INCLUDE_AUTO = {{ 'true' if include_auto else 'false' }};
-    const PAGE = {{ pagination.page if pagination else 1 }};
+    let PAGE = {{ pagination.page if pagination else 1 }};
     const PER_PAGE = {{ pagination.per_page if pagination else 0 }};
     let isFetching = false;
-    let lastHtml = container ? container.innerHTML.trim() : '';
+    const initial = document.getElementById('results-container');
+    let lastHtml = initial ? initial.innerHTML.trim() : '';
 
-    if (indicator) indicator.style.display = 'inline';
+    if (indicator) indicator.style.display = TARGET ? 'inline' : 'none';
+
+    /* C8: live-фильтр меняет цель без перезагрузки; опрос подхватывает её. */
+    window.__resultsSetTarget = function (value) {
+        TARGET = value || '';
+        PAGE = 1;
+        if (indicator) {
+            indicator.style.display = TARGET ? 'inline' : 'none';
+            indicator.textContent = '● автообновление';
+            indicator.style.color = '#16a34a';
+        }
+    };
 
     async function refreshResults() {
         if (isFetching || !CID || !TARGET) return;
+        const container = document.getElementById('results-container');
+        if (!container) return;
         isFetching = true;
 
         try {
@@ -272,6 +286,76 @@
     }
 
     setInterval(refreshResults, POLL_INTERVAL);
+})();
+</script>
+
+<script>
+/* C8: смена старта/категории — fetch-подмена таблицы и заголовка,
+   без перезагрузки страницы; URL сохраняет фильтр, скролл не сбрасывается. */
+(function () {
+    const sel = document.getElementById('results-target-filter');
+    if (!sel) return;
+    let busy = false;
+
+    async function applyTarget() {
+        if (busy) return;
+        busy = true;
+        sel.setAttribute('aria-busy', 'true');
+        const url = new URL(window.location.href);
+        if (sel.value) url.searchParams.set('target', sel.value);
+        else url.searchParams.delete('target');
+        url.searchParams.delete('page');
+        try {
+            const resp = await fetch(url.toString(), {
+                cache: 'no-store', headers: { 'X-Requested-With': 'fetch' }
+            });
+            if (!resp.ok) throw new Error('http ' + resp.status);
+            const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+            const nextBox = doc.getElementById('results-container');
+            const box = document.getElementById('results-container');
+            const nextHead = doc.getElementById('results-head');
+            const head = document.getElementById('results-head');
+            const nextChart = doc.getElementById('race-chart');
+            const chart = document.getElementById('race-chart');
+            if (!nextBox || !box) throw new Error('no results block');
+            /* график подключает свой скрипт при загрузке страницы: если он
+               появляется впервые — перезагружаемся, иначе только убираем */
+            if (nextChart && !chart) {
+                window.location.assign(url.toString());
+                return;
+            }
+            if (!nextChart && chart) chart.remove();
+            if (nextHead && head) head.innerHTML = nextHead.innerHTML;
+            box.innerHTML = nextBox.innerHTML;
+
+            const nextPages = Array.from(doc.querySelectorAll('.results-pagination.no-print'));
+            const pages = Array.from(document.querySelectorAll('.results-pagination.no-print'));
+            if (nextPages.length === pages.length) {
+                nextPages.forEach(function (np, i) {
+                    pages[i].replaceWith(document.importNode(np, true));
+                });
+            }
+
+            if (window.RACE_CHART_QUERY) window.RACE_CHART_QUERY.target = sel.value;
+            if (window.__resultsSetTarget) window.__resultsSetTarget(sel.value);
+            history.replaceState(null, '', url.pathname + url.search);
+
+            document.querySelectorAll('a[href*="export"]').forEach(function (a) {
+                const href = new URL(a.href, window.location.origin);
+                if (!href.searchParams.has('target')) return;
+                href.searchParams.set('target', sel.value);
+                a.href = href.toString();
+            });
+        } catch (e) {
+            window.location.assign(url.toString());
+            return;
+        } finally {
+            busy = false;
+            sel.removeAttribute('aria-busy');
+        }
+    }
+
+    sel.addEventListener('change', applyTarget);
 })();
 </script>
 {% endif %}

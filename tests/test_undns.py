@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""DNS можно снять только у незапущенного старта."""
+"""DNS до старта и возврат. Во время старта DNS разрешён только массовому
+формату (см. tests/test_mass_dns_running.py); для разделки — запрещён."""
 from tests.support import ChronoTestCase
 
 

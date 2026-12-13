@@ -3,7 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="refresh" content="15">
     <title>Стартовый протокол — {{ data.competition }}</title>
     <style>
         * { box-sizing: border-box; }
@@ -15,6 +14,8 @@
         .head { margin-bottom: 12px; }
         .head h1 { margin: 0 0 4px; font-size: 20px; line-height: 1.25; }
         .head .meta { font-size: 13px; color: #6b7280; }
+        .slt-upd { color: var(--text-3, #6b7280); white-space: nowrap; }
+        .slt-upd.is-stale { color: var(--warn-text, #92400e); font-weight: 600; }
         .card { background: #fff; border-radius: 10px; padding: 4px 0 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
         .slt { width: 100%; border-collapse: collapse; }
         .slt th {
@@ -43,6 +44,7 @@
             .slt td, .slt th { font-size: 11px; padding: 4px 5px; }
             .slt-cards { display: none !important; }
             .slt-scroll table.slt { display: table !important; }
+            .slt-upd { display: none !important; }
         }
     </style>
 </head>
@@ -59,16 +61,130 @@
                 · групповой старт{% if data.heat.start_at %} · старт {{ data.heat.start_at }}{% endif %}
                 · № — порядок вызова
             {% endif %}
-            · участников {{ data.total }}
+            · участников <span id="slt-total">{{ data.total }}</span>
+            · <span class="slt-upd" id="slt-updated">обновление…</span>
         </div>
     </div>
-    {% for group in data.category_groups %}
-    <h2 class="cat-head">{{ group.name }} <small>({{ group.rows|length }})</small></h2>
-    <div class="card slt-scroll">
-        {% with rows=group.rows %}{% include "_startlist_table.html" %}{% endwith %}
+    <div id="slt-groups"
+         data-cat-tag="h2" data-cat-class="cat-head" data-wrap-class="card slt-scroll">
+        {% for group in data.category_groups %}
+        <h2 class="cat-head">{{ group.name }} <small>({{ group.rows|length }})</small></h2>
+        <div class="card slt-scroll">
+            {% with rows=group.rows %}{% include "_startlist_table.html" %}{% endwith %}
+        </div>
+        {% endfor %}
     </div>
-    {% endfor %}
-    <div class="foot">Обновляется автоматически</div>
+    <div class="foot">Обновляется автоматически · каждые 12 с</div>
 </div>
+<script>
+(function () {
+    // Автообновление без перезагрузки: подменяем только блок протокола,
+    // сохраняя положение скролла (и открытые details, если появятся).
+    var box = document.getElementById('slt-groups');
+    var upd = document.getElementById('slt-updated');
+    if (!box || !upd) return;
+    var FRAGMENT_URL = {{ (request.script_root ~ request.path ~ '/fragment')|tojson }};
+    var INTERVAL = 12000;
+    var catTag = box.getAttribute('data-cat-tag') || 'h2';
+    var catClass = box.getAttribute('data-cat-class') || 'cat-head';
+    var wrapClass = box.getAttribute('data-wrap-class') || 'card slt-scroll';
+    var lastRev = '';
+    var lastOk = null;
+    var busy = false;
+    var printing = false;
+
+    function clock(d) {
+        function p(n) { return (n < 10 ? '0' : '') + n; }
+        return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function setStatus(text, stale) {
+        upd.textContent = text;
+        upd.className = stale ? 'slt-upd is-stale' : 'slt-upd';
+    }
+
+    function snapshot() {
+        var state = {y: window.pageYOffset || document.documentElement.scrollTop || 0,
+                     details: [], wide: []};
+        var i, nodes;
+        nodes = box.querySelectorAll('details');
+        for (i = 0; i < nodes.length; i++) state.details.push(!!nodes[i].open);
+        nodes = box.querySelectorAll('.slt-scroll');
+        for (i = 0; i < nodes.length; i++) state.wide.push(nodes[i].scrollLeft);
+        return state;
+    }
+
+    function restore(state) {
+        window.scrollTo(0, state.y);
+        var i, nodes;
+        nodes = box.querySelectorAll('details');
+        for (i = 0; i < nodes.length && i < state.details.length; i++) nodes[i].open = state.details[i];
+        nodes = box.querySelectorAll('.slt-scroll');
+        for (i = 0; i < nodes.length && i < state.wide.length; i++) nodes[i].scrollLeft = state.wide[i];
+    }
+
+    function render(groups) {
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < groups.length; i++) {
+            var g = groups[i];
+            var head = document.createElement(catTag);
+            head.className = catClass;
+            head.appendChild(document.createTextNode(g.name + ' '));
+            var count = document.createElement('small');
+            count.textContent = '(' + g.count + ')';
+            head.appendChild(count);
+            var wrap = document.createElement('div');
+            wrap.className = wrapClass;
+            wrap.innerHTML = g.html;
+            frag.appendChild(head);
+            frag.appendChild(wrap);
+        }
+        box.innerHTML = '';
+        box.appendChild(frag);
+    }
+
+    function applyCounters(d) {
+        var total = document.getElementById('slt-total');
+        if (total) total.textContent = d.total;
+    }
+
+    function load() {
+        if (busy || printing || document.hidden) return;
+        busy = true;
+        function done() { busy = false; }
+        fetch(FRAGMENT_URL, {cache: 'no-store', credentials: 'same-origin',
+                             headers: {'Accept': 'application/json'}})
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function (d) {
+                if (!d || !d.ok) throw new Error('bad payload');
+                if (printing) return;
+                if (d.revision !== lastRev) {
+                    var state = snapshot();
+                    render(d.groups || []);
+                    lastRev = d.revision || '';
+                    applyCounters(d);
+                    restore(state);
+                }
+                lastOk = new Date();
+                setStatus('обновлено ' + (d.updated || clock(lastOk)), false);
+            })
+            .catch(function () {
+                setStatus('нет связи' + (lastOk ? ' · данные от ' + clock(lastOk) : ''), true);
+            })
+            .then(done, done);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) load();
+    });
+    window.addEventListener('beforeprint', function () { printing = true; });
+    window.addEventListener('afterprint', function () { printing = false; load(); });
+    setInterval(load, INTERVAL);
+    load();
+})();
+</script>
 </body>
 </html>

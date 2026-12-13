@@ -66,10 +66,14 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
         try: selected_cat_id = int(target.split(':', 1)[1])
         except: pass
         if selected_cat_id:
-            h = conn.execute('''SELECT h.* FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ('running','finished') ORDER BY h.id DESC LIMIT 1''', (selected_cat_id, cid)).fetchone()
-            if h:
+            # C9: категория может быть в нескольких стартах (разделение группы) —
+            # объединяем все её running/finished старты, а не только последний.
+            hrows = conn.execute('''SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ('running','finished') ORDER BY h.id''', (selected_cat_id, cid)).fetchall()
+            if hrows:
+                hids = [r['id'] for r in hrows]
+                h = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[-1],)).fetchone()
                 cat = conn.execute('SELECT * FROM categories WHERE id = ?', (selected_cat_id,)).fetchone()
-                details = _build_results_detail(conn, h['id'], cat_filter_id=selected_cat_id, include_auto=include_auto)
+                details = _build_results_detail(conn, hids, cat_filter_id=selected_cat_id, include_auto=include_auto)
                 info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 

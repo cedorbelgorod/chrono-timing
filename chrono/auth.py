@@ -55,7 +55,6 @@ PUBLIC_ENDPOINTS = {
     'manage_delete', 'manage_readonly', 'manage_people_refresh',
     'manage_rename', 'manage_flags', 'manage_export', 'manage_import', 'manage_copy',
     'manage_password', 'manage_account',
-    'laps_list', 'laps_row_save', 'laps_delete',
     'reg_intro', 'reg_form', 'reg_done', 'api_people',
     'reg_list', 'reg_list_xlsx', 'reg_step',
 }
@@ -237,7 +236,11 @@ def require_auth_hook():
     role = auth.get('role', 'judge')
     if role == 'timekeeper':
         allowed = {'manual_page', 'manual_active', 'manual_action', 'manual_undo', 'index', 'logout',
-                   'static', 'offline_sync', 'offline_time'}
+                   'static', 'offline_sync', 'offline_time',
+                   # Табло раздельного старта: polling и кнопки СТАРТ/Пропустить/Отменить
+                   'manual_start_data', 'manual_start_action',
+                   # Отметка на отсечке и ⋮-действия карточки участника
+                   'manual_checkpoint_action', 'manual_race_undo', 'manual_race_dnf'}
         if request.endpoint not in allowed:
             flash('Доступ разрешён только к странице хронометража', 'error')
             return redirect(url_for('manual_page'))

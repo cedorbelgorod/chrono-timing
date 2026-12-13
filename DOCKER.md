@@ -38,7 +38,7 @@ docker compose up -d --build
 | `CHRONO_DB` | путь к базе SQLite | `/app/chrono.db` |
 | `CHRONO_LOG_DIR` | папка логов | `/app/log` |
 | `CHRONO_CERT_DIR` | папка с сертификатами HTTPS | `/app/cert` |
-| `CHRONO_SECRET_KEY` | ключ подписи сессий | случайный при старте |
+| `CHRONO_SECRET_KEY` | ключ подписи сессий | из env; иначе файл `<каталог данных>/.chrono_secret_key` (в Docker — `/data`) |
 | `CHRONO_USER`, `CHRONO_PASS` | учётка администратора | `admin` / `admin` |
 | `CHRONO_SESSION_DAYS` | срок жизни сессии, дней | `7` |
 | `CHRONO_COMPETITION` | название соревнования по умолчанию | `Соревнование` |

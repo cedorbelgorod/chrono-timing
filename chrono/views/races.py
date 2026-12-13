@@ -1,31 +1,41 @@
 # -*- coding: utf-8 -*-
 """Маршруты стартов, заездов, кругов и стартового протокола."""
 
+import hashlib
 import io
+import json
 import re
 from datetime import datetime, timedelta
 
-from flask import flash, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import (Response, flash, jsonify, redirect, render_template, request, send_file,
+                   session, url_for)
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from chrono.db import (_db_key, _get_competition, get_db)
+from chrono.db import (_comp_db_path, _connect, _db_key, _get_competition, get_db)
 from chrono.pdf import (_render_startlist_pdf)
 from chrono.settings import (
     _comp_format, _heat_format, _itt_interval, get_cached_setting, set_cached_setting,
 )
 from chrono.timing import (
     DEFAULT_START_ORDER, _build_races_heats, _default_dir, _find_heat_by_token, _force_finish_heat, _format_sort_spec,
-    _heat_sort_spec, _heat_startlist_data, _parse_sort_spec, _race_lap_counts, _start_heat,
-    SORT_MODES,
+    _heat_sort_spec, _heat_startlist_data, _parse_sort_spec, _race_lap_counts, _race_mark_counts, _start_heat,
+    maybe_finish_heat, SORT_MODES,
 )
 from chrono.utils import (_fmt_start_at, _new_startlist_token, format_secs)
 from chrono.ratings import (_active_rating_column, _rating_for, _ratings_index)
 from chrono.catalog import (_category_participants, _parse_duration, _tags_by_number)
 from chrono.manual_helpers import (_log_timing)
+from chrono.auth import PUBLIC_ENDPOINTS as _PUBLIC_ENDPOINTS
 from chrono.checkpoints import list_checkpoints, set_heat_checkpoints
-from chrono.results_helpers import (_base_url)
+from chrono.results_helpers import (_base_url, _public_competition)
+
+# Фрагменты публичного протокола — автообновление без перезагрузки страницы.
+# Они должны открываться без входа, а список публичных эндпоинтов живёт в
+# chrono/auth.py (вне изоляции этой задачи). Регистрируем имена здесь; сами
+# маршруты проверяют токен старта или публичность соревнования.
+_PUBLIC_ENDPOINTS.update({'startlist_public_fragment', 'public_startlist_fragment'})
 
 
 def races_page():
@@ -34,6 +44,7 @@ def races_page():
         competition = _get_competition(conn)
         selected_cid = competition['id']
         categories_data, heat_data, heats_data, next_heat_number = [], None, [], 1
+        split_heats = []
         has_available_categories = False
         try: _min_lap_default = float(get_cached_setting('heat_min_lap_time', '5') or 5)
         except (TypeError, ValueError): _min_lap_default = 5.0
@@ -66,6 +77,20 @@ def races_page():
             without_number = conn.execute(
                 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
                 (selected_cid,)).fetchone()[0]
+            # C9: «потеряшки» — без категории и без активного участия в незавершённых
+            # стартах. Считаем теми же условиями, что и фильтры списка участников
+            # (cat=0 / noheat=1), чтобы ссылка вела ровно в тот же список.
+            without_category = conn.execute(
+                'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL',
+                (selected_cid,)).fetchone()[0]
+            not_in_heats = conn.execute(
+                "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? "
+                "AND NOT EXISTS (SELECT 1 FROM heat_participants hp "
+                "                JOIN heats h ON h.id = hp.heat_id "
+                "                WHERE hp.participant_id = p.id AND hp.status = 'active' "
+                "                AND h.competition_id = p.competition_id "
+                "                AND h.status IN ('pending', 'running'))",
+                (selected_cid,)).fetchone()[0]
             # участники без группы в стартах не показываются — сначала назначьте им группу
             next_heat_number = conn.execute('SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?', (selected_cid,)).fetchone()[0] + 1
             has_available_categories = any(not c['heat_number'] and c['participants'] for c in categories_data)
@@ -89,26 +114,47 @@ def races_page():
                 } for cd in categories_data],
             }
             heats_data = _build_races_heats(conn, selected_cid)
+            split_heats = _split_candidates(heats_data)
         return render_template('races.html', competition=competition,
                                categories_data=categories_data, heat_data=heat_data,
                                next_heat_number=next_heat_number, heat_defaults=heat_defaults,
                                has_available_categories=has_available_categories,
                                without_number=without_number if competition else 0,
+                               without_category=without_category if competition else 0,
+                               not_in_heats=not_in_heats if competition else 0,
+                               split_heats=split_heats,
                                itt_interval=_itt_interval(),
                                race_format=_comp_format(competition),
                                checkpoints=list_checkpoints(conn, selected_cid, active_only=True) if competition else [],
-                               heats=heats_data)
+                               heats=heats_data,
+                               now_ts=datetime.now().timestamp())
     finally: conn.close()
 
 
 def races_data():
-    """Автообновление списка стартов на странице «Старт»."""
+    """Автообновление списка стартов на странице «Старт».
+
+    По умолчанию отдаёт HTML-фрагмент (его вставляет refresh() на странице).
+    С ``?format=json`` — JSON ``{ok, now_ts, html}``: серверное время нужно
+    для обратного отсчёта до планового старта (см. static/timers.js).
+    """
     conn = get_db()
     try:
         comp = _get_competition(conn)
         cid = request.args.get('cid', type=int) or comp['id']
-        return render_template('_heats_list.html', heats=_build_races_heats(conn, cid), competition=comp,
-                               checkpoints=list_checkpoints(conn, cid, active_only=True) if comp else [])
+        heats = _build_races_heats(conn, cid)
+        checkpoints = list_checkpoints(conn, cid, active_only=True) if comp else []
+        now_ts = datetime.now().timestamp()
+        # embed пробрасываем во фрагмент: иначе ссылки внутри карточек приходят
+        # с target="_blank" и в APK (WebView) не открываются
+        if request.args.get('format') == 'json':
+            html = render_template('_heats_list.html', heats=heats, competition=comp,
+                                   checkpoints=checkpoints, embed=request.args.get('embed'),
+                                   now_ts=now_ts)
+            return jsonify({'ok': True, 'now_ts': now_ts, 'html': html})
+        return render_template('_heats_list.html', heats=heats, competition=comp,
+                               checkpoints=checkpoints, embed=request.args.get('embed'),
+                               now_ts=now_ts)
     finally:
         conn.close()
 
@@ -141,6 +187,35 @@ def _heat_label(h):
     except (KeyError, IndexError, TypeError):
         number = ''
     return name or f'Старт №{number}'
+
+
+def _split_candidates(heats_data):
+    """C9: старты, из которых можно выделить второй заезд.
+
+    Разделять можно только ещё не запущенный старт: у pending-старта нет заездов,
+    поэтому перенос участников не затрагивает ничьи отметки и времена. Кандидаты
+    с одним активным участником не показываем — делить нечего.
+    """
+    candidates = []
+    for hd in heats_data or []:
+        if (hd.get('status') or '') != 'pending':
+            continue
+        members = [{'id': r['id'], 'number': r['number'], 'name': r['full_name'],
+                    'category': r['category_name'] or 'Без категории'}
+                   for r in (hd.get('scheduled_participants') or [])
+                   if r['status'] == 'active' and r['number'] is not None]
+        if len(members) < 2:
+            continue
+        cat_names = [c.get('name') or '' for c in (hd.get('categories') or [])
+                     if c.get('id')]
+        candidates.append({
+            'id': hd['id'],
+            'number': hd['heat_number'],
+            'label': _heat_label(hd),
+            'category_names': ', '.join(n for n in cat_names if n) or 'Без категории',
+            'members': members,
+        })
+    return candidates
 
 
 def heat_create():
@@ -227,6 +302,107 @@ def heat_create():
     finally: conn.close()
 
 
+def heat_split():
+    """C9: выделить часть участников pending-старта в новый старт той же категории.
+
+    Участники *переносятся*, а не копируются: строка heat_participants удаляется
+    из исходного старта. Поэтому один участник по-прежнему может быть активен
+    только в одном незавершённом старте, и защита от двойного участия
+    (heat_create/heat_add_participant/запуск) остаётся в силе.
+    """
+    hid = request.form.get('heat_id', type=int)
+    if not hid:
+        flash('Старт не выбран', 'error')
+        return redirect(url_for('races_page'))
+    conn = get_db()
+    try:
+        src = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+        if not src:
+            flash('Старт не найден', 'error')
+            return redirect(url_for('races_page'))
+        cid = src['competition_id']
+        if src['status'] != 'pending':
+            flash('Разделить можно только старт, который ещё не запущен', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        # страховка: у pending-старта заездов быть не должно, но данные могли
+        # остаться от ручных правок — переносить стартовавших нельзя
+        if conn.execute('SELECT 1 FROM races WHERE heat_id = ? LIMIT 1', (hid,)).fetchone():
+            flash('В старте уже есть заезды — разделить нельзя', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        source_rows = conn.execute(
+            'SELECT participant_id, sort_order, rating FROM heat_participants '
+            "WHERE heat_id = ? AND status = 'active'", (hid,)).fetchall()
+        active = {r['participant_id']: r for r in source_rows}
+        requested = list(dict.fromkeys(request.form.getlist('participant_ids', type=int)))
+        if not requested:
+            flash('Выберите участников для нового старта', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if not set(requested) <= set(active):
+            flash('Некоторые участники не из этого старта', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        if len(requested) >= len(active):
+            flash('Оставьте хотя бы одного участника в исходном старте', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        placeholders = ','.join('?' * len(requested))
+        # Та же защита, что и при добавлении участника: активный в другом
+        # незавершённом старте не может попасть ещё и в новый.
+        overlap = conn.execute(
+            'SELECT h.heat_number, h.name FROM heat_participants hp '
+            'JOIN heats h ON h.id = hp.heat_id '
+            'WHERE hp.participant_id IN (%s) AND hp.status = \'active\' '
+            "AND h.status IN ('pending', 'running') AND h.id != ?" % placeholders,
+            (*requested, hid)).fetchone()
+        if overlap:
+            label = overlap['name'] or f'Старт №{overlap["heat_number"]}'
+            flash(f'Нельзя разделить: участник уже активен в старте «{label}»', 'error')
+            return redirect(url_for('races_page', cid=cid))
+        heat_name = (request.form.get('name') or '').strip()[:120] or None
+        new_num = conn.execute(
+            'SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?',
+            (cid,)).fetchone()[0] + 1
+        with conn:
+            new_id = conn.execute(
+                'INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, '
+                'min_lap_time, auto_enabled, format, start_order, start_dir) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (cid, new_num, heat_name, 'pending', src['finish_on_leader'],
+                 src['min_lap_time'] if src['min_lap_time'] is not None else 5.0,
+                 src['auto_enabled'], src['format'] or 'mass',
+                 src['start_order'] or 'number', src['start_dir'] or 'asc')).lastrowid
+            # Категории — по фактическим категориям перенесённых участников:
+            # в новый старт не попадают категории, которых в нём нет.
+            conn.execute(
+                'INSERT OR IGNORE INTO heat_categories (heat_id, category_id) '
+                'SELECT ?, p.category_id FROM heat_participants hp '
+                'JOIN participants p ON p.id = hp.participant_id '
+                'WHERE hp.heat_id = ? AND hp.participant_id IN (%s) '
+                'AND p.category_id IS NOT NULL' % placeholders,
+                (new_id, hid, *requested))
+            conn.execute(
+                'INSERT OR IGNORE INTO heat_checkpoints (heat_id, checkpoint_id) '
+                'SELECT ?, checkpoint_id FROM heat_checkpoints WHERE heat_id = ?',
+                (new_id, hid))
+            for pid in requested:
+                row = active[pid]
+                conn.execute(
+                    'INSERT INTO heat_participants (heat_id, participant_id, status, sort_order, rating) '
+                    "VALUES (?, ?, 'active', ?, ?)",
+                    (new_id, pid, row['sort_order'], row['rating'] or 0))
+                conn.execute(
+                    'DELETE FROM heat_participants WHERE heat_id = ? AND participant_id = ?',
+                    (hid, pid))
+            _log_timing(conn, 'races', 'heat_split', True, competition_id=cid, heat_id=hid,
+                        user_login=session.get('user'),
+                        detail=(f'выделен старт №{new_num}: участников {len(requested)}, '
+                                f'в исходном осталось {len(active) - len(requested)}'))
+        new_label = heat_name or f'Старт №{new_num}'
+        flash(f'«{_heat_label(src)}» разделён: «{new_label}» — {len(requested)} уч., '
+              f'в исходном осталось {len(active) - len(requested)}', 'success')
+        return redirect(url_for('races_page', cid=cid))
+    finally:
+        conn.close()
+
+
 def heat_start(hid):
     conn = get_db()
     try:
@@ -243,9 +419,15 @@ def heat_force_finish(hid):
         h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if h and h['status'] == 'running':
             dnf_ids = request.form.getlist('dnf_race_ids', type=int)
-            with conn: _force_finish_heat(conn, hid, dnf_ids)
+            dns_ids = request.form.getlist('dns_race_ids', type=int)
+            with conn: _force_finish_heat(conn, hid, dnf_ids, dns_ids)
             msg = f'«{_heat_label(h)}» завершён'
             if dnf_ids: msg += f', DNF: {len(dnf_ids)}'
+            if dns_ids:
+                applied = _dns_applied_count(conn, hid, dns_ids)
+                msg += f', DNS: {applied}'
+                if applied < len(dns_ids):
+                    msg += ' (у остальных были отметки — записан DNF)'
             flash(msg, 'success')
         return redirect(url_for('races_page', cid=h['competition_id']))
     finally: conn.close()
@@ -257,16 +439,36 @@ def heat_force_finish_and_next(hid):
         h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if h and h['status'] == 'running':
             dnf_ids = request.form.getlist('dnf_race_ids', type=int)
-            with conn: _force_finish_heat(conn, hid, dnf_ids)
+            dns_ids = request.form.getlist('dns_race_ids', type=int)
+            with conn: _force_finish_heat(conn, hid, dnf_ids, dns_ids)
             msg = 'Старт завершён. Выберите следующих.'
-            if dnf_ids: msg = f'Старт завершён (DNF: {len(dnf_ids)}). Выберите следующих.'
+            if dnf_ids or dns_ids:
+                parts = []
+                if dnf_ids: parts.append(f'DNF: {len(dnf_ids)}')
+                if dns_ids:
+                    applied = _dns_applied_count(conn, hid, dns_ids)
+                    parts.append(f'DNS: {applied}')
+                    if applied < len(dns_ids):
+                        parts.append('у части DNS были отметки — записан DNF')
+                msg = 'Старт завершён (' + ', '.join(parts) + '). Выберите следующих.'
             flash(msg, 'success')
         return redirect(url_for('races_page', cid=h['competition_id']) + '#create-heat')
     finally: conn.close()
 
 
+def _dns_applied_count(conn, hid, dns_ids):
+    """Сколько из запрошенных DNS реально встало (без отметок)."""
+    ids = list({int(x) for x in dns_ids})
+    if not ids:
+        return 0
+    placeholders = ','.join('?' * len(ids))
+    return conn.execute(
+        f"SELECT COUNT(*) FROM races WHERE heat_id = ? AND id IN ({placeholders}) AND status = 'dns'",
+        (hid, *ids)).fetchone()[0]
+
+
 def heat_set_dns(hid):
-    """Отметить участника DNS в ещё не запущенном старте."""
+    """Отметить участника DNS: до старта или во время идущего группового старта."""
     pid = request.form.get('pid', type=int)
     if not pid:
         return jsonify({'ok': False, 'message': 'Не выбран участник'}), 400
@@ -275,13 +477,47 @@ def heat_set_dns(hid):
         heat = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if not heat:
             return jsonify({'ok': False, 'message': 'Старт не найден'}), 404
-        if heat['status'] != 'pending':
+        running_mass = heat['status'] == 'running' and _heat_format(heat) == 'mass'
+        if heat['status'] != 'pending' and not running_mass:
+            if heat['status'] == 'finished':
+                return jsonify({'ok': False,
+                                'message': 'Старт завершён — статус правится в протоколе старта'}), 400
             return jsonify({'ok': False, 'message': 'Старт уже запущен — отметку не поставить'}), 400
         row = conn.execute(
             'SELECT status FROM heat_participants WHERE heat_id = ? AND participant_id = ?',
             (hid, pid)).fetchone()
         if not row:
             return jsonify({'ok': False, 'message': 'Участник не в этом старте'}), 404
+        person = conn.execute('SELECT full_name, number FROM participants WHERE id = ?',
+                              (pid,)).fetchone()
+        if running_mass:
+            # старт уже шёл: заезд существует, start_time сохраняем для аудита
+            race = conn.execute(
+                'SELECT id, status FROM races WHERE heat_id = ? AND participant_id = ? '
+                'ORDER BY id DESC LIMIT 1', (hid, pid)).fetchone()
+            if not race or race['status'] != 'running':
+                return jsonify({'ok': False,
+                                'message': 'У участника уже нет активного заезда — DNS не поставить'}), 400
+            marks = _race_mark_counts(conn, [race['id']])[race['id']]
+            if marks:
+                return jsonify({
+                    'ok': False,
+                    'message': f'У №{person["number"]} уже есть отметки ({marks}) — '
+                               'это DNF (сошёл), а не DNS'}), 400
+            with conn:
+                conn.execute(
+                    "UPDATE races SET status = 'dns', finish_time = NULL, laps_behind = 0 "
+                    'WHERE id = ?', (race['id'],))
+                conn.execute(
+                    "UPDATE heat_participants SET status = 'dns' "
+                    'WHERE heat_id = ? AND participant_id = ?', (hid, pid))
+                _log_timing(conn, 'races', 'dns', True, competition_id=heat['competition_id'],
+                            heat_id=hid, participant_id=pid, user_login=session.get('user'),
+                            detail='DNS во время старта (старт уже шёл, отметок не было)')
+                # если активных не осталось — старт завершается
+                maybe_finish_heat(conn, hid)
+            return jsonify({'ok': True,
+                            'message': f'Отмечен DNS: №{person["number"]} {person["full_name"]}'})
         with conn:
             conn.execute(
                 "UPDATE heat_participants SET status = 'dns' "
@@ -292,16 +528,13 @@ def heat_set_dns(hid):
             _log_timing(conn, 'races', 'dns', True, competition_id=heat['competition_id'], heat_id=hid,
                         participant_id=pid, user_login=session.get('user'),
                         detail='DNS до старта (старт не запущен)')
-        person = conn.execute('SELECT full_name, number FROM participants WHERE id = ?',
-                              (pid,)).fetchone()
         return jsonify({'ok': True,
                         'message': f'Отмечен DNS: №{person["number"]} {person["full_name"]}'})
-    finally:
-        conn.close()
+    finally: conn.close()
 
 
 def heat_undns(hid):
-    """Вернуть участника в ещё не запущенный старт (был DNS, но успел)."""
+    """Вернуть участника: до старта или в идущий групповой старт (был DNS, но успел)."""
     pid = request.form.get('pid', type=int)
     if not pid:
         return jsonify({'ok': False, 'message': 'Не выбран участник'}), 400
@@ -310,7 +543,8 @@ def heat_undns(hid):
         heat = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if not heat:
             return jsonify({'ok': False, 'message': 'Старт не найден'}), 404
-        if heat['status'] != 'pending':
+        running_mass = heat['status'] == 'running' and _heat_format(heat) == 'mass'
+        if heat['status'] != 'pending' and not running_mass:
             return jsonify({'ok': False, 'message': 'Старт уже запущен — вернуть нельзя'}), 400
         row = conn.execute(
             'SELECT status FROM heat_participants WHERE heat_id = ? AND participant_id = ?',
@@ -319,6 +553,38 @@ def heat_undns(hid):
             return jsonify({'ok': False, 'message': 'Участник не в этом старте'}), 404
         if row['status'] == 'active':
             return jsonify({'ok': True, 'message': 'Участник уже в старте'})
+        person = conn.execute('SELECT full_name, number FROM participants WHERE id = ?',
+                              (pid,)).fetchone()
+        if running_mass:
+            race = conn.execute(
+                'SELECT * FROM races WHERE heat_id = ? AND participant_id = ? '
+                'ORDER BY id DESC LIMIT 1', (hid, pid)).fetchone()
+            # прежнее время старта сохраняем: группа стартовала по общему времени
+            start_iso = ((race['start_time'] if race else None)
+                         or heat['started_at'] or datetime.now().isoformat())
+            laps_row = conn.execute(
+                'SELECT COALESCE(c.laps_total, 1) AS laps FROM participants p '
+                'LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?', (pid,)).fetchone()
+            laps_total = (laps_row['laps'] if laps_row else 1) or 1
+            with conn:
+                if race:
+                    conn.execute(
+                        "UPDATE races SET status = 'running', finish_time = NULL, laps_behind = 0, "
+                        'start_time = ? WHERE id = ?', (start_iso, race['id']))
+                else:
+                    conn.execute(
+                        'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, '
+                        'planned_laps, start_time, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (pid, heat['competition_id'], hid, laps_total, laps_total,
+                         start_iso, 'running'))
+                conn.execute(
+                    "UPDATE heat_participants SET status = 'active' "
+                    'WHERE heat_id = ? AND participant_id = ?', (hid, pid))
+                _log_timing(conn, 'races', 'undns', True, competition_id=heat['competition_id'],
+                            heat_id=hid, participant_id=pid, user_login=session.get('user'),
+                            detail='DNS снят: участник возвращён в идущий старт')
+            return jsonify({'ok': True,
+                            'message': f'В старт возвращён: №{person["number"]} {person["full_name"]}'})
         with conn:
             conn.execute(
                 "UPDATE heat_participants SET status = 'active' "
@@ -330,12 +596,9 @@ def heat_undns(hid):
             _log_timing(conn, 'races', 'undns', True, competition_id=heat['competition_id'], heat_id=hid,
                         participant_id=pid, user_login=session.get('user'),
                         detail='DNS снят: участник вернулся до старта')
-        person = conn.execute('SELECT full_name, number FROM participants WHERE id = ?',
-                              (pid,)).fetchone()
         return jsonify({'ok': True,
                         'message': f'В старт возвращён: №{person["number"]} {person["full_name"]}'})
-    finally:
-        conn.close()
+    finally: conn.close()
 
 
 def heat_add_participant(hid):
@@ -448,17 +711,34 @@ def heat_mark_dnf(hid):
         h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if h and h['status'] == 'finished':
             dnf_rids = set(int(x) for x in request.form.getlist('dnf_race_ids', type=int))
+            dns_rids = set(int(x) for x in request.form.getlist('dns_race_ids', type=int))
             races = conn.execute('SELECT * FROM races WHERE heat_id = ?', (hid,)).fetchall()
             lap_counts = _race_lap_counts(conn, [r['id'] for r in races])
+            mark_counts = _race_mark_counts(conn, [r['id'] for r in races])
             with conn:
                 for r in races:
                     if r['status'] == 'dns': continue
-                    if r['id'] in dnf_rids: conn.execute("UPDATE races SET status = 'dnf', laps_behind = 0 WHERE id = ?", (r['id'],))
+                    if r['id'] in dnf_rids:
+                        conn.execute("UPDATE races SET status = 'dnf', laps_behind = 0 WHERE id = ?", (r['id'],))
+                    elif r['id'] in dns_rids:
+                        # DNS без finish_time и без кругов; с отметками это DNF
+                        if mark_counts[r['id']]:
+                            conn.execute("UPDATE races SET status = 'dnf', laps_behind = 0 WHERE id = ?", (r['id'],))
+                        else:
+                            conn.execute("UPDATE races SET status = 'dns', finish_time = NULL, laps_behind = 0 WHERE id = ?", (r['id'],))
+                            conn.execute("UPDATE heat_participants SET status = 'dns' WHERE heat_id = ? AND participant_id = ?",
+                                         (hid, r['participant_id']))
                     elif r['status'] == 'dnf':
                         laps = lap_counts[r['id']]
                         if laps >= r['laps_total']: conn.execute("UPDATE races SET status = 'ok', finish_time = ?, laps_behind = 0 WHERE id = ?", (r['finish_time'] or datetime.now().isoformat(), r['id']))
                         else: conn.execute("UPDATE races SET status = 'lapped', laps_behind = ? WHERE id = ?", (r['laps_total'] - laps, r['id']))
-            flash('DNF обновлены', 'success')
+            msg = 'DNF обновлены'
+            if dns_rids:
+                applied = conn.execute(
+                    "SELECT COUNT(*) FROM races WHERE heat_id = ? AND id IN (%s) AND status = 'dns'"
+                    % ','.join('?' * len(dns_rids)), (hid, *dns_rids)).fetchone()[0]
+                msg += f', DNS: {applied}'
+            flash(msg, 'success')
         return redirect(url_for('races_page', cid=h['competition_id']))
     finally: conn.close()
 
@@ -777,6 +1057,92 @@ def startlist_public(token):
         conn.close()
 
 
+def _startlist_fragment(conn, h, comp):
+    """JSON-фрагмент протокола для автообновления без перезагрузки страницы.
+
+    Отдаёт только таблицы категорий (общий `_startlist_table.html`), счётчики
+    и `revision` — клиент подменяет контент лишь при реальном изменении.
+    """
+    data = _heat_startlist_data(conn, h, comp)
+    groups, revision_parts = [], [f'{data["total"]}/{data["started"]}/{data["finished"]}']
+    style_block = ''
+    for group in data.get('category_groups') or []:
+        html = render_template('_startlist_table.html', rows=group['rows'], data=data)
+        # Стили карточек одинаковы для всех групп: отдаём их один раз,
+        # чтобы фрагмент не разрастался при многих категориях.
+        match = re.search(r'<style>.*?</style>', html, re.S)
+        if match and not style_block:
+            style_block = match.group(0)
+        html = re.sub(r'<style>.*?</style>', '', html, flags=re.S)
+        groups.append({
+            'name': group['name'],
+            'count': len(group['rows']),
+            'html': html,
+        })
+        revision_parts.append('#' + group['name'])
+        for r in group['rows']:
+            revision_parts.append('%s:%s:%s:%s:%s:%s' % (
+                r.get('number'), r.get('full_name'), r.get('position'), r.get('status'),
+                r.get('actual_display'), r.get('finish_display')))
+    if style_block and groups:
+        groups[0]['html'] = style_block + groups[0]['html']
+    revision = hashlib.sha1('\n'.join(revision_parts).encode('utf-8')).hexdigest()[:16]
+    # ensure_ascii=False: кириллица в ФИО не раздувает фрагмент в 6 раз.
+    body = json.dumps({
+        'ok': True,
+        'revision': revision,
+        'updated': datetime.now().strftime('%H:%M:%S'),
+        'total': data['total'],
+        'started': data['started'],
+        'finished': data['finished'],
+        'groups': groups,
+    }, ensure_ascii=False, separators=(',', ':'))
+    resp = Response(body, mimetype='application/json')
+    resp.headers['Cache-Control'] = 'no-store, max-age=0'
+    return resp
+
+
+def startlist_fragment(hid):
+    """Фрагмент внутреннего протокола (тот же маршрут-родитель + /fragment)."""
+    conn = get_db()
+    try:
+        h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+        if not h:
+            return jsonify({'ok': False, 'message': 'Старт не найден'}), 404
+        comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (h['competition_id'],)).fetchone()
+        return _startlist_fragment(conn, h, comp)
+    finally:
+        conn.close()
+
+
+def startlist_public_fragment(token):
+    """Фрагмент публичного протокола по короткой ссылке (без входа)."""
+    found = _find_heat_by_token((token or '').strip())
+    if not found:
+        return jsonify({'ok': False, 'message': 'Протокол не найден'}), 404
+    conn, h, comp = found
+    try:
+        return _startlist_fragment(conn, h, comp)
+    finally:
+        conn.close()
+
+
+def public_startlist_fragment(slug, hid):
+    """Фрагмент публичного протокола из хаба соревнования (без входа)."""
+    entry = _public_competition(slug)
+    if not entry:
+        return jsonify({'ok': False, 'message': 'Соревнование не найдено'}), 404
+    conn = _connect(_comp_db_path(entry))
+    try:
+        h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+        comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
+        if not h or not comp or h['competition_id'] != comp['id']:
+            return jsonify({'ok': False, 'message': 'Старт не найден'}), 404
+        return _startlist_fragment(conn, h, comp)
+    finally:
+        conn.close()
+
+
 def lap_edit(lid):
     """Правка круга: можно ввести время круга или время прохождения.
 
@@ -988,6 +1354,7 @@ RULES = [
     ('/races/data', 'races_data', races_data, ['GET']),
     ('/heats/<int:hid>/rename', 'heat_rename', heat_rename, ['POST']),
     ('/races/create_heat', 'heat_create', heat_create, ['POST']),
+    ('/races/split_heat', 'heat_split', heat_split, ['POST']),
     ('/heats/<int:hid>/start', 'heat_start', heat_start, ['POST']),
     ('/heats/<int:hid>/force_finish', 'heat_force_finish', heat_force_finish, ['POST']),
     ('/heats/<int:hid>/force_finish_and_next', 'heat_force_finish_and_next', heat_force_finish_and_next, ['POST']),
@@ -1003,10 +1370,13 @@ RULES = [
     ('/heats/<int:hid>/sort', 'heat_sort_save', heat_sort_save, ['POST']),
     ('/heats/<int:hid>/start_at', 'heat_start_at_save', heat_start_at_save, ['POST']),
     ('/heats/<int:hid>/startlist', 'startlist_page', startlist_page, ['GET']),
+    ('/heats/<int:hid>/startlist/fragment', 'startlist_fragment', startlist_fragment, ['GET']),
     ('/heats/<int:hid>/startlist.pdf', 'startlist_pdf', startlist_pdf, ['GET']),
     ('/heats/<int:hid>/startlist.xlsx', 'startlist_xlsx', startlist_xlsx, ['GET']),
     ('/heats/<int:hid>/startlist_link', 'startlist_link', startlist_link, ['POST']),
     ('/sl/<token>', 'startlist_public', startlist_public, ['GET']),
+    ('/sl/<token>/fragment', 'startlist_public_fragment', startlist_public_fragment, ['GET']),
+    ('/p/<slug>/sl/<int:hid>/fragment', 'public_startlist_fragment', public_startlist_fragment, ['GET']),
     ('/laps/<int:lid>/edit', 'lap_edit', lap_edit, ['POST']),
     ('/laps/<int:lid>/delete', 'lap_delete', lap_delete, ['POST']),
     ('/races/<int:rid>/edit_finish', 'race_edit_finish', race_edit_finish, ['POST']),

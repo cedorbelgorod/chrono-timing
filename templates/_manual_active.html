@@ -1,3 +1,39 @@
+{# Правая панель хронометража (≥1100px). Данные те же, что и для списка:
+   журнал берётся из сессии (manual_log) — второго запроса не делаем.
+   На телефоне панель скрыта через `.m-side-col { display: none; }`. #}
+{% macro m_sidebar(competition, active_races, finished_races, log, log_total, selected_point) %}
+{% set sidebar_embed_q = {'embed': '1'} if request.args.get('embed') == '1' else {} %}
+<div class="m-side-card m-side-stats">
+    <div class="m-side-title">Сейчас</div>
+    <div class="m-side-stat"><span>На дистанции</span><b>{{ active_races|length }}</b></div>
+    <div class="m-side-stat"><span>Финишировали</span><b>{{ finished_races|length }}</b></div>
+    <div class="m-side-stat" title="Всего записей в журнале соревнования (растёт по мере отметок)"><span>В журнале</span><b>{{ log_total if log_total is not none else log|length }}</b></div>
+    {% if selected_point %}
+    <div class="m-side-hint">Точка: {{ selected_point.name }}</div>
+    {% endif %}
+    <div class="m-side-hint">Enter — отметка · Esc — очистить</div>
+    {% if competition and competition.format == 'itt' %}
+    <a class="m-side-link" href="{{ url_for('manual_page', mode='start', **sidebar_embed_q) }}">⏱ Табло старта →</a>
+    {% endif %}
+</div>
+{% if log %}
+<div class="m-side-card m-side-log-card">
+    <div class="m-side-title">Последние отметки</div>
+    <div class="m-log">
+        {% for e in log %}
+            <div class="m-log-row {{ 'm-ok-t' if e.ok else 'm-err-t' }}">
+                <span class="m-log-time mono">{{ e.time }}</span>
+                <span class="m-log-num">№{{ e.number }}</span>
+                <span class="m-log-act">
+                    {% if e.message %}{{ e.message }}{% elif e.action %}{{ e.action }}{% endif %}
+                </span>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endmacro %}
+
 {% if last %}
 <div id="last-action-marker"
      data-action-ts="{{ last.action_ts or '' }}"
@@ -8,8 +44,6 @@
      hidden></div>
 {% endif %}
 
-<div class="m-layout">
-<div class="m-main-col">
 {% if not active_races %}
     <div class="m-empty-small" style="margin-top:12px">
         {% if selected_point %}
@@ -144,30 +178,6 @@
 </div>
 {% endif %}
 
-</div>{# /m-main-col #}
-<aside class="m-side-col">
-    <div class="m-side-card m-side-stats">
-        <div class="m-side-title">Сейчас</div>
-        <div class="m-side-stat"><span>На дистанции</span><b>{{ active_races|length }}</b></div>
-        <div class="m-side-stat"><span>Финишировали</span><b>{{ finished_races|length }}</b></div>
-        <div class="m-side-stat"><span>В журнале</span><b>{{ log|length }}</b></div>
-        <div class="m-side-hint">Enter — отметка · Esc — очистить</div>
-    </div>
-    {% if log %}
-    <div class="m-side-card m-side-log-card">
-        <div class="m-side-title">Последние отметки</div>
-        <div class="m-log">
-            {% for e in log %}
-                <div class="m-log-row {{ 'm-ok-t' if e.ok else 'm-err-t' }}">
-                    <span class="m-log-time mono">{{ e.time }}</span>
-                    <span class="m-log-num">№{{ e.number }}</span>
-                    <span class="m-log-act">
-                        {% if e.message %}{{ e.message }}{% elif e.action %}{{ e.action }}{% endif %}
-                    </span>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-</aside>
-</div>{# /m-layout #}
+{# Данные правой панели приходят этим же ответом: JS переносит разметку
+   в #m-side-col (только на десктопе). Отдельного запроса нет. #}
+<template id="m-side-template">{{ m_sidebar(competition, active_races, finished_races, log, log_total, selected_point) }}</template>

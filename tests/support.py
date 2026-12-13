@@ -1,8 +1,15 @@
 # -*- coding: utf-8 -*-
 """Инфраструктура тестов «Хронометража».
 
-Данные изолированы: тесты работают в папке .tests-data рядом с проектом
-и не трогают рабочие chrono.db / comps / log.
+Данные изолированы: каждый процесс pytest/unittest получает СВОЙ каталог
+`.tests-data/<pid>-<uuid>` рядом с проектом и не трогает рабочие
+chrono.db / comps / log, а также данные параллельных прогонов.
+
+Каталог внутри проекта (а не в системном temp), потому что на Windows
+унаследованные DENY-ACL иногда делают каталоги из tempfile недоступными
+для записи; workspace гарантированно writable. Переопределить родительский
+каталог можно переменной окружения CHRONO_TEST_TMP — уникальный подкаталог
+будет создан и внутри неё.
 
 Запуск (любой вариант):
     python -m pytest tests -q
@@ -13,13 +20,39 @@ import os
 import shutil
 import sys
 import unittest
+import uuid
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TMPROOT = os.path.join(BASE, '.tests-data')
+DATA_ROOT = os.path.join(BASE, '.tests-data')
+TMP_PREFIX = 'chrono-tests-'
+TMP_ID = uuid.uuid4().hex[:12]
 
-shutil.rmtree(TMPROOT, ignore_errors=True)
-os.makedirs(TMPROOT, exist_ok=True)
-atexit.register(shutil.rmtree, TMPROOT, True)
+_TMP_PARENT = os.path.abspath(os.environ.get('CHRONO_TEST_TMP') or DATA_ROOT)
+os.makedirs(_TMP_PARENT, exist_ok=True)
+TMPROOT = os.path.join(_TMP_PARENT, '%s%s-%s' % (TMP_PREFIX, os.getpid(), TMP_ID))
+os.makedirs(TMPROOT)
+
+
+def _is_own_tmp_root(path):
+    """Наш каталог — только прямой потомок _TMP_PARENT с нашим префиксом."""
+    try:
+        path = os.path.abspath(path)
+        return (os.path.dirname(path) == _TMP_PARENT
+                and os.path.basename(path).startswith(TMP_PREFIX))
+    except (TypeError, ValueError):
+        return False
+
+
+def _cleanup_tmp_root(path=None):
+    """Удалить ТОЛЬКО собственный каталог прогона; чужой не трогать."""
+    path = TMPROOT if path is None else path
+    if not _is_own_tmp_root(path):
+        return False
+    shutil.rmtree(path, ignore_errors=True)
+    return not os.path.exists(path)
+
+
+atexit.register(_cleanup_tmp_root)
 
 # пути задаются до импорта приложения: оно читает их при загрузке модуля
 os.environ['CHRONO_DB'] = os.path.join(TMPROOT, 'chrono.db')
@@ -37,6 +70,7 @@ import app as chrono  # noqa: E402
 
 def _reset_data():
     """Чистые база, реестр и кэш настроек перед каждым тестом."""
+    os.makedirs(TMPROOT, exist_ok=True)
     for name in os.listdir(TMPROOT):
         path = os.path.join(TMPROOT, name)
         if os.path.isdir(path):

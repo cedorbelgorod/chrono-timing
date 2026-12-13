@@ -72,7 +72,7 @@
                 {% elif r.action == 'finish' %}финиш
                 {% elif r.action == 'scan' %}сканирование
                 {% elif r.action == 'undo' %}отмена
-                {% elif r.action == 'dns' %}DNS (до старта)
+                {% elif r.action == 'dns' %}DNS{% if r.detail and 'во время старта' in r.detail %} (во время старта){% else %} (до старта){% endif %}
                 {% elif r.action == 'undns' %}возврат в старт
                 {% elif r.action == 'lap_edit' %}правка круга
                 {% elif r.action == 'lap_delete' %}удаление круга

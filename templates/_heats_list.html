@@ -3,6 +3,9 @@
      data-format="{{ 'itt' if h.is_itt else 'mass' }}">
     <div class="so-head">
         {% set editable = h.status == 'pending' %}
+        {# DNS во время идущего старта разрешён только для группового формата:
+           в разделке DNS ставится с табло старта (manual_start_action). #}
+        {% set can_dns = editable or (h.status == 'running' and not h.is_itt) %}
         <span class="so-sort" data-hid="{{ h.id }}">
             {% for it in h.sort_spec %}
                 <button type="button" class="so-key {{ 'so-key-main' if loop.first }}"
@@ -13,18 +16,30 @@
                 </button>
             {% endfor %}
             {% if h.order_manual %}<span class="so-manual">порядок ручной</span>{% endif %}
+            {% if editable %}
+            {# B1: сброс ручного порядка на готовый серверный /reset_order. #}
+            <span class="so-reset-group" role="group" aria-label="Сбросить ручной порядок">
+                <button type="button" class="so-reset" data-mode="number"
+                        title="Сбросить ручной порядок и отсортировать по стартовому номеру">↺ По номеру</button>
+                <button type="button" class="so-reset" data-mode="category"
+                        title="Сбросить ручной порядок и отсортировать по категории">↺ По группе</button>
+            </span>
+            {% endif %}
         </span>
         <label class="so-start-at">
             <span>Старт в</span>
             <input type="datetime-local" class="so-start-at-input" value="{{ h.start_at_local or '' }}"
                    title="Плановое время старта — сохраняется автоматически">
         </label>
-        <span class="so-status"></span>
+        <span class="so-status" role="status" aria-live="polite"></span>
+        <button type="button" class="so-retry" hidden
+                title="Повторить сохранение порядка">↻ Повторить</button>
     </div>
     <table class="so-table">
         <thead>
             <tr>
-                <th style="width:26px"></th>
+                <th class="so-drag-head" style="width:26px"></th>
+                <th class="so-move-head" style="width:66px">Порядок</th>
                 <th style="width:44px">№</th>
                 <th style="width:76px">Номер</th>
                 <th style="width:86px">Рейтинг</th>
@@ -39,6 +54,15 @@
             <tr class="so-row so-{{ r.status }}" data-pid="{{ r.participant_id }}" data-status="{{ r.status }}">
                 <td class="so-drag" data-label="">{% if r.status == 'waiting' %}<span class="so-handle" draggable="true"
                         role="button" tabindex="-1" title="Перетащите, чтобы изменить порядок">⋮⋮</span>{% endif %}</td>
+                <td class="so-move" data-label="Порядок">
+                    {% if editable and r.status == 'waiting' %}
+                    {# B1: перестановка пальцем на телефоне — drag&drop на тач не работает. #}
+                    <button type="button" class="so-move-btn so-move-up" data-pid="{{ r.participant_id }}"
+                            data-dir="up" title="Выше в очереди" aria-label="Выше: {{ r.full_name }}">↑</button>
+                    <button type="button" class="so-move-btn so-move-down" data-pid="{{ r.participant_id }}"
+                            data-dir="down" title="Ниже в очереди" aria-label="Ниже: {{ r.full_name }}">↓</button>
+                    {% endif %}
+                </td>
                 <td class="so-pos mono" data-label="№">{{ r.position if r.position else '—' }}</td>
                 <td class="mono" data-label="Номер" style="font-weight:700">{{ r.number if r.number is not none else '—' }}</td>
                 <td class="mono so-rating" data-label="Рейтинг">{{ r.rating|int if r.rating == r.rating|int else r.rating }}</td>
@@ -47,10 +71,14 @@
                 <td class="mono so-time" data-label="Старт">{{ r.actual_display or r.planned_display or '—' }}</td>
                 <td class="so-st" data-label="Статус">
                     {% if r.status == 'running' %}<span class="tag tag-active">на дистанции</span>
+                        {% if can_dns and not r.has_marks %}
+                            <button type="button" class="so-dns" data-pid="{{ r.participant_id }}"
+                                    title="Отметить DNS: участник не вышел на старт">DNS</button>
+                        {% endif %}
                     {% elif r.status == 'finished' %}<span class="tag tag-ok">финиш {{ r.finish_display }}</span>
                     {% elif r.status == 'dns' %}
                         <span class="tag tag-dns">DNS</span>
-                        {% if editable %}
+                        {% if can_dns %}
                             <button type="button" class="so-undns" data-pid="{{ r.participant_id }}"
                                     title="Участник успел — вернуть его в старт">↩ Вернуть</button>
                         {% endif %}
@@ -149,7 +177,7 @@
             </td>
             <td data-label="DNF">
                 {% if r.status != 'dns' %}
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+                    <label class="dnf-check" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
                         <input type="checkbox" name="dnf_race_ids" value="{{ r.id }}"
                                {% if r.status == 'dnf' %}checked{% endif %}>
                         <small>DNF</small>
@@ -161,6 +189,9 @@
     </tbody>
 </table>
 {% endmacro %}
+{# Режим встраивания (APK): сервер отдаёт фрагмент через /races/data с ?embed=1,
+   поэтому берём переданный embed, иначе — параметр текущего запроса. #}
+{% set embed_mode = (embed if embed is defined else none) or request.args.get('embed') %}
     {% if heats %}
         {% for h in heats %}
             <div class="heat-card heat-{{ h.status }}" data-hid="{{ h.id }}">
@@ -196,13 +227,25 @@
                         <span class="heat-start">
                             Старт: <span class="mono">{{ h.started_display }}</span>
                             <details data-detail-key="start-edit" style="display:inline-block;margin-left:4px">
-                                <summary style="cursor:pointer;color:var(--primary, #2563eb)">✎</summary>
+                                <summary class="heat-start-edit" title="Изменить фактическое время старта">✎</summary>
                                 <input type="datetime-local" class="heat-start-input" data-hid="{{ h.id }}"
                                        value="{{ h.started_dt_local }}" step="1"
                                        style="margin-top:6px;padding:4px;font-size:12px"
                                        title="Фактическое время старта — сохраняется автоматически">
                             </details>
                         </span>
+                        {% if h.start_at_time %}
+                        <span class="heat-plan-fact" title="Плановое и фактическое время старта">
+                            план <span class="mono">{{ h.start_at_time }}</span>
+                            {% if h.start_delay_kind == 'late' %}
+                                · опоздание <b class="mono late">{{ h.start_delay_display }}</b>
+                            {% elif h.start_delay_kind == 'early' %}
+                                · опережение <b class="mono early">{{ h.start_delay_display }}</b>
+                            {% else %}
+                                · точно по плану
+                            {% endif %}
+                        </span>
+                        {% endif %}
                     {% endif %}
                     {% if h.status == 'running' %}
                         {% if h.started_epoch_ms %}
@@ -211,8 +254,14 @@
                         {% endif %}
                         <span class="heat-progress">{{ h.races_finished }} / {{ h.races_total }} финиш.</span>
                     {% endif %}
+                    {% if embed_mode == '1' %}
+                    {# APK: внутри WebView, без нового окна (ALLOWED_PATHS) #}
+                    <a href="{{ url_for('startlist_page', hid=h.id, embed='1') }}" class="heat-startlist"
+                       title="Стартовый протокол">📋 Протокол старта</a>
+                    {% else %}
                     <a href="{{ url_for('startlist_page', hid=h.id) }}" class="heat-startlist"
                        target="_blank" rel="noopener" title="Стартовый протокол">📋 Протокол старта</a>
+                    {% endif %}
                     <form method="post" action="{{ url_for('heat_delete', hid=h.id) }}"
                           style="margin-left:auto"
                           data-confirm-submit="Удалить «{{ h.name or ('старт №' ~ h.heat_number) }}»?{% if h.status != 'pending' %} Все результаты этого старта будут потеряны безвозвратно.{% endif %}"
@@ -225,7 +274,7 @@
 
                 <div class="heat-body">
                     {% if h.status in ('pending', 'running') %}
-                    <details class="heat-add-participant">
+                    <details class="heat-add-participant" data-detail-key="add-participant">
                         <summary>＋ Добавить участника</summary>
                         {% if h.available_participants %}
                         <form method="post" action="{{ url_for('heat_add_participant', hid=h.id) }}">
@@ -279,10 +328,17 @@
                     </details>
                     {% endif %}
                     {% if h.status == 'pending' %}
+                        {# кто реально уйдёт на дистанцию: DNS не стартуют #}
+                        {% set start_active = h.scheduled_participants|selectattr('status', 'equalto', 'active')|list|length %}
+                        {% set heat_label = h.name or ('старт №' ~ h.heat_number) %}
                         {% if h.is_itt %}
                             {{ render_start_order(h) }}
                             <div class="heat-actions">
-                                <form method="post" action="{{ url_for('heat_start', hid=h.id) }}" style="display:inline">
+                                <form method="post" action="{{ url_for('heat_start', hid=h.id) }}"
+                                      style="display:inline" class="heat-start-form"
+                                      data-confirm-title="Запуск старта"
+                                      data-confirm-submit="Запустить «{{ heat_label }}»? Участников: {{ start_active }}. Участники стартуют по очереди, интервал {{ h.interval }} с. Отменить запуск без потери данных нельзя."
+                                      data-confirm-ok="Старт">
                                     <button type="submit" class="btn-start">▶ СТАРТ</button>
                                 </form>
                                 <small style="color:var(--text-3, #6b7280);align-self:center">
@@ -291,14 +347,37 @@
                             </div>
                         {% elif h.scheduled_participants %}
                             {{ render_start_order(h) }}
-                            <div class="heat-actions">
-                                <form method="post" action="{{ url_for('heat_start', hid=h.id) }}" style="display:inline">
+                            {# B12: обратный отсчёт до планового времени группового старта.
+                               data-countdown-ts — unix-секунды с сервера; элемент обновляет
+                               ChronoTimers.tickCountdowns и он переживает innerHTML-обновление. #}
+                            <div class="so-countdown" data-hid="{{ h.id }}">
+                                {% if h.start_at_ts %}
+                                {% set cd_left = (h.start_at_ts - now_ts) if (now_ts is defined and now_ts) else none %}
+                                {% set cd_total = (cd_left|abs|round(0, 'ceil')|int) if cd_left is not none else 0 %}
+                                <span class="so-countdown-clock mono{% if cd_left is not none and cd_left <= 5 and cd_left > 0 %} is-soon{% elif cd_left is not none and cd_left <= 0 %} is-go{% endif %}"
+                                      data-countdown-ts="{{ h.start_at_ts }}"
+                                      data-countdown-plan="{{ h.start_at_time }}"
+                                      title="Обратный отсчёт до планового старта">{% if cd_left is not none %}{{ '−' if cd_left >= 0 else '+' }}{{ cd_total // 60 }}:{{ '%02d'|format(cd_total % 60) }}{% else %}—{% endif %}</span>
+                                <span class="so-countdown-plan">
+                                    старт в <b class="mono">{{ h.start_at_time }}</b>
+                                </span>
+                                {% else %}
+                                <span class="so-countdown-note">
+                                    Время старта не задано — укажите «Старт в» в карточке выше,
+                                    чтобы видеть обратный отсчёт.
+                                </span>
+                                {% endif %}
+                                <form method="post" action="{{ url_for('heat_start', hid=h.id) }}"
+                                      style="display:inline" class="heat-start-form"
+                                      data-confirm-title="Запуск старта"
+                                      data-confirm-submit="Запустить «{{ heat_label }}»? Все активные участники стартуют одновременно — {{ start_active }} чел. DNS пропускают заезд. Отменить запуск без потери данных нельзя."
+                                      data-confirm-ok="Старт">
                                     <button type="submit" class="btn-start">▶ СТАРТ</button>
                                 </form>
-                                <small style="color:var(--text-3, #6b7280);align-self:center">
-                                    Активные участники стартуют одновременно, DNS — пропускают заезд
-                                </small>
                             </div>
+                            <small class="so-countdown-hint">
+                                Активные участники стартуют одновременно, DNS — пропускают заезд
+                            </small>
                         {% else %}
                             <div class="empty">
                                 В этом старте нет участников —
@@ -312,8 +391,10 @@
                         {% endif %}
 
                     {% elif h.status == 'running' %}
-                        {% if h.is_itt %}{{ render_start_order(h) }}
-                        <details class="so-more" data-detail-key="so-more"><summary>Подробности: время на дистанции, правка времён</summary>{% endif %}
+                        {# Основная таблица — порядок старта с DNS/«Вернуть»; живая таблица гонки свёрнута,
+                           иначе при 100 участниках на телефоне две простыни по 100 строк. #}
+                        {{ render_start_order(h) }}
+                        <details class="so-more" data-detail-key="so-more"><summary>Подробности: время на дистанции, правка времён</summary>
                         <table>
                             <thead>
                                 <tr>
@@ -400,7 +481,7 @@
                             {% endfor %}
                             </tbody>
                         </table>
-                        {% if h.is_itt %}</details>{% endif %}
+                        </details>
                         <div class="heat-actions">
                             <a href="{{ url_for('manual_page', cid=competition.id) }}" class="btn btn-sm btn-ghost">
                                 📱 Хронометраж
@@ -458,3 +539,53 @@
             Ещё нет ни одного старта. Создайте первый выше.
         </div>
     {% endif %}
+<script>
+/* Защита от двойного нажатия «▶ СТАРТ».
+   Подтверждение показывает общий механизм base.html (data-confirm-submit),
+   поэтому обычного submit-события после диалога уже не будет: base вызывает
+   form.submit() напрямую. Ловим форму в submit и блокируем кнопку в момент,
+   когда судья нажал «Старт» в диалоге. Слушатели на document — они живут
+   дольше карточки и переживают автообновление списка (innerHTML). */
+(function () {
+    var pending = null;  // стартовая форма, ожидающая подтверждения
+    var confirmOverlay = document.getElementById('ui-confirm-overlay');
+
+    function showBusy(form) {
+        var btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+        btn.disabled = true;
+        btn.dataset.startLabel = btn.textContent;
+        btn.textContent = 'Запускаем…';
+        btn.title = 'Запрос уже отправлен';
+    }
+
+    // какая форма ждёт подтверждения
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM' || !form.classList.contains('heat-start-form')) return;
+        pending = form;
+    }, true);
+
+    // нажали «Старт» в диалоге: кнопку больше не нажать, пока идёт запрос.
+    // Диалог общий (удаление, DNS), поэтому сверяем текст: блокируем только
+    // свою форму, иначе после «Отмены» чужое подтверждение заблокировало бы старт.
+    document.addEventListener('click', function (e) {
+        var node = e.target;
+        var ok = node && node.closest ? node.closest('#ui-confirm-overlay [data-act="ok"]') : null;
+        if (!ok || !pending || !window.__uiConfirmOpen) return;
+        var textEl = document.getElementById('ui-confirm-text');
+        var shown = textEl ? textEl.textContent : '';
+        if (shown !== pending.getAttribute('data-confirm-submit')) return;
+        showBusy(pending);
+        pending = null;
+    }, true);
+
+    // диалог закрыли (в т.ч. «Отмена») — ожидание снимаем, чтобы не блокировать
+    // кнопку из-за следующего, уже чужого подтверждения
+    if (confirmOverlay && window.MutationObserver) {
+        new MutationObserver(function () {
+            if (confirmOverlay.hidden) pending = null;
+        }).observe(confirmOverlay, { attributes: true, attributeFilter: ['hidden'] });
+    }
+})();
+</script>

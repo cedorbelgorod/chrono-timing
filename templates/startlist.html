@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Стартовый протокол — {{ data.heat.name or ('старт №' ~ data.heat.number) }}{% endblock %}
 {% block content %}
+{% set embed_q = {'embed': '1'} if request.args.get('embed') == '1' else {} %}
 <h2>
     Стартовый протокол
     <small>— {{ data.heat.name or ('старт №' ~ data.heat.number) }}</small>
@@ -11,11 +12,17 @@
     <a class="btn btn-sm btn-ghost" href="{{ url_for('startlist_xlsx', hid=data.heat.id) }}">⬇ Excel</a>
     <button type="button" class="btn btn-sm btn-ghost" onclick="window.print()">🖨 Печать</button>
     {% if public_url %}
+        {% if embed_q %}
+        {# APK: публичный протокол открывается в том же окне (ALLOWED_PATHS: /sl/) #}
+        <a class="btn btn-sm btn-ghost" href="{{ public_url }}">🔗 Публичная страница</a>
+        {% else %}
         <a class="btn btn-sm btn-ghost" href="{{ public_url }}" target="_blank" rel="noopener">🔗 Публичная страница</a>
+        {% endif %}
     {% else %}
         <button type="button" class="btn btn-sm btn-ghost" id="make-link" data-hid="{{ data.heat.id }}">🔗 Получить публичную ссылку</button>
     {% endif %}
     <span class="slt-status" id="link-status"></span>
+    <span class="slt-upd" id="slt-updated" title="Автообновление протокола">обновление…</span>
 </div>
 
 <div class="slt-meta">
@@ -27,17 +34,20 @@
         · групповой старт{% if data.heat.start_at %} · старт {{ data.heat.start_at }}{% endif %}
         · № в протоколе — порядок вызова
     {% endif %}
-    · участников {{ data.total }}
-    {% if data.started %} · стартовали {{ data.started }}{% endif %}
-    {% if data.finished %} · финишировали {{ data.finished }}{% endif %}
+    · участников <span id="slt-total">{{ data.total }}</span>
+    <span id="slt-started"{% if not data.started %} hidden{% endif %}> · стартовали {{ data.started }}</span>
+    <span id="slt-finished"{% if not data.finished %} hidden{% endif %}> · финишировали {{ data.finished }}</span>
 </div>
 
+<div id="slt-groups"
+     data-cat-tag="h3" data-cat-class="slt-cat" data-wrap-class="slt-scroll">
 {% for group in data.category_groups %}
 <h3 class="slt-cat">{{ group.name }} <small>({{ group.rows|length }})</small></h3>
 <div class="slt-scroll">
     {% with rows=group.rows %}{% include "_startlist_table.html" %}{% endwith %}
 </div>
 {% endfor %}
+</div>
 
 <div class="slt-foot">
     <span>Главный судья ____________________</span>
@@ -45,12 +55,14 @@
 </div>
 
 <div class="toolbar" style="margin-top:16px">
-    <a href="{{ url_for('races_page', cid=competition.id) }}" class="link">← К стартам</a>
+    <a href="{{ url_for('races_page', cid=competition.id, **embed_q) }}" class="link">← К стартам</a>
 </div>
 
 <style>
 .slt-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
 .slt-status { font-size: 12px; font-weight: 600; color: #15803d; }
+.slt-upd { font-size: 12px; color: var(--text-3, #6b7280); margin-left: auto; white-space: nowrap; }
+.slt-upd.is-stale { color: var(--warn-text, #92400e); font-weight: 600; }
 .slt-meta { margin: 0 0 12px; font-size: 14px; color: #374151; }
 .slt-scroll { overflow-x: auto; }
 .slt { width: 100%; border-collapse: collapse; background: #fff; }
@@ -87,6 +99,7 @@
     .slt td, .slt th { font-size: 12px; padding: 5px 6px; }
     .slt-cards { display: none !important; }
     .slt-scroll table.slt { display: table !important; }
+    .slt-upd { display: none !important; }
 }
 </style>
 
@@ -105,8 +118,10 @@
                 var a = document.createElement('a');
                 a.className = 'btn-tpl';
                 a.href = d.url;
-                a.target = '_blank';
-                a.rel = 'noopener';
+                if ({{ 'false' if embed_q else 'true' }}) {
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                }
                 a.textContent = '🔗 Публичная страница';
                 btn.replaceWith(a);
                 if (navigator.clipboard && d.url) navigator.clipboard.writeText(d.url).catch(function () {});
@@ -116,6 +131,127 @@
                 if (st) { st.textContent = 'не удалось: ' + (e.message || ''); st.style.color = '#b91c1c'; }
             });
     });
+})();
+</script>
+
+<script>
+(function () {
+    // Автообновление протокола без перезагрузки: подменяем только таблицы,
+    // сохраняя положение скролла (и открытые details, если появятся).
+    var box = document.getElementById('slt-groups');
+    var upd = document.getElementById('slt-updated');
+    if (!box || !upd) return;
+    var FRAGMENT_URL = {{ (request.script_root ~ request.path ~ '/fragment')|tojson }};
+    var INTERVAL = 12000;
+    var catTag = box.getAttribute('data-cat-tag') || 'h3';
+    var catClass = box.getAttribute('data-cat-class') || 'slt-cat';
+    var wrapClass = box.getAttribute('data-wrap-class') || 'slt-scroll';
+    var lastRev = '';
+    var lastOk = null;
+    var busy = false;
+    var printing = false;
+
+    function clock(d) {
+        function p(n) { return (n < 10 ? '0' : '') + n; }
+        return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function setStatus(text, stale) {
+        upd.textContent = text;
+        upd.className = stale ? 'slt-upd is-stale' : 'slt-upd';
+    }
+
+    function snapshot() {
+        var state = {y: window.pageYOffset || document.documentElement.scrollTop || 0,
+                     details: [], wide: []};
+        var i, nodes;
+        nodes = box.querySelectorAll('details');
+        for (i = 0; i < nodes.length; i++) state.details.push(!!nodes[i].open);
+        nodes = box.querySelectorAll('.slt-scroll');
+        for (i = 0; i < nodes.length; i++) state.wide.push(nodes[i].scrollLeft);
+        return state;
+    }
+
+    function restore(state) {
+        window.scrollTo(0, state.y);
+        var i, nodes;
+        nodes = box.querySelectorAll('details');
+        for (i = 0; i < nodes.length && i < state.details.length; i++) nodes[i].open = state.details[i];
+        nodes = box.querySelectorAll('.slt-scroll');
+        for (i = 0; i < nodes.length && i < state.wide.length; i++) nodes[i].scrollLeft = state.wide[i];
+    }
+
+    function render(groups) {
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < groups.length; i++) {
+            var g = groups[i];
+            var head = document.createElement(catTag);
+            head.className = catClass;
+            head.appendChild(document.createTextNode(g.name + ' '));
+            var count = document.createElement('small');
+            count.textContent = '(' + g.count + ')';
+            head.appendChild(count);
+            var wrap = document.createElement('div');
+            wrap.className = wrapClass;
+            wrap.innerHTML = g.html;
+            frag.appendChild(head);
+            frag.appendChild(wrap);
+        }
+        box.innerHTML = '';
+        box.appendChild(frag);
+    }
+
+    function applyCounters(d) {
+        var total = document.getElementById('slt-total');
+        if (total) total.textContent = d.total;
+        var started = document.getElementById('slt-started');
+        if (started) {
+            started.textContent = ' · стартовали ' + d.started;
+            started.hidden = !d.started;
+        }
+        var finished = document.getElementById('slt-finished');
+        if (finished) {
+            finished.textContent = ' · финишировали ' + d.finished;
+            finished.hidden = !d.finished;
+        }
+    }
+
+    function load() {
+        if (busy || printing || document.hidden) return;
+        busy = true;
+        function done() { busy = false; }
+        fetch(FRAGMENT_URL, {cache: 'no-store', credentials: 'same-origin',
+                             headers: {'Accept': 'application/json'}})
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function (d) {
+                if (!d || !d.ok) throw new Error('bad payload');
+                if (printing) return;
+                if (d.revision !== lastRev) {
+                    var state = snapshot();
+                    render(d.groups || []);
+                    lastRev = d.revision || '';
+                    applyCounters(d);
+                    restore(state);
+                }
+                lastOk = new Date();
+                setStatus('обновлено ' + (d.updated || clock(lastOk)), false);
+            })
+            .catch(function () {
+                setStatus('нет связи' + (lastOk ? ' · данные от ' + clock(lastOk) : ''), true);
+            })
+            .then(done, done);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) load();
+    });
+    window.addEventListener('beforeprint', function () { printing = true; });
+    window.addEventListener('afterprint', function () { printing = false; load(); });
+    setInterval(load, INTERVAL);
+    load();
 })();
 </script>
 {% endblock %}

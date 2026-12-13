@@ -19,9 +19,9 @@
 {% if not heats %}
     <div class="empty">Нет идущих или завершённых стартов — штрафовать некого.</div>
 {% else %}
-<form method="get" class="toolbar" style="margin-bottom:12px">
+<form method="get" class="toolbar" id="penalties-heat-form" style="margin-bottom:12px">
     <label>Старт:
-        <select name="heat" onchange="this.form.submit()">
+        <select name="heat" id="penalties-heat-filter">
             {% for h in heats %}
                 <option value="{{ h.id }}" {{ 'selected' if heat and heat.id == h.id }}>
                     {{ h.name or ('Старт №' ~ h.heat_number) }} — {{ 'идёт' if h.status == 'running' else 'завершён' }}
@@ -29,6 +29,7 @@
             {% endfor %}
         </select>
     </label>
+    <noscript><button type="submit" class="btn btn-sm">Применить</button></noscript>
 </form>
 
 {% if edit_pen %}
@@ -55,7 +56,7 @@
 </section>
 {% endif %}
 
-<section class="card">
+<section class="card" id="penalties-table-card">
     <div class="card-head"><h3>{{ heat.name or ('Старт №' ~ heat.heat_number) }}</h3></div>
     <div class="card-body">
         <form method="post" action="{{ url_for('penalty_add') }}" class="pen-form" style="margin-bottom:14px">
@@ -157,4 +158,44 @@
     .pen-table .pen-link { font-size: 13px; }
 }
 </style>
+
+<script>
+/* C8: смена старта — fetch-подмена только таблицы, без перезагрузки
+   и потери позиции скролла. URL синхронизируется, чтобы фильтр сохранялся. */
+(function () {
+    const sel = document.getElementById('penalties-heat-filter');
+    if (!sel) return;
+    let busy = false;
+
+    async function applyHeat() {
+        if (busy) return;
+        busy = true;
+        sel.setAttribute('aria-busy', 'true');
+        const url = new URL(window.location.href);
+        url.searchParams.set('heat', sel.value);
+        url.searchParams.delete('edit');
+        try {
+            const resp = await fetch(url.toString(), {
+                cache: 'no-store', headers: { 'X-Requested-With': 'fetch' }
+            });
+            if (!resp.ok) throw new Error('http ' + resp.status);
+            const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+            const next = doc.getElementById('penalties-table-card');
+            const current = document.getElementById('penalties-table-card');
+            if (!next || !current) throw new Error('no card');
+            current.replaceWith(document.importNode(next, true));
+            history.replaceState(null, '', url.pathname + url.search);
+        } catch (e) {
+            /* подмена не удалась — обычная навигация, как раньше */
+            window.location.assign(url.toString());
+            return;
+        } finally {
+            busy = false;
+            sel.removeAttribute('aria-busy');
+        }
+    }
+
+    sel.addEventListener('change', applyHeat);
+})();
+</script>
 {% endblock %}

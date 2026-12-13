@@ -10,14 +10,28 @@
 </div>
 {% include '_competition_nav.html' %}
 
+<div id="num-page"
+     data-issue-url="{{ url_for('numbers_issue', cid=competition.id) }}"
+     data-search-url="{{ url_for('numbers_search', cid=competition.id) }}"
+     data-bulk-url="{{ url_for('numbers_bulk', cid=competition.id) }}"
+     data-page-url="{{ url_for('numbers_page', cid=competition.id) }}"
+     data-next-number="{{ next_number }}">
+
 <div class="num-summary">
-    <span class="pill {{ 'warn' if without else 'ok' }}">
-        {% if without %}Без номера: {{ without }}{% else %}Все участники с номерами{% endif %}
+    <span class="pill {{ 'warn' if without else 'ok' }}" id="num-without-pill">
+        <span id="num-without">{% if without %}Осталось без номера: {{ without }}{% else %}Все участники с номерами{% endif %}</span>
     </span>
-    <span class="hint">Следующий свободный номер: <b>{{ next_number }}</b></span>
+    <span class="hint">Следующий свободный номер: <b id="num-next">{{ next_number }}</b></span>
+    <button type="button" class="btn btn-primary btn-sm" id="num-bulk"
+            data-url="{{ url_for('numbers_bulk', cid=competition.id) }}"
+            data-count="{{ without }}"
+            title="Присвоить свободные номера всем участникам без номера по порядку; занятые номера не перезаписываются"
+            {% if not without %}disabled{% endif %}>Выдать номера по порядку</button>
 </div>
 
-<form method="get" class="num-search" id="num-search-form"
+<p class="num-status" id="num-status" role="status" aria-live="polite"></p>
+
+<form method="get" class="num-search" id="num-search-form" role="search"
       action="{{ url_for('numbers_page', cid=competition.id) }}">
     <input type="text" name="q" id="num-q" value="{{ q }}"
            placeholder="ФИО, ID или номер…"
@@ -31,7 +45,8 @@
 {% if rows %}
 <div class="num-list">
     {% for p in rows %}
-        <form method="post" class="num-row {{ 'no-num' if not p.number }}">
+        <form method="post" class="num-row {{ 'no-num' if not p.number }}"
+              data-pid="{{ p.id }}" data-name="{{ p.full_name|e }}">
             <input type="hidden" name="pid" value="{{ p.id }}">
             <input type="hidden" name="q" value="{{ q }}">
             <div class="num-who">
@@ -48,6 +63,8 @@
             </div>
             <div class="num-input">
                 <input type="number" name="number" min="1" inputmode="numeric"
+                       autocomplete="off" enterkeyhint="next"
+                       aria-label="Номер участника {{ p.full_name|e }}"
                        value="{{ p.number or '' }}" placeholder="{{ next_number }}">
                 <button type="submit">Выдать</button>
             </div>
@@ -102,7 +119,8 @@
         <input type="hidden" name="q" value="{{ q }}">
         <label class="num-sheet-field">
             <span>Стартовый номер</span>
-            <input type="number" name="number" id="num-sheet-input" min="1" inputmode="numeric" placeholder="{{ next_number }}">
+            <input type="number" name="number" id="num-sheet-input" min="1" inputmode="numeric"
+                   autocomplete="off" enterkeyhint="next" placeholder="{{ next_number }}">
         </label>
         <div class="num-sheet-hint">Следующий свободный: <b>{{ next_number }}</b></div>
         <div class="num-sheet-actions">
@@ -112,124 +130,450 @@
     </form>
 </div>
 
+</div>
+
 <script>
-/* Живой поиск: список обновляется по мере ввода, без кнопки «Найти» */
+/* Конвейер выдачи номеров: AJAX без перезагрузки, пустой Enter — следующий
+   свободный номер и фокус на следующего без номера, JSON-поиск, массовая
+   выдача по порядку. Формы остаются рабочими и без JS (POST на эту же страницу). */
 (function () {
-    var form = document.getElementById('num-search-form');
-    var input = document.getElementById('num-q');
-    var box = document.getElementById('num-results');
+    'use strict';
+    var page = document.getElementById('num-page');
+    if (!page) return;
+
+    var ISSUE_URL = page.dataset.issueUrl;
+    var SEARCH_URL = page.dataset.searchUrl;
+    var BULK_URL = page.dataset.bulkUrl;
+    var PAGE_URL = page.dataset.pageUrl;
+    var results = document.getElementById('num-results');
+    var searchForm = document.getElementById('num-search-form');
+    var qInput = document.getElementById('num-q');
     var reset = document.getElementById('num-reset');
-    if (!form || !input || !box) return;
+    var statusEl = document.getElementById('num-status');
+    var withoutEl = document.getElementById('num-without');
+    var withoutPill = document.getElementById('num-without-pill');
+    var nextEl = document.getElementById('num-next');
+    var bulkBtn = document.getElementById('num-bulk');
+    var sheet = document.getElementById('num-sheet');
+    var overlay = document.getElementById('num-sheet-overlay');
+    var sheetForm = sheet ? sheet.querySelector('form') : null;
+    var sheetTitle = document.getElementById('num-sheet-title');
+    var sheetMeta = document.getElementById('num-sheet-meta');
+    var sheetInput = document.getElementById('num-sheet-input');
+    var sheetPid = document.getElementById('num-sheet-pid');
+    var sheetSave = document.getElementById('num-sheet-save');
+    var sheetClose = document.getElementById('num-sheet-close');
+    var sheetCancel = document.getElementById('num-sheet-cancel');
+    var state = {next: parseInt(page.dataset.nextNumber, 10) || 1, seq: 0, timer: null};
+    var openCard = null;
 
-    var action = form.getAttribute('action') || location.pathname;
-    var timer = null;
-    var seq = 0;
-    var lastHtml = box.innerHTML;
-
-    function targetUrl() {
-        var q = input.value.trim();
-        return action + (q ? '?q=' + encodeURIComponent(q) : '');
+    function setStatus(text, kind) {
+        if (!statusEl) return;
+        statusEl.textContent = text || '';
+        statusEl.className = 'num-status' + (kind ? ' ' + kind : '');
     }
 
-    function apply(html) {
-        if (html === lastHtml) return;
-        lastHtml = html;
-        box.innerHTML = html;
+    function makeEl(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
     }
 
-    function search() {
-        clearTimeout(timer);
-        var my = ++seq;
-        var url = targetUrl();
-        fetch(url, { cache: 'no-store', headers: { 'X-Requested-With': 'fetch' } })
-            .then(function (r) { return r.text(); })
-            .then(function (text) {
-                if (my !== seq) return;
-                var doc = new DOMParser().parseFromString(text, 'text/html');
-                var fresh = doc.getElementById('num-results');
-                if (fresh) apply(fresh.innerHTML);
-                history.replaceState(null, '', url);
-                if (reset) reset.hidden = !input.value.trim();
-            })
-            .catch(function () { /* нет связи — оставляем текущий список */ });
+    function updateCounters(data) {
+        if (typeof data.without === 'number') {
+            if (withoutEl) {
+                withoutEl.textContent = data.without
+                    ? 'Осталось без номера: ' + data.without
+                    : 'Все участники с номерами';
+            }
+            if (withoutPill) {
+                withoutPill.classList.toggle('warn', data.without > 0);
+                withoutPill.classList.toggle('ok', data.without === 0);
+            }
+            if (bulkBtn) {
+                bulkBtn.dataset.count = data.without;
+                bulkBtn.disabled = data.without === 0;
+            }
+        }
+        if (data.next_number !== undefined && data.next_number !== null) {
+            state.next = data.next_number;
+            if (nextEl) nextEl.textContent = state.next;
+            Array.prototype.forEach.call(
+                document.querySelectorAll('.num-row input[name="number"]'),
+                function (input) {
+                    if (!input.value) input.placeholder = state.next;
+                });
+        }
     }
 
-    input.addEventListener('input', function () {
-        clearTimeout(timer);
-        timer = setTimeout(search, 300);
-    });
+    function metaText(p) {
+        var parts = [p.birth_year ? String(p.birth_year) : '—'];
+        if (p.category_name) parts.push(p.category_name);
+        if (p.city) parts.push(p.city);
+        if (p.legacy_number) parts.push('ранее №' + p.legacy_number);
+        return parts.join(' · ');
+    }
 
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        search();
-    });
+    function buildRow(p) {
+        var form = makeEl('form', 'num-row' + (p.number ? '' : ' no-num'));
+        form.method = 'post';
+        form.dataset.pid = p.id;
+        form.dataset.name = p.full_name || '';
+        var hidden = makeEl('input');
+        hidden.type = 'hidden'; hidden.name = 'pid'; hidden.value = p.id;
+        form.appendChild(hidden);
+        var qHidden = makeEl('input');
+        qHidden.type = 'hidden'; qHidden.name = 'q';
+        qHidden.value = qInput ? qInput.value : '';
+        form.appendChild(qHidden);
+        var who = makeEl('div', 'num-who');
+        who.appendChild(makeEl('div', 'num-id', 'ID ' + p.id));
+        who.appendChild(makeEl('div', 'num-name', p.full_name || ''));
+        who.appendChild(makeEl('div', 'num-meta', metaText(p)));
+        form.appendChild(who);
+        var now = makeEl('div', 'num-now');
+        if (p.number) now.appendChild(makeEl('span', 'num-have', '№' + p.number));
+        else now.appendChild(makeEl('span', 'num-none', 'без номера'));
+        form.appendChild(now);
+        var box = makeEl('div', 'num-input');
+        var input = makeEl('input');
+        input.type = 'number'; input.name = 'number'; input.min = '1';
+        input.setAttribute('inputmode', 'numeric');
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('enterkeyhint', 'next');
+        input.setAttribute('aria-label', 'Номер участника ' + (p.full_name || ''));
+        input.value = p.number || '';
+        input.placeholder = state.next;
+        var btn = makeEl('button', '', 'Выдать');
+        btn.type = 'submit';
+        box.appendChild(input);
+        box.appendChild(btn);
+        form.appendChild(box);
+        return form;
+    }
 
-    if (reset) {
-        reset.addEventListener('click', function (e) {
+    function buildCard(p) {
+        var meta = metaText(p);
+        var card = makeEl('article', 'm-num-card' + (p.number ? '' : ' no-num'));
+        card.dataset.pid = p.id;
+        card.dataset.name = p.full_name || '';
+        card.dataset.number = p.number || '';
+        card.dataset.meta = meta;
+        card.dataset.search = (p.full_name || '') + ' ' + p.id + ' ' + (p.number || '');
+        card.setAttribute('role', 'button');
+        card.tabIndex = 0;
+        card.setAttribute('aria-label', 'Выдать номер: ' + (p.full_name || ''));
+        card.appendChild(makeEl('span', 'm-num-bib' + (p.number ? '' : ' empty'), p.number || '—'));
+        var main = makeEl('span', 'm-num-main');
+        main.appendChild(makeEl('span', 'm-num-name', p.full_name || ''));
+        main.appendChild(makeEl('span', 'm-num-meta',
+            'ID ' + p.id + (meta ? ' · ' + meta : '')));
+        main.appendChild(makeEl('span', 'm-num-current' + (p.number ? '' : ' empty'),
+            p.number ? 'Сейчас №' + p.number : 'Номер ещё не выдан'));
+        card.appendChild(main);
+        var action = makeEl('button', 'm-num-action', p.number ? 'Изменить' : 'Выдать');
+        action.type = 'button';
+        card.appendChild(action);
+        return card;
+    }
+
+    function renderResults(items) {
+        if (!results) return;
+        if (!items.length) {
+            results.replaceChildren(makeEl('div', 'empty',
+                qInput && qInput.value.trim() ? 'Никого не найдено' : 'В соревновании пока нет участников'));
+            return;
+        }
+        var list = makeEl('div', 'num-list');
+        var mobile = makeEl('div', 'm-num-list');
+        items.forEach(function (p) {
+            list.appendChild(buildRow(p));
+            mobile.appendChild(buildCard(p));
+        });
+        results.replaceChildren(list, mobile);
+    }
+
+    function applyIssued(data) {
+        var number = data.number;
+        var rows = document.querySelectorAll('.num-row[data-pid="' + data.pid + '"]');
+        Array.prototype.forEach.call(rows, function (form) {
+            form.classList.remove('no-num');
+            var now = form.querySelector('.num-now');
+            if (now) {
+                now.textContent = '';
+                now.appendChild(makeEl('span', 'num-have', '№' + number));
+            }
+            var input = form.querySelector('input[name="number"]');
+            if (input) {
+                input.value = number;
+                input.placeholder = '';
+            }
+        });
+        var cards = document.querySelectorAll('.m-num-card[data-pid="' + data.pid + '"]');
+        Array.prototype.forEach.call(cards, function (card) {
+            card.classList.remove('no-num');
+            card.dataset.number = number;
+            var bib = card.querySelector('.m-num-bib');
+            if (bib) {
+                bib.textContent = number;
+                bib.classList.remove('empty');
+            }
+            var current = card.querySelector('.m-num-current');
+            if (current) {
+                current.textContent = 'Сейчас №' + number;
+                current.classList.remove('empty');
+            }
+            var action = card.querySelector('.m-num-action');
+            if (action) action.textContent = 'Изменить';
+        });
+        updateCounters(data);
+    }
+
+    async function issueRequest(pid, value) {
+        var body = new FormData();
+        body.append('pid', pid);
+        body.append('number', value || '');
+        var resp = await fetch(ISSUE_URL, {
+            method: 'POST', body: body, cache: 'no-store',
+            headers: {'X-Requested-With': 'fetch'}
+        });
+        var data = {};
+        try { data = await resp.json(); } catch (e) {}
+        if (resp.redirected) data = {error: 'Изменения недоступны — обновите страницу'};
+        if (!data.ok) throw new Error(data.error || 'Не удалось выдать номер');
+        return data;
+    }
+
+    function focusNextWithout(current) {
+        if (!current) return;
+        var mobile = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        if (mobile) {
+            var cards = Array.prototype.slice.call(document.querySelectorAll('.m-num-card'));
+            var idx = cards.indexOf(current);
+            var target = null;
+            var i;
+            for (i = idx + 1; i < cards.length; i++) {
+                if (cards[i].classList.contains('no-num')) { target = cards[i]; break; }
+            }
+            if (!target) {
+                for (i = 0; i < idx; i++) {
+                    if (cards[i].classList.contains('no-num')) { target = cards[i]; break; }
+                }
+            }
+            if (target) {
+                target.focus();
+                try { target.scrollIntoView({block: 'center'}); } catch (e) {}
+            }
+            return;
+        }
+        var el = current.nextElementSibling;
+        var nextTarget = null;
+        while (el) {
+            if (el.classList && el.classList.contains('num-row') &&
+                    el.classList.contains('no-num')) {
+                nextTarget = el;
+                break;
+            }
+            el = el.nextElementSibling;
+        }
+        if (!nextTarget) {
+            var candidates = document.querySelectorAll('.num-row.no-num');
+            if (candidates.length) nextTarget = candidates[0];
+        }
+        if (nextTarget) {
+            var input = nextTarget.querySelector('input[name="number"]');
+            if (input) {
+                input.focus();
+                try { input.select(); } catch (e) {}
+            }
+        }
+    }
+
+    async function issueForm(form) {
+        var input = form.querySelector('input[name="number"]');
+        var btn = form.querySelector('button[type="submit"]');
+        var value = input ? input.value.trim() : '';
+        if (btn) btn.disabled = true;
+        try {
+            var data = await issueRequest(form.dataset.pid, value);
+            applyIssued(data);
+            setStatus('Выдан №' + data.number + ' — ' + data.full_name, 'ok');
+            focusNextWithout(form);
+        } catch (err) {
+            setStatus('⚠ ' + err.message, 'err');
+            if (input) {
+                input.focus();
+                input.select();
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    if (results) {
+        results.addEventListener('submit', function (e) {
+            var form = e.target.closest('.num-row');
+            if (!form) return;
             e.preventDefault();
-            input.value = '';
-            reset.hidden = true;
-            search();
-            input.focus();
+            issueForm(form);
         });
     }
-})();
-</script>
 
-<script>
-/* Мобильная выдача номера в нижней шторке */
-(function () {
-    const sheet = document.getElementById('num-sheet');
-    if (!sheet) return;
-    const overlay = document.getElementById('num-sheet-overlay');
-    const form = sheet.querySelector('form');
-    const title = document.getElementById('num-sheet-title');
-    const meta = document.getElementById('num-sheet-meta');
-    const input = document.getElementById('num-sheet-input');
-    const pidInput = document.getElementById('num-sheet-pid');
-    const save = document.getElementById('num-sheet-save');
-    const closeBtn = document.getElementById('num-sheet-close');
-    const cancelBtn = document.getElementById('num-sheet-cancel');
-
-    function open(card) {
-        title.textContent = card.dataset.name || 'Номер участника';
-        meta.textContent = card.dataset.meta || '';
-        pidInput.value = card.dataset.pid;
-        input.value = card.dataset.number || '';
-        save.textContent = card.dataset.number ? 'Сохранить' : 'Выдать номер';
-        const q = document.getElementById('num-q');
-        form.querySelector('input[name="q"]').value = q ? q.value : '';
-        sheet.hidden = false;
-        overlay.hidden = false;
-        document.body.classList.add('modal-open');
-        setTimeout(() => { try { input.focus(); input.select(); } catch (e) {} }, 60);
+    async function runSearch() {
+        if (!results || !qInput) return;
+        var q = qInput.value.trim();
+        var url = SEARCH_URL + (q ? '?q=' + encodeURIComponent(q) : '');
+        var my = ++state.seq;
+        try {
+            var resp = await fetch(url, {cache: 'no-store', headers: {'X-Requested-With': 'fetch'}});
+            if (!resp.ok) throw new Error('search');
+            var data = await resp.json();
+            if (my !== state.seq) return;
+            renderResults(data.items || []);
+            updateCounters(data);
+            history.replaceState(null, '', PAGE_URL + (q ? '?q=' + encodeURIComponent(q) : ''));
+            if (reset) reset.hidden = !q;
+        } catch (e) {
+            /* нет связи — оставляем текущий список */
+        }
     }
-    function close() {
-        try { input.blur(); } catch (e) {}
-        sheet.hidden = true;
-        overlay.hidden = true;
+
+    /* имя search сохранено для совместимости с прежним живым поиском */
+    function search() {
+        return runSearch();
+    }
+
+    if (qInput) {
+        qInput.addEventListener('input', function () {
+            clearTimeout(state.timer);
+            state.timer = setTimeout(search, 300);
+        });
+    }
+    if (searchForm) {
+        searchForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            runSearch();
+        });
+    }
+    if (reset && qInput) {
+        reset.addEventListener('click', function (e) {
+            e.preventDefault();
+            qInput.value = '';
+            reset.hidden = true;
+            runSearch();
+            qInput.focus();
+        });
+    }
+
+    function openSheet(card) {
+        if (!sheet) return;
+        openCard = card;
+        if (sheetTitle) sheetTitle.textContent = card.dataset.name || 'Номер участника';
+        if (sheetMeta) sheetMeta.textContent = card.dataset.meta || '';
+        if (sheetPid) sheetPid.value = card.dataset.pid;
+        if (sheetInput) {
+            sheetInput.value = card.dataset.number || '';
+            sheetInput.placeholder = state.next;
+        }
+        if (sheetSave) sheetSave.textContent = card.dataset.number ? 'Сохранить' : 'Выдать номер';
+        sheet.hidden = false;
+        if (overlay) overlay.hidden = false;
+        document.body.classList.add('modal-open');
+        setTimeout(function () {
+            if (sheetInput) {
+                try { sheetInput.focus(); sheetInput.select(); } catch (e) {}
+            }
+        }, 60);
+    }
+
+    function closeSheet() {
+        if (sheetInput) {
+            try { sheetInput.blur(); } catch (e) {}
+        }
+        openCard = null;
+        if (sheet) sheet.hidden = true;
+        if (overlay) overlay.hidden = true;
         document.body.classList.remove('modal-open');
     }
 
-    document.addEventListener('click', e => {
-        const card = e.target.closest('.m-num-card');
-        if (!card) return;
-        if (e.target.closest('a')) return;
-        open(card);
+    document.addEventListener('click', function (e) {
+        var card = e.target.closest('.m-num-card');
+        if (!card || e.target.closest('a')) return;
+        openSheet(card);
     });
-    document.addEventListener('keydown', e => {
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && sheet && !sheet.hidden) {
+            closeSheet();
+            return;
+        }
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const card = e.target.closest('.m-num-card');
+        var card = e.target.closest && e.target.closest('.m-num-card');
         if (!card) return;
         e.preventDefault();
-        open(card);
+        openSheet(card);
     });
-    overlay.addEventListener('click', close);
-    closeBtn.addEventListener('click', close);
-    cancelBtn.addEventListener('click', close);
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && !sheet.hidden) close();
-    });
+    if (overlay) overlay.addEventListener('click', closeSheet);
+    if (sheetClose) sheetClose.addEventListener('click', closeSheet);
+    if (sheetCancel) sheetCancel.addEventListener('click', closeSheet);
+
+    if (sheetForm) {
+        sheetForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var card = openCard;
+            if (!card) return;
+            var value = sheetInput ? sheetInput.value.trim() : '';
+            if (sheetSave) sheetSave.disabled = true;
+            try {
+                var data = await issueRequest(card.dataset.pid, value);
+                applyIssued(data);
+                setStatus('Выдан №' + data.number + ' — ' + data.full_name, 'ok');
+                closeSheet();
+                focusNextWithout(card);
+            } catch (err) {
+                setStatus('⚠ ' + err.message, 'err');
+                if (sheetInput) {
+                    sheetInput.focus();
+                    sheetInput.select();
+                }
+            } finally {
+                if (sheetSave) sheetSave.disabled = false;
+            }
+        });
+    }
+
+    if (bulkBtn) {
+        bulkBtn.addEventListener('click', async function () {
+            var count = parseInt(bulkBtn.dataset.count || '0', 10);
+            if (count <= 0) return;
+            if (window.uiConfirm) {
+                var ok = await window.uiConfirm(
+                    'Выдать свободные номера всем участникам без номера (' + count + ') по порядку? '
+                    + 'Занятые номера не изменятся.',
+                    {okText: 'Выдать номера'});
+                if (!ok) return;
+            }
+            bulkBtn.disabled = true;
+            try {
+                var resp = await fetch(BULK_URL, {
+                    method: 'POST', body: new FormData(), cache: 'no-store',
+                    headers: {'X-Requested-With': 'fetch'}
+                });
+                var data = {};
+                try { data = await resp.json(); } catch (e) {}
+                if (resp.redirected) data = {error: 'Изменения недоступны — обновите страницу'};
+                if (!data.ok) throw new Error(data.error || 'Не удалось выдать номера');
+                setStatus(data.count ? 'Выдано номеров: ' + data.count
+                    : 'Все участники уже с номерами', 'ok');
+                await runSearch();
+                updateCounters(data);
+            } catch (err) {
+                setStatus('⚠ ' + err.message, 'err');
+            } finally {
+                if (bulkBtn.dataset.count !== '0') bulkBtn.disabled = false;
+            }
+        });
+    }
 })();
 </script>
 
@@ -239,6 +583,9 @@
 .pill.warn { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
 .pill.ok { background:var(--ok-bg, #dcfce7); color:var(--ok-text, #166534); }
 .hint { color:var(--text-3, #6b7280); font-size: 13px; }
+.num-status { min-height: 20px; margin: -2px 0 10px; font-size: 13px; font-weight: 600; color:var(--text-3, #6b7280); }
+.num-status.ok { color:var(--ok-hover, #15803d); }
+.num-status.err { color:var(--err-text, #991b1b); }
 
 .num-search { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .num-search input {
@@ -275,6 +622,7 @@
     border:none; border-radius: 9px; background:var(--ok, #16a34a); color:#fff; cursor: pointer; white-space: nowrap;
 }
 .num-input button:hover { background:var(--ok-hover, #15803d); }
+.num-input button:disabled { opacity: .6; cursor: default; }
 .empty { background:var(--surface, #fff); border-radius: 12px; padding: 26px; text-align: center; color:var(--text-3, #6b7280); }
 
 @media (max-width: 640px) {
@@ -349,11 +697,13 @@
     background:var(--ok, #16a34a); color:#fff;
     font-size: 13.5px; font-weight: 700;
 }
+.num-sheet-save:disabled { opacity: .6; }
 
 @media (max-width: 640px) {
     .num-summary { gap: 7px; margin-bottom: 9px; }
     .num-summary .pill { font-size: 11.5px; padding: 4px 8px; }
     .num-summary .hint { font-size: 11.5px; }
+    #num-bulk { width: 100%; min-height: 44px; }
 
     .num-search {
         position: sticky; top: 0; z-index: 20;
@@ -363,7 +713,7 @@
     }
     .num-search input {
         min-width: 0; padding: 9px 11px;
-        font-size: 14px; border-width: 1px; border-radius: 9px;
+        font-size: 16px; border-width: 1px; border-radius: 9px;
     }
     .num-search .link { font-size: 11px; }
 
@@ -379,6 +729,7 @@
         text-align: left;
     }
     .m-num-card.no-num { border-left-color:var(--warn-bright, #f59e0b); background:var(--nonum-row-bg, #fffdf8); }
+    .m-num-card:focus-visible { outline:3px solid var(--primary, #2563eb); outline-offset:1px; }
     .m-num-bib {
         width: 42px; height: 42px; flex: 0 0 auto;
         border-radius: 9px; background:var(--ok-row-bg, #ecfdf5); color:var(--ok-hover, #047857);
@@ -393,12 +744,14 @@
     .m-num-current { display: block; margin-top: 3px; color:var(--ok-hover, #047857); font-size: 10.5px; font-weight: 600; }
     .m-num-current.empty { color:var(--gap-text, #b45309); }
     .m-num-action {
-        height: 34px; padding: 0 9px; flex: 0 0 auto;
+        height: 44px; padding: 0 10px; flex: 0 0 auto;
         border:1px solid var(--border-strong, #dbe2ea); border-radius: 8px;
         background:var(--surface, #fff); color:var(--text-2, #475569);
         font-size: 11px; font-weight: 650;
     }
     .m-num-card.no-num .m-num-action { background:var(--ok-row-bg, #ecfdf5); border-color:var(--ok-border, #a7f3d0); color:var(--ok-hover, #047857); }
+    .num-sheet-close { width: 44px; height: 44px; }
+    .num-sheet-cancel, .num-sheet-save { height: 44px; }
 }
 </style>
 {% endblock %}

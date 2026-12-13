@@ -147,29 +147,68 @@
     <div class="card-head"><h3>Готовность к старту</h3></div>
     <div class="card-body">
         <div class="status-strip">
-            <a class="status-chip {{ 'ready' if stats.laps_ready else 'todo' }}"
-               href="{{ url_for('laps_list', cid=competition.id) }}">
+            <a class="status-chip readiness-chip {{ 'ready' if stats.laps and stats.laps_ready >= stats.laps else 'todo' }}"
+               href="{{ url_for('laps_list', cid=competition.id) }}"
+               title="Круги с заданной длиной: {{ stats.laps_ready }} из {{ stats.laps }}">
                 Круги <b>{{ stats.laps }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if stats.categories else 'todo' }}"
+            <a class="status-chip readiness-chip {{ 'ready' if stats.categories else 'todo' }}"
                href="{{ url_for('categories_list', cid=competition.id) }}">
                 Категории <b>{{ stats.categories }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if stats.participants else 'todo' }}"
+            <a class="status-chip readiness-chip {{ 'ready' if stats.participants else 'todo' }}"
                href="{{ url_for('participants_list', cid=competition.id) }}">
                 Участники <b>{{ stats.participants }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if stats.participants and stats.numbers >= stats.participants else ('todo' if not stats.numbers else '') }}"
+            <a class="status-chip readiness-chip {{ 'ready' if stats.participants and stats.numbers >= stats.participants else 'todo' }}"
                href="{{ url_for('numbers_page', cid=competition.id) }}">
                 Номера <b>{{ stats.numbers }} / {{ stats.participants }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if stats.heats else 'todo' }}"
-               href="{{ url_for('races_page') }}">
+            <a class="status-chip readiness-chip {{ 'ready' if stats.heats and not stats.not_in_heats and not stats.empty_heats and not stats.no_start_at else 'todo' }}"
+               href="{{ url_for('races_page') }}"
+               title="Готово, когда все участники распределены по стартам, у стартов есть участники и плановое время">
                 Старты <b>{{ stats.heats }}</b>
             </a>
-            <a class="status-chip {{ 'ready' if protocol_filled else 'todo' }}"
+            <a class="status-chip readiness-chip {{ 'ready' if protocol_filled else 'todo' }}"
                href="{{ url_for('protocol_page') }}">Протокол
                 <b>{{ 'заполнен' if protocol_filled else 'заполнить' }}</b>
+            </a>
+        </div>
+        <div class="status-strip readiness-checks">
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.no_category else 'todo' }}"
+               href="{{ url_for('participants_list', cid=competition.id, cat=0) }}"
+               title="Участники без категории — их нельзя поставить в старт">
+                Без категории <b>{{ stats.no_category }}</b>
+            </a>
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.no_number else 'todo' }}"
+               href="{{ url_for('participants_list', cid=competition.id, nonum=1) }}"
+               title="Участники без стартового номера">
+                Без номера <b>{{ stats.no_number }}</b>
+            </a>
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.not_in_heats else 'todo' }}"
+               href="{{ url_for('participants_list', cid=competition.id, noheat=1) }}"
+               title="Активные участники, которых нет ни в одном незавершённом старте">
+                Не в стартах <b>{{ stats.not_in_heats }}</b>
+            </a>
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.mismatch else 'todo' }}"
+               href="{{ url_for('participants_list', cid=competition.id, mismatch=1) }}"
+               title="Категория не соответствует году рождения или полу участника">
+                Не по возрасту/полу <b>{{ stats.mismatch }}</b>
+            </a>
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.empty_heats else 'todo' }}"
+               href="{{ url_for('races_page') }}"
+               title="Старты без активных участников">
+                Пустые старты <b>{{ stats.empty_heats }}</b>
+            </a>
+            <a class="status-chip readiness-chip {{ 'ready' if not stats.no_start_at else 'todo' }}"
+               href="{{ url_for('races_page') }}"
+               title="Старты без заданного планового времени «Старт в»">
+                Без планового времени <b>{{ stats.no_start_at }}</b>
+            </a>
+            <a class="status-chip readiness-chip"
+               href="{{ url_for('bib_tags_page', cid=competition.id) }}"
+               title="RFID-метки необязательны: хронометраж ручной">
+                Метки <b>{{ stats.tagged }} / {{ stats.numbers }}</b>
             </a>
         </div>
     </div>
@@ -206,6 +245,8 @@
 .set-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color:var(--text-2); }
 .set-check input { width: 16px; height: 16px; accent-color:var(--primary); }
 .set-inline-fields { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.readiness-checks { margin-top: 8px; }
+.readiness-chip { min-height: 40px; }
 .set-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color:var(--text-3); }
 .set-field input { font-weight: 400; }
 .set-field-name { flex: 1 1 280px; }
@@ -223,6 +264,7 @@
 @media (max-width: 700px) {
     .set-row { grid-template-columns: 1fr; gap: 2px; padding: 12px 14px; }
     .set-label { padding-top: 0; }
+    .readiness-chip { min-height: 44px; padding: 8px 12px; }
 }
 </style>
 

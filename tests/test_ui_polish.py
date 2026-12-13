@@ -1,0 +1,267 @@
+# -*- coding: utf-8 -*-
+"""Полировка каркаса и экранов (C8, остаток E4, C10).
+
+Проверяем:
+- C8: main расширен для табличных страниц; live-фильтры results/penalties
+  без onchange="this.form.submit()" (fetch + DOMParser, URL сохраняется);
+- E4: имя соревнования и бейдж роли в мобильной шапке, nav по роли
+  (timekeeper не видит недоступные разделы), aria-expanded/aria-haspopup,
+  aria-live у .save-status и #offline-msg, поля входа 16px (iOS не зумит);
+- C10: empty-state «Сначала создайте круг →» при нуле кругов,
+  registration/registrations подключают _competition_nav.
+"""
+import re
+
+from tests.support import ChronoTestCase
+
+
+def _style_text(html):
+    """Содержимое всех inline-<style> страницы."""
+    return '\n'.join(re.findall(r'<style[^>]*>(.*?)</style>', html, flags=re.S))
+
+
+def _media_block(css, query):
+    """Содержимое @media-блока с учётом вложенных фигурных скобок."""
+    start = css.find(query)
+    if start < 0:
+        raise AssertionError('не найден блок %s' % query)
+    open_brace = css.find('{', start)
+    if open_brace < 0:
+        raise AssertionError('не найдена { после %s' % query)
+    depth = 0
+    for pos in range(open_brace, len(css)):
+        ch = css[pos]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                return css[open_brace + 1:pos]
+    raise AssertionError('не закрыт блок %s' % query)
+
+
+def _rules(block):
+    """{нормализованный селектор: тело правила} для простого CSS-блока."""
+    block = re.sub(r'/\*.*?\*/', '', block, flags=re.S)
+    rules = {}
+    pos = 0
+    while True:
+        open_brace = block.find('{', pos)
+        if open_brace < 0:
+            break
+        selector = block[pos:open_brace]
+        depth = 0
+        end = len(block)
+        for i in range(open_brace, len(block)):
+            if block[i] == '{':
+                depth += 1
+            elif block[i] == '}':
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        body = block[open_brace + 1:end]
+        for sel in selector.split(','):
+            sel = ' '.join(sel.split())
+            if sel:
+                rules[sel] = rules.get(sel, '') + body
+        pos = end + 1
+    return rules
+
+
+def _norm(css):
+    return re.sub(r'\s+', ' ', css)
+
+
+def _rule_for(css, selector_part):
+    """Тело первого правила, в селекторе которого есть подстрока."""
+    for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', css):
+        if selector_part in m.group(1):
+            return m.group(2)
+    return None
+
+
+class C8LayoutTest(ChronoTestCase):
+    """C8: широкая раскладка и live-фильтры."""
+
+    def setUp(self):
+        super().setUp()
+        self.login_admin()
+        self.html = self.client.get('/competitions').get_data(as_text=True)
+
+    def test_main_width_raised_for_tables(self):
+        css = _style_text(self.html)
+        m = re.search(r'\bmain\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(m, 'не найдено правило main')
+        body = m.group(1)
+        width = re.search(r'max-width:\s*(\d+)px', body)
+        self.assertIsNotNone(width, 'у main нет max-width')
+        self.assertGreaterEqual(int(width.group(1)), 1400,
+                                'main должен быть шире 1400px для таблиц')
+        self.assertIn('margin: 24px auto', _norm(body), 'центрирование main')
+
+    def test_narrow_main_keeps_margins(self):
+        narrow = _media_block(_style_text(self.html), '@media (max-width: 600px)')
+        rules = _rules(narrow)
+        self.assertIn('main', rules)
+        self.assertIn('margin', _norm(rules['main']))
+
+    def test_results_filter_is_fetch_based(self):
+        hid, _, _ = self.itt_heat()
+        html = self.client.get('/results?target=heat:%s' % hid).get_data(as_text=True)
+        self.assertNotIn('onchange="this.form.submit()"', html)
+        self.assertIn('id="results-target-filter"', html)
+        self.assertIn('id="results-filter-form"', html)
+        self.assertIn('DOMParser', html)
+        self.assertIn("document.getElementById('results-container')", html)
+        self.assertIn('history.replaceState', html)
+        self.assertIn('__resultsSetTarget', html)
+
+    def test_penalties_filter_is_fetch_based(self):
+        hid, _, _ = self.itt_heat()
+        with self.conn:
+            self.conn.execute("UPDATE heats SET status = 'running' WHERE id = ?", (hid,))
+        html = self.client.get('/penalties').get_data(as_text=True)
+        self.assertNotIn('onchange="this.form.submit()"', html)
+        self.assertIn('id="penalties-heat-filter"', html)
+        self.assertIn('id="penalties-table-card"', html)
+        self.assertIn('DOMParser', html)
+        self.assertIn("url.searchParams.set('heat'", html)
+
+
+class E4MobileHeaderTest(ChronoTestCase):
+    """E4: имя соревнования и роль видны на телефоне."""
+
+    def setUp(self):
+        super().setUp()
+        self.login_admin()
+        self.html = self.client.get('/competitions').get_data(as_text=True)
+
+    def test_brand_comp_visible_in_narrow_block(self):
+        narrow = _media_block(_style_text(self.html), '@media (max-width: 600px)')
+        rules = _rules(narrow)
+        self.assertIn('.brand-comp', rules, 'нет правила .brand-comp в 600px')
+        body = _norm(rules['.brand-comp'])
+        self.assertNotIn('display: none', body)
+        self.assertIn('max-width', body, 'имя соревнования должно усекаться')
+
+    def test_role_badge_in_header(self):
+        header = self.html[self.html.find('<header>'):self.html.find('</header>')]
+        self.assertIn('class="brand-role"', header)
+        self.assertIn('Администратор', header)
+
+    def test_role_badge_is_compact(self):
+        css = _style_text(self.html)
+        body = _rule_for(css, '.brand-role')
+        self.assertIsNotNone(body)
+        self.assertIn('var(--nav-link)', body)
+        self.assertIn('font-size', body)
+
+
+class E4AccessibilityTest(ChronoTestCase):
+    """E4: aria у меню и live-регионов."""
+
+    def setUp(self):
+        super().setUp()
+        self.login_admin()
+        self.html = self.client.get('/competitions').get_data(as_text=True)
+
+    def test_nav_toggle_aria(self):
+        self.assertIn('aria-haspopup="true"', self.html)
+        self.assertIn('aria-expanded="false"', self.html)
+        # состояние обновляется при открытии/закрытии
+        self.assertIn("setAttribute('aria-expanded'", self.html)
+        self.assertGreaterEqual(self.html.count('aria-haspopup="true"'), 3)
+
+    def test_live_regions(self):
+        self.assertIn("'.save-status, #offline-msg'", self.html)
+        self.assertIn("setAttribute('aria-live', 'polite')", self.html)
+
+
+class E4RoleNavTest(ChronoTestCase):
+    """E4: timekeeper не видит мёртвые ссылки."""
+
+    def setUp(self):
+        super().setUp()
+        self.login_admin()
+
+    def _nav(self, html):
+        start = html.find('<nav>')
+        self.assertGreaterEqual(start, 0)
+        end = html.find('</nav>', start)
+        return html[start:end]
+
+    def test_timekeeper_sees_only_available_sections(self):
+        with self.client.session_transaction() as sess:
+            # роль берётся из auth выбранного соревнования (chrono/auth.py)
+            sess['auth'][sess['comp']]['role'] = 'timekeeper'
+            sess['role'] = 'timekeeper'
+        html = self.client.get('/manual').get_data(as_text=True)
+        nav = self._nav(html)
+        self.assertIn('Хронометраж', nav)
+        self.assertNotIn('Сейчас идёт', nav)
+        self.assertNotIn('>Итоги<', nav)
+        self.assertNotIn('href="/races"', nav)
+        self.assertNotIn('Соревнование <span class="caret">', nav)
+        self.assertNotIn('>Результаты <span', nav)
+
+    def test_admin_still_sees_all_sections(self):
+        html = self.client.get('/races').get_data(as_text=True)
+        nav = self._nav(html)
+        self.assertIn('Старт', nav)
+        self.assertIn('Сейчас идёт', nav)
+        self.assertIn('Итоги', nav)
+        self.assertIn('Соревнование', nav)
+
+
+class E4LoginFontsTest(ChronoTestCase):
+    """E4: 16px в полях входа — iOS не зумит страницу."""
+
+    def test_login_inputs_16px(self):
+        # /login рендерится только при выбранном соревновании (иначе redirect на index)
+        self.client.get('/c/' + self.comp['slug'])
+        resp = self.client.get('/login')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        body = _rule_for(_style_text(html), '.login-card input[type=text]')
+        self.assertIsNotNone(body)
+        self.assertIn('font-size: 16px', _norm(body))
+
+    def test_manage_login_inputs_16px(self):
+        html = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('id="username"', html, 'ожидалась страница входа в управление')
+        rules = _rules(_style_text(html))
+        body = _norm(rules.get('input', ''))
+        self.assertIn('font-size: 16px', body)
+
+
+class C10CategoriesEmptyStateTest(ChronoTestCase):
+    """C10: при нуле кругов объясняем, что делать."""
+
+    def setUp(self):
+        super().setUp()
+        self.login_admin()
+        self.cid = self.comp['id']
+
+    def test_empty_state_when_no_laps(self):
+        with self.conn:
+            self.conn.execute('DELETE FROM lap_types WHERE competition_id = ?', (self.cid,))
+        html = self.client.get('/competitions/%s/categories' % self.cid).get_data(as_text=True)
+        self.assertIn('Сначала создайте круг', html)
+        self.assertIn('/competitions/%s/laps' % self.cid, html)
+
+    def test_no_empty_state_when_lap_exists(self):
+        html = self.client.get('/competitions/%s/categories' % self.cid).get_data(as_text=True)
+        self.assertNotIn('Сначала создайте круг', html)
+
+
+class C10CompetitionNavTest(ChronoTestCase):
+    """C10: страницы саморегистрации подключают _competition_nav."""
+
+    def test_registration_has_competition_nav(self):
+        self.login_admin()
+        for url in ('/registration', '/registrations'):
+            html = self.client.get(url).get_data(as_text=True)
+            self.assertIn('class="comp-nav"', html, url)
+            self.assertIn('Категории', html, url)
+            self.assertIn('Участники', html, url)

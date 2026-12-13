@@ -8,7 +8,12 @@
 {% else %}
     <div class="dash-bar">
         <a class="to-manual" href="{{ url_for('manual_page') }}">📱 Ручной хронометраж →</a>
-        <span id="live-indicator" class="live">● обновляется</span>
+        <span id="live-indicator" class="live" role="status" aria-live="polite">● обновляется</span>
+    </div>
+
+    <div class="stale-note" id="stale-note" role="alert" hidden>
+        ⚠ Нет свежих данных с сервера — показанные результаты и таймеры могли устареть.
+        Обновление возобновится автоматически при восстановлении связи.
     </div>
 
     <div id="dashboard-body">
@@ -36,6 +41,12 @@
     gap: 10px; margin: -6px 0 8px;
 }
 .live { color:var(--ok, #16a34a); font-size: 12px; }
+.live.warn { color:var(--warn, #d97706); }
+.stale-note {
+    background:var(--warn-soft, #fef3c7); color:var(--run-text, #92400e);
+    border:1px solid var(--run-border, #fcd34d); border-radius:var(--radius, 8px);
+    padding:8px 12px; font-size:13px; margin:0 0 10px;
+}
 .to-manual { font-size: 13px; font-weight: 600; color:var(--primary, #2563eb); text-decoration: none; }
 .to-manual:hover { text-decoration: underline; }
 
@@ -85,33 +96,83 @@ function tick() {
 setInterval(tick, 200);
 tick();
 
+// B3: секретарь/судья — не даём экрану погаснуть, пока открыто табло.
+(function () {
+    if (!window.ChronoWakeLock) return;
+    window.ChronoWakeLock.acquire();
+    document.addEventListener('pointerdown', function () {
+        window.ChronoWakeLock.acquire();
+    }, { once: true });
+})();
+
 (function () {
     const box = document.getElementById('dashboard-body');
     if (!box) return;
     const CID = {{ competition.id if competition else 'null' }};
     if (!CID) return;
     const indicator = document.getElementById('live-indicator');
+    const staleNote = document.getElementById('stale-note');
+    const REFRESH_MS = 3000;
+    const STALE_MS = 6000;
     let lastHtml = box.innerHTML.trim();
+    let lastOkAt = Date.now();   // страницу только что отрисовал сервер
+    let stale = false;
+
+    function pad2(n) { return ('0' + n).slice(-2); }
+
+    function hms(ms) {
+        const d = new Date(ms);
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    // B9: индикатор не замирает на «● обновлено» — при сбое явно показывает устаревание.
+    function updateIndicator() {
+        if (!indicator) return;
+        const age = lastOkAt ? Math.max(0, Math.round((Date.now() - lastOkAt) / 1000)) : null;
+        if (!document.hidden && age !== null && age * 1000 > STALE_MS) stale = true;
+        if (!stale && navigator.onLine !== false) {
+            indicator.textContent = '● обновлено ' + hms(lastOkAt);
+            indicator.className = 'live';
+        } else {
+            indicator.textContent = '⚠ нет связи, данные устарели ' + (age === null ? '—' : age) + ' с';
+            indicator.className = 'live warn';
+        }
+        if (staleNote) staleNote.hidden = !stale;
+    }
 
     async function refresh() {
+        if (document.hidden) return;   // в фоне не опрашиваем
         // пока открыт диалог завершения/подтверждения, карточки не перерисовываем
         if (window.__uiConfirmOpen || window.__uiFinishOpen) return;
+        if (navigator.onLine === false) { stale = true; updateIndicator(); return; }
         try {
             const r = await fetch('/dashboard/data?cid=' + CID, { cache: 'no-store' });
-            if (!r.ok) return;
+            if (!r.ok) throw new Error('HTTP ' + r.status);
             const html = await r.text();
+            lastOkAt = Date.now();
+            stale = false;
+            updateIndicator();
             if (html.trim() === lastHtml) return;   // ничего не изменилось — не трогаем таймеры
             lastHtml = html.trim();
             box.innerHTML = html;
             tick();
             if (window.wrapTables) window.wrapTables(box);
-            if (indicator) {
-                indicator.textContent = '● обновлено ' + new Date().toTimeString().slice(0, 8);
-            }
-        } catch (e) { /* сеть недоступна — ждём следующего тика */ }
+        } catch (e) {
+            stale = true;
+            updateIndicator();
+        }
     }
 
-    setInterval(refresh, 3000);
+    setInterval(refresh, REFRESH_MS);
+    setInterval(updateIndicator, 1000);
+    updateIndicator();
+
+    // B9: связь вернулась — обновляем без перезагрузки; ушла — сразу видно.
+    window.addEventListener('online', function () { refresh(); });
+    window.addEventListener('offline', function () { stale = true; updateIndicator(); });
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) refresh();
+    });
 })();
 </script>
 {% endblock %}

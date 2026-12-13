@@ -24,6 +24,7 @@
 {% endblock %}
 
 {% block content %}
+{% set embed_q = {'embed': '1'} if request.args.get('embed') == '1' else {} %}
 <div class="m">
     {% set active_tab = 'manual' %}
     {% include '_timing_tabs.html' %}
@@ -33,7 +34,7 @@
         {% if race_format == 'itt' %}
             <div class="m-itt-switch">
                 <span>Раздельный старт · режим «Финиш»</span>
-                <a href="{{ url_for('manual_page', mode='start') }}">⏱ Табло старта →</a>
+                <a href="{{ url_for('manual_page', mode='start', **embed_q) }}">⏱ Табло старта →</a>
             </div>
         {% endif %}
         {# ===== КОМПАКТНАЯ ШАПКА СТАТУСА ===== #}
@@ -58,14 +59,14 @@
             <p>Выберите точку — она запомнится для этого телефона.</p>
             <div class="m-point-choose-list">
                 {% if not restricted %}
-                <a href="{{ url_for('manual_page', point='finish') }}">Финиш</a>
+                <a href="{{ url_for('manual_page', point='finish', **embed_q) }}">Финиш</a>
                 {% endif %}
                 {% for cp in checkpoints %}
-                <a href="{{ url_for('manual_page', point=cp.id) }}">{{ cp.name }}</a>
+                <a href="{{ url_for('manual_page', point=cp.id, **embed_q) }}">{{ cp.name }}</a>
                 {% endfor %}
             </div>
             {% if not restricted %}
-            <a class="m-point-choose-skip" href="{{ url_for('manual_page', point='finish') }}">Позже — останусь на финише</a>
+            <a class="m-point-choose-skip" href="{{ url_for('manual_page', point='finish', **embed_q) }}">Позже — останусь на финише</a>
             {% endif %}
         </div>
         {% endif %}
@@ -77,10 +78,10 @@
         </div>
         <div id="m-point-panel" class="m-point-panel" hidden>
             {% if not restricted %}
-            <a href="{{ url_for('manual_page', point='finish') }}" class="m-point-opt {{ 'on' if not selected_point else '' }}">Финиш</a>
+            <a href="{{ url_for('manual_page', point='finish', **embed_q) }}" class="m-point-opt {{ 'on' if not selected_point else '' }}">Финиш</a>
             {% endif %}
             {% for cp in checkpoints %}
-            <a href="{{ url_for('manual_page', point=cp.id) }}"
+            <a href="{{ url_for('manual_page', point=cp.id, **embed_q) }}"
                class="m-point-opt {{ 'on' if selected_point and selected_point.id == cp.id else '' }}">{{ cp.name }}</a>
             {% endfor %}
         </div>
@@ -97,9 +98,12 @@
         </div>
         <div id="offline-msg" class="m-offline-msg" hidden></div>
 
+        {% from '_manual_active.html' import m_sidebar with context %}
+        <div class="m-layout">
+        <div class="m-main-col">
         {# ===== STICKY ФОРМА ВВОДА И ОТМЕНЫ ===== #}
         <div class="m-input-bar">
-            <form method="post" action="{{ url_for('manual_checkpoint_action') if selected_point else url_for('manual_action') }}" id="m-form">
+            <form method="post" action="{{ url_for('manual_checkpoint_action' if selected_point else 'manual_action', **embed_q) }}" id="m-form">
                 <input type="hidden" name="competition_id" value="{{ competition.id }}">
                 <input type="hidden" name="json" value="1">
                 {% if selected_point %}<input type="hidden" name="checkpoint_id" value="{{ selected_point.id }}">{% endif %}
@@ -111,11 +115,17 @@
             </form>
         </div>
         <div class="m-mass-hint">{{ 'Несколько номеров через запятую или точку — массовая отметка отсечки' if selected_point else 'Несколько номеров через запятую или точку — массовый финиш (шаг 0,1 с)' }}</div>
+        <div class="m-hotkeys">цифры — ввод · Enter — отметка · Esc — очистить · несколько номеров — через запятую</div>
 
         {# ===== ОБНОВЛЯЕМАЯ ЧАСТЬ ===== #}
         <div id="manual-content">
             {% include '_manual_active.html' %}
         </div>
+        </div>{# /m-main-col #}
+        <aside class="m-side-col" id="m-side-col">
+            {{ m_sidebar(competition, active_races, finished_races, log, log_total, selected_point) }}
+        </aside>
+        </div>{# /m-layout #}
     {% endif %}
 </div>
 
@@ -472,8 +482,17 @@
 .m-log-time { opacity: .6; font-variant-numeric: tabular-nums; }
 .m-log-num { font-weight: 700; }
 
+/* Подсказка горячих клавиш — только для широкого экрана (≥1100px). */
+.m-hotkeys { display: none; }
+/* На телефоне правой панели нет — мобильный вид остаётся прежним. */
+.m-side-col { display: none; }
+
+/* Планшет/узкий ноутбук: телефонная колонка больше не нужна, но панели ещё нет. */
+@media (min-width: 600px) {
+    .m { max-width: 760px; padding: 0 12px 40px; }
+}
+
 /* Ноутбук: ввод и активные слева, последние отметки — справа. */
-.m-side-stats { display: none; }
 @media (min-width: 1100px) {
     .m { max-width: 1120px; padding: 0 16px 40px; }
     .m-layout {
@@ -500,13 +519,47 @@
     }
     .m-side-stat b { font-size: 16px; color:var(--text, #111827); }
     .m-side-hint { margin-top: 8px; color:var(--text-4, #9ca3af); font-size: 11px; line-height: 1.4; }
+    .m-side-link {
+        display: inline-flex; align-items: center; gap: 6px;
+        margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+        border:1px solid var(--info-border, #bfdbfe); background:var(--primary-soft, #eff6ff);
+        color:var(--primary-deep, #1e40af); font-size: 13px; font-weight: 700;
+        text-decoration: none; white-space: nowrap;
+    }
+    .m-side-link:hover { background:var(--primary-soft, #dbeafe); }
     .m-side-log-card .m-log { max-height: 52vh; overflow-y: auto; }
-    .m-active-row { padding: 4px 8px; gap: 6px; }
-    .m-active-info { gap: 2px 6px; }
-    .m-active-num { font-size: 16px; }
-    .m-active-name { font-size: 13px; }
-    .m-active-meta { font-size: 11px; line-height: 1.25; }
-    .m-tap { min-height: 36px; padding: 6px 9px; font-size: 13px; }
+    /* Поле ввода — в левой колонке, липнет к верху. */
+    .m-input-bar { margin: 0; padding: 3px 0 5px; }
+    #m-number { font-size: 24px; min-height: 46px; padding: 6px 12px; }
+    #m-form button { min-height: 46px; font-size: 15px; padding: 6px 14px; }
+    /* На ноутбуке одна подсказка вместо двух строк: место дорого. */
+    .m-mass-hint { display: none; }
+    .m-hotkeys {
+        display: block; padding: 1px 4px 4px;
+        color:var(--text-4, #9ca3af); font-size: 11px;
+    }
+    /* Плотные однострочные строки: на 1366×768 видно ≥12 участников без прокрутки. */
+    .m-section-title { margin: 4px 0 2px 4px; }
+    .m-active-list { gap: 2px; }
+    .m-active-row { padding: 1px 8px; gap: 6px; }
+    .m-active-info { gap: 0 8px; align-items: baseline; flex-wrap: nowrap; }
+    .m-active-num { font-size: 15px; line-height: 1.2; flex: 0 0 auto; }
+    .m-active-name {
+        font-size: 13px; line-height: 1.2;
+        flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    /* Мета — одной строкой. ETA/elapsed идут первыми и не обрезаются:
+       при нехватке места усекается хвост (станция, категория, счётчик кругов). */
+    .m-active-meta {
+        font-size: 11px; line-height: 1.2; flex: 1 1 auto; min-width: 0;
+        display: flex; flex-wrap: nowrap; gap: 4px; align-items: baseline;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .m-active-meta > .m-elapsed,
+    .m-active-meta > .m-eta-next,
+    .m-active-meta > .m-eta-finish-live { order: -1; flex: 0 0 auto; }
+    .m-row-menu-btn { width: 24px; height: 22px; font-size: 16px; }
+    .m-tap { min-height: 28px; min-width: 80px; padding: 0 9px; font-size: 12px; }
 }
 
 /* ======================= ПУСТЫЕ СОСТОЯНИЯ ======================= */
@@ -1184,6 +1237,16 @@ document.addEventListener('DOMContentLoaded', () => {
     let refreshTimer = null;
     const REFRESH_DELAYS = [2000, 5000, 15000, 30000];
 
+    // Правая панель (≥1100px) обновляется тем же ответом: разметку кладёт
+    // серверный <template id="m-side-template">, второго запроса нет.
+    const sideMedia = window.matchMedia ? window.matchMedia('(min-width: 1100px)') : null;
+    function syncSidePanel() {
+        if (!container || (sideMedia && !sideMedia.matches)) return;
+        const host = document.getElementById('m-side-col');
+        const tpl = container.querySelector('#m-side-template');
+        if (host && tpl) host.innerHTML = tpl.innerHTML;
+    }
+
     async function refreshActive(force) {
         // пока показаны «Отмена/DNF», не перерисовываем список — иначе кнопки исчезают
         if (window.__uiConfirmOpen && !force) return true;
@@ -1213,6 +1276,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (resp.ok) {
                 container.innerHTML = await resp.text();
+                syncSidePanel();
                 // До 30 секунд базу ETA не меняем, но локальный счётчик
                 // продолжает тикать. После 30 секунд берём свежий ETA сервера.
                 if (!etaCache || performance.now() - etaCachedAt >= ETA_TTL_MS) {

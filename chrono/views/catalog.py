@@ -24,9 +24,10 @@ from chrono.catalog import (
     TAGS_HEADER_ALIASES, _apply_age_range, _auto_category, _category_age_hint,
     _cat_genders, _category_mismatch, _category_mismatch_reason, _category_overlaps,
     _cell_text, _find_header_col, _find_number_col,
-    _invalidate_competition_meta, _issue_number, _join_genders, _next_number, _norm_header,
-    _norm_name, _parse_gender_cell, _participants_redirect, _plabel, _save_bib_tags, _scalar,
-    _tags_by_number,
+    _invalidate_competition_meta, _issue_number, _issue_numbers_bulk, _join_genders,
+    _next_number, _norm_header, _norm_name, _numbers_rows, _parse_gender_cell,
+    _participants_redirect, _plabel, _save_bib_tags, _scalar, _tags_by_number,
+    _merge_participants, _without_number_count,
 )
 from chrono.logging_setup import (_app_logger)
 from chrono.ratings import (
@@ -38,31 +39,75 @@ from chrono.results_helpers import (_base_url)
 
 
 
+def _readiness_stats(conn, cid):
+    """Качественные счётчики «Готовности к старту».
+
+    Каждый счётчик — проблема, которую видно в отфильтрованном списке:
+    ноль означает «готово». «Метки» (RFID) необязательны и не блокируют старт.
+    """
+    def count(sql, params=()):
+        return conn.execute(sql, params).fetchone()[0]
+
+    mismatch = 0
+    for row in conn.execute(
+            'SELECT p.gender, p.birth_year, c.gender AS cat_gender, '
+            'c.year_from AS cat_year_from, c.year_to AS cat_year_to '
+            'FROM participants p JOIN categories c ON c.id = p.category_id '
+            'WHERE p.competition_id = ?', (cid,)).fetchall():
+        reason = _category_mismatch_reason(
+            {'gender': row['cat_gender'], 'year_from': row['cat_year_from'],
+             'year_to': row['cat_year_to']},
+            row['gender'], row['birth_year'])
+        if reason:
+            mismatch += 1
+    return {
+        'laps': count('SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)),
+        'laps_ready': count(
+            "SELECT COUNT(*) FROM lap_types WHERE competition_id = ? "
+            "AND COALESCE(TRIM(length_km), '') <> ''", (cid,)),
+        'categories': count('SELECT COUNT(*) FROM categories WHERE competition_id = ?', (cid,)),
+        'participants': count('SELECT COUNT(*) FROM participants WHERE competition_id = ?', (cid,)),
+        'numbers': count(
+            'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NOT NULL',
+            (cid,)),
+        'tagged': count(
+            "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? AND p.number IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM bib_tags bt WHERE bt.competition_id = p.competition_id "
+            "            AND bt.number = p.number)", (cid,)),
+        'heats': count('SELECT COUNT(*) FROM heats WHERE competition_id = ?', (cid,)),
+        'no_category': count(
+            'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL',
+            (cid,)),
+        'no_number': count(
+            'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
+            (cid,)),
+        'not_in_heats': count(
+            "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? "
+            "AND NOT EXISTS (SELECT 1 FROM heat_participants hp "
+            "                JOIN heats h ON h.id = hp.heat_id "
+            "                WHERE hp.participant_id = p.id AND hp.status = 'active' "
+            "                AND h.competition_id = p.competition_id "
+            "                AND h.status IN ('pending', 'running'))", (cid,)),
+        'mismatch': mismatch,
+        'empty_heats': count(
+            "SELECT COUNT(*) FROM heats h WHERE h.competition_id = ? "
+            "AND h.status IN ('pending', 'running') "
+            "AND NOT EXISTS (SELECT 1 FROM heat_participants hp "
+            "                WHERE hp.heat_id = h.id AND hp.status = 'active')", (cid,)),
+        'no_start_at': count(
+            "SELECT COUNT(*) FROM heats WHERE competition_id = ? "
+            "AND status IN ('pending', 'running') "
+            "AND COALESCE(TRIM(start_at), '') = ''", (cid,)),
+    }
+
+
 def competitions_list():
     """Дашборд подготовки соревнования: настройки, чеклист готовности, ссылки."""
     conn = get_db()
     try:
         comp = _get_competition(conn)
         cid = comp['id']
-        participants = conn.execute(
-            'SELECT COUNT(*) FROM participants WHERE competition_id = ?', (cid,)).fetchone()[0]
-        stats = {
-            'laps': conn.execute(
-                'SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)).fetchone()[0],
-            'laps_ready': conn.execute(
-                "SELECT COUNT(*) FROM lap_types WHERE competition_id = ? "
-                "AND COALESCE(TRIM(length_km), '') <> ''", (cid,)).fetchone()[0],
-            'categories': conn.execute('SELECT COUNT(*) FROM categories WHERE competition_id = ?', (cid,)).fetchone()[0],
-            'participants': participants,
-            'numbers': conn.execute(
-                'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NOT NULL',
-                (cid,)).fetchone()[0],
-            'tagged': conn.execute(
-                "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? AND p.number IS NOT NULL "
-                "AND EXISTS (SELECT 1 FROM bib_tags bt WHERE bt.competition_id = p.competition_id "
-                "            AND bt.number = p.number)", (cid,)).fetchone()[0],
-            'heats': conn.execute('SELECT COUNT(*) FROM heats WHERE competition_id = ?', (cid,)).fetchone()[0],
-        }
+        stats = _readiness_stats(conn, cid)
         settings = {k: get_cached_setting(k, '') for k in PROTOCOL_DEFAULTS}
         settings['itt_start_interval'] = get_cached_setting('itt_start_interval', '30')
         settings['itt_countdown_sound'] = get_cached_setting('itt_countdown_sound', '1')
@@ -970,6 +1015,27 @@ def category_delete(catid):
     finally: conn.close()
 
 
+PARTICIPANTS_PER_PAGE = 50
+PARTICIPANTS_PER_OPTIONS = (50, 100, 200)
+
+
+def _participants_per_arg(raw):
+    """Размер страницы из запроса: только из разрешённого списка."""
+    try:
+        per = int(raw)
+    except (TypeError, ValueError):
+        return PARTICIPANTS_PER_PAGE
+    return per if per in PARTICIPANTS_PER_OPTIONS else PARTICIPANTS_PER_PAGE
+
+
+def _participants_page_arg(raw):
+    try:
+        page = int(raw)
+    except (TypeError, ValueError):
+        return 1
+    return page if page > 0 else 1
+
+
 def participants_list(cid):
     conn = get_db()
     try:
@@ -985,8 +1051,16 @@ def participants_list(cid):
         year_op = request.args.get('year_op', '').strip()
         year1_raw = request.args.get('year1', '').strip()
         year2_raw = request.args.get('year2', '').strip()
+        # Фильтры-ссылки из «Готовности к старту»: без номера / не в стартах / не по категории.
+        on = ('1', 'on', 'true')
+        nonum = request.args.get('nonum', '').strip().lower() in on
+        noheat = request.args.get('noheat', '').strip().lower() in on
+        mismatch = request.args.get('mismatch', '').strip().lower() in on
         order = request.args.get('order', 'category').strip()
         if order not in PARTICIPANT_SORTS: order = 'category'
+        # C4: страница по N участников — не тянем и не рендерим всех сразу.
+        per = _participants_per_arg(request.args.get('per'))
+        page = _participants_page_arg(request.args.get('page'))
 
         where, params = ['p.competition_id = ?'], [cid]
         if cat == '0':
@@ -994,6 +1068,15 @@ def participants_list(cid):
         elif cat.isdigit():
             where.append('p.category_id = ?'); params.append(int(cat))
         if gender in ('M', 'F'): where.append('p.gender = ?'); params.append(gender)
+        if nonum:
+            where.append('p.number IS NULL')
+        if noheat:
+            where.append(
+                "NOT EXISTS (SELECT 1 FROM heat_participants hp "
+                "JOIN heats h ON h.id = hp.heat_id "
+                "WHERE hp.participant_id = p.id AND hp.status = 'active' "
+                "AND h.competition_id = p.competition_id "
+                "AND h.status IN ('pending', 'running'))")
 
         y1, y2 = _parse_year(year1_raw), _parse_year(year2_raw)
         if y1 is not None:
@@ -1008,22 +1091,68 @@ def participants_list(cid):
         elif year_op == 'between' and y2 is not None:
             where.append('p.birth_year <= ?'); params.append(y2)
 
+        tables = ('FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
+                  f'WHERE {" AND ".join(where)}')
         sql = ('SELECT p.*, c.name AS category_name, c.laps_total AS category_laps '
-               'FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
-               f'WHERE {" AND ".join(where)} ORDER BY {PARTICIPANT_SORTS[order]}')
-        parts = conn.execute(sql, params).fetchall()
-        # SQLite LIKE не умеет регистронезависимый поиск для кириллицы — сравниваем в Python
-        if city:
-            needle = _norm_name(city)
-            parts = [p for p in parts if needle in _norm_name(p['city'])]
-        if team:
-            needle = _norm_name(team)
-            parts = [p for p in parts if needle in _norm_name(p['team'])]
+               f'{tables} ORDER BY {PARTICIPANT_SORTS[order]}')
+        cats_by_id = {c['id']: c for c in categories}
+        rating_column = _active_rating_column()
+        # SQLite LIKE не умеет регистронезависимый поиск для кириллицы, рейтинг лежит
+        # в отдельной БД, а несоответствие категории считается по возрасту/полу —
+        # эти фильтры и сортировку считаем в Python, но страницу всё равно режем.
+        python_side = bool(q or city or team or mismatch
+                           or (rating_column and order in ('rating', 'rating_desc')))
+        all_rows = None
+        ratings_all = {}
+        if python_side:
+            all_rows = conn.execute(sql, params).fetchall()
+            if q:
+                needle = _norm_name(q)
+                all_rows = [p for p in all_rows
+                            if needle in _norm_name(p['full_name'])
+                            or needle in str(p['number'] or '')]
+            if city:
+                needle = _norm_name(city)
+                all_rows = [p for p in all_rows if needle in _norm_name(p['city'])]
+            if team:
+                needle = _norm_name(team)
+                all_rows = [p for p in all_rows if needle in _norm_name(p['team'])]
+            if mismatch:
+                # Та же логика, что и у подсветки в списке: пол + возраст категории.
+                all_rows = [p for p in all_rows
+                            if cats_by_id.get(p['category_id'])
+                            and _category_mismatch_reason(cats_by_id[p['category_id']],
+                                                          p['gender'], p['birth_year'])]
+            if rating_column and order in ('rating', 'rating_desc'):
+                rating_index = _ratings_index()
+                for p in all_rows:
+                    ratings_all[p['id']] = _rating_for(
+                        rating_index, p['full_name'], p['birth_year'], rating_column)
+                # сортируем после расчёта рейтинга; при равенстве — по номеру
+                all_rows.sort(key=lambda p: p['number'] if p['number'] is not None else 10 ** 9)
+                all_rows.sort(key=lambda p: ratings_all.get(p['id'], 0) or 0,
+                              reverse=(order == 'rating_desc'))
+            shown_total = len(all_rows)
+        else:
+            shown_total = _scalar(conn, 'SELECT COUNT(*) ' + tables, *params) or 0
+        pages = max(1, (shown_total + per - 1) // per)
+        if page > pages:
+            page = pages
+        offset = (page - 1) * per
+        if all_rows is not None:
+            parts = all_rows[offset:offset + per]
+        elif shown_total:
+            parts = conn.execute(sql + ' LIMIT ? OFFSET ?',
+                                 params + [per, offset]).fetchall()
+        else:
+            parts = []
         total_all = _scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ?', cid)
         has_none_category = bool(_scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL', cid))
         base_params = {k: v for k, v in (
             ('cat', cat), ('city', city), ('team', team), ('gender', gender),
-            ('year_op', year_op), ('year1', year1_raw), ('year2', year2_raw)) if v}
+            ('year_op', year_op), ('year1', year1_raw), ('year2', year2_raw),
+            ('nonum', '1' if nonum else ''), ('noheat', '1' if noheat else ''),
+            ('mismatch', '1' if mismatch else ''), ('per', str(per))) if v}
         sort_urls = {}
         for col in ('number', 'name', 'year', 'rating', 'category', 'gender', 'city', 'team'):
             def make(key, _bp=base_params):
@@ -1032,20 +1161,34 @@ def participants_list(cid):
             sort_urls[col] = {'asc': make(col), 'desc': make(col + '_desc'), 'state': state}
 
         filters = {'q': q, 'cat': cat, 'city': city, 'team': team, 'gender': gender,
-                   'year_op': year_op, 'year1': year1_raw, 'year2': year2_raw, 'order': order}
-        rating_column = _active_rating_column()
+                   'year_op': year_op, 'year1': year1_raw, 'year2': year2_raw, 'order': order,
+                   'nonum': '1' if nonum else '', 'noheat': '1' if noheat else '',
+                   'mismatch': '1' if mismatch else ''}
+        # Ссылки пагинации обязаны сохранять ВСЕ фильтры, сортировку и размер страницы.
+        page_args = {k: v for k, v in filters.items() if v}
+        page_args['per'] = per
+
+        def page_url(number):
+            return url_for('participants_list', cid=cid, page=number, **page_args)
+
+        pager = {
+            'page': page, 'pages': pages, 'per': per,
+            'per_options': PARTICIPANTS_PER_OPTIONS,
+            'prev': page_url(page - 1) if page > 1 else None,
+            'next': page_url(page + 1) if page < pages else None,
+            'first': page_url(1) if page > 1 else None,
+            'last': page_url(pages) if page < pages else None,
+            'per_urls': {n: url_for('participants_list', cid=cid, page=1,
+                                    **dict(page_args, per=n))
+                         for n in PARTICIPANTS_PER_OPTIONS},
+        }
         ratings = {}
         if rating_column:
             rating_index = _ratings_index()
             for p in parts:
-                ratings[p['id']] = _rating_for(rating_index, p['full_name'],
-                                               p['birth_year'], rating_column)
-            if order in ('rating', 'rating_desc'):
-                # сортируем после расчёта рейтинга; при равенстве — по номеру
-                parts.sort(key=lambda p: p['number'] if p['number'] is not None else 10 ** 9)
-                parts.sort(key=lambda p: ratings.get(p['id'], 0) or 0,
-                           reverse=(order == 'rating_desc'))
-        cats_by_id = {c['id']: c for c in categories}
+                value = ratings_all.get(p['id'])
+                ratings[p['id']] = value if value is not None else _rating_for(
+                    rating_index, p['full_name'], p['birth_year'], rating_column)
         mismatch_reasons = {}
         for p in parts:
             cat = cats_by_id.get(p['category_id'])
@@ -1055,16 +1198,35 @@ def participants_list(cid):
             if reason:
                 mismatch_reasons[p['id']] = reason
         return render_template('participants.html', competition=comp, participants=parts,
-                               categories=categories, q=q, total=total_all, shown=len(parts),
+                               categories=categories, q=q, total=total_all, shown=shown_total,
                                filters=filters, sort_urls=sort_urls,
+                               page=page, pages=pages, per=per, pager=pager,
+                               add_open=request.args.get('add') == '1',
                                has_none_category=has_none_category,
                                mismatch_reasons=mismatch_reasons,
                                rating_column=rating_column, ratings=ratings,
                                rating_column_label=_column_label(rating_column),
                                tags_by_number=_tags_by_number(conn, cid),
-                               qs=request.query_string.decode('utf-8', 'ignore'),
+                               # без служебного add=1, иначе панель открывалась бы после
+                               # каждого автосохранения/массовой операции
+                               qs='&'.join(p for p in request.query_string.decode(
+                                   'utf-8', 'ignore').split('&') if p and not p.startswith('add=')),
                                next_default=_next_reg_number(conn, cid))
     finally: conn.close()
+
+
+def _number_item(row):
+    """JSON-представление участника для страницы номеров."""
+    keys = row.keys()
+    return {
+        'id': row['id'],
+        'full_name': row['full_name'],
+        'birth_year': row['birth_year'],
+        'category_name': row['category_name'],
+        'city': row['city'],
+        'number': row['number'],
+        'legacy_number': row['legacy_number'] if 'legacy_number' in keys else None,
+    }
 
 
 def numbers_page(cid):
@@ -1085,22 +1247,76 @@ def numbers_page(cid):
             return redirect(url_for('numbers_page', cid=cid, q=request.form.get('q', '')))
 
         q = request.args.get('q', '').strip()
-        where, params = ['p.competition_id = ?'], [cid]
-        rows = conn.execute(
-            'SELECT p.*, c.name AS category_name FROM participants p '
-            'LEFT JOIN categories c ON c.id = p.category_id '
-            f'WHERE {" AND ".join(where)} '
-            'ORDER BY (p.number IS NOT NULL), p.number, p.full_name', params).fetchall()
-        if q:
-            needle = _norm_name(q)
-            rows = [p for p in rows
-                    if needle in _norm_name(p['full_name'])
-                    or str(p['id']) == q or str(p['number'] or '') == q]
-        without = conn.execute(
-            'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
-            (cid,)).fetchone()[0]
+        rows = _numbers_rows(conn, cid, q)
         return render_template('numbers.html', competition=comp, rows=rows, q=q,
-                               without=without, next_number=_next_number(conn, cid))
+                               without=_without_number_count(conn, cid),
+                               next_number=_next_number(conn, cid))
+    finally:
+        conn.close()
+
+
+def numbers_issue(cid):
+    """AJAX-выдача номера: JSON вместо redirect, страница не перезагружается."""
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        if not comp:
+            return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+        pid = request.form.get('pid', type=int) or request.args.get('pid', type=int)
+        raw = request.form.get('number')
+        if raw is None:
+            raw = request.args.get('number', '')
+        number, err = _issue_number(conn, cid, pid, raw)
+        if err:
+            return jsonify({'ok': False, 'error': err}), 409 if 'занят' in err else 400
+        person = conn.execute('SELECT full_name FROM participants WHERE id = ?', (pid,)).fetchone()
+        full_name = person['full_name'] if person else ''
+        return jsonify({
+            'ok': True, 'pid': pid, 'number': number, 'full_name': full_name,
+            'without': _without_number_count(conn, cid),
+            'next_number': _next_number(conn, cid),
+            'message': f'Выдан №{number}: {full_name}',
+        })
+    finally:
+        conn.close()
+
+
+def numbers_search(cid):
+    """Лёгкий JSON-поиск участников по ФИО, ID или номеру для страницы номеров."""
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        if not comp:
+            return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+        q = request.args.get('q', '').strip()
+        rows = _numbers_rows(conn, cid, q)
+        return jsonify({
+            'ok': True, 'q': q, 'items': [_number_item(p) for p in rows], 'count': len(rows),
+            'without': _without_number_count(conn, cid),
+            'next_number': _next_number(conn, cid),
+        })
+    finally:
+        conn.close()
+
+
+def numbers_bulk(cid):
+    """Массовая выдача номеров по порядку (JSON): всем без номера или выбранным."""
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        if not comp:
+            return jsonify({'ok': False, 'error': 'Соревнование не найдено'}), 404
+        pids = request.form.getlist('pid', type=int) or None
+        issued, skipped, err = _issue_numbers_bulk(conn, cid, pids)
+        if err:
+            return jsonify({'ok': False, 'error': err}), 400
+        message = f'Выдано номеров: {len(issued)}' if issued else 'Нет участников без номера'
+        return jsonify({
+            'ok': True, 'issued': issued, 'count': len(issued), 'skipped': len(skipped),
+            'message': message,
+            'without': _without_number_count(conn, cid),
+            'next_number': _next_number(conn, cid),
+        })
     finally:
         conn.close()
 
@@ -1346,6 +1562,23 @@ def participants_bulk(cid):
                 conn.execute(f'UPDATE participants SET team = ? WHERE competition_id = ? AND id IN ({ph})',
                              [value, cid] + pids)
             flash(f'Команда задана участникам: {len(pids)}', 'success')
+        elif action == 'merge':
+            # C6: объединение дублей — заезды, круги и отметки переходят на оставляемую запись.
+            keep_raw = request.form.get('bulk_keep', type=int)
+            unique_pids = list(dict.fromkeys(pids))
+            if len(unique_pids) < 2:
+                flash('Для объединения выберите минимум две записи', 'error')
+            else:
+                keep_id = keep_raw if keep_raw in unique_pids else min(unique_pids)
+                ok, err, stats = _merge_participants(
+                    conn, cid, keep_id, [pid for pid in unique_pids if pid != keep_id])
+                if ok:
+                    flash(f'Записи объединены в ID {keep_id}: перенесено заездов '
+                          f'{stats["races_moved"]}, объединено заездов {stats["races_merged"]} '
+                          f'(кругов {stats["laps_moved"]}), удалено дублей {stats["deleted"]}',
+                          'success')
+                else:
+                    flash(err, 'error')
         elif action == 'delete':
             with conn:
                 conn.execute(f'DELETE FROM participants WHERE competition_id = ? AND id IN ({ph})',
@@ -1443,7 +1676,27 @@ def participant_add(cid):
     city = (request.form.get('city') or '').strip() or None
     team = (request.form.get('team') or '').strip() or None
     fee_paid = 1 if (request.form.get('fee_paid') or '').lower() in ('1', 'on', 'true', 'yes') else 0
-    def err(msg): flash(msg, 'error'); return redirect(url_for('participants_list', cid=cid))
+    # C5: «Добавить и ещё одного» — после сохранения остаёмся в панели с фокусом на ФИО.
+    stay_open = (request.form.get('add_mode') or '').strip() == 'more'
+    back = (request.form.get('back') or '').strip()
+    q_raw = (request.form.get('q') or '').strip()
+
+    def go(stay):
+        """Назад в список с сохранением фильтров, страницы и размера страницы."""
+        from urllib.parse import quote
+        url = url_for('participants_list', cid=cid)
+        parts = [p for p in back.split('&')
+                 if p and not p.startswith(('q=', 'add='))]
+        if q_raw:
+            parts.append('q=' + quote(q_raw))
+        if stay:
+            parts.append('add=1')
+        return redirect(url + ('?' + '&'.join(parts) if parts else ''))
+
+    def err(msg):
+        flash(msg, 'error')
+        return go(stay_open)
+
     if not full_name: return err('ФИО обязательно')
     if gender not in ('M', 'F'): return err('Выберите пол')
 
@@ -1458,18 +1711,41 @@ def participant_add(cid):
         try: number_int = int(number) if number else None
         except: return err('Номер должен быть числом')
         if number_int is not None and number_int < 1: return err('Номер должен быть больше нуля')
+
+        # C6-минимум: предупреждаем о похожем участнике (ФИО+год), не сливая данные.
+        year_int = _parse_year(birth_year)
+        if year_int is None:
+            dup_rows = conn.execute(
+                'SELECT id, number, full_name, birth_year FROM participants '
+                'WHERE competition_id = ? AND birth_year IS NULL', (cid,)).fetchall()
+        else:
+            dup_rows = conn.execute(
+                'SELECT id, number, full_name, birth_year FROM participants '
+                'WHERE competition_id = ? AND birth_year = ?', (cid, year_int)).fetchall()
+        name_key = _norm_name(full_name)
+        dup = next((p for p in dup_rows if _norm_name(p['full_name']) == name_key), None)
+        if dup:
+            label = f'№{dup["number"]}' if dup['number'] else f'ID {dup["id"]}'
+            year_note = f', {dup["birth_year"]} г.р.' if dup['birth_year'] else ''
+            flash(f'Похожий участник уже есть: {label} {dup["full_name"]}{year_note}. '
+                  f'Проверьте список — возможно, это дубль. Чтобы добавить другого человека, '
+                  f'уточните ФИО (например, отчество).', 'error')
+            return go(True)
+
         try:
             with conn:
                 cur = conn.execute(
                     'INSERT INTO participants (competition_id, number, full_name, birth_year, '
                     'category_id, gender, city, team, fee_paid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (cid, number_int, full_name, _parse_year(birth_year), cat_int, gender,
+                    (cid, number_int, full_name, year_int, cat_int, gender,
                      city, team, fee_paid))
                 pid_new = cur.lastrowid
-            flash(f'Добавлен: {("№" + str(number_int)) if number_int else "ID " + str(pid_new)}', 'success')
+            flash(f'Добавлен: {("№" + str(number_int)) if number_int else "ID " + str(pid_new)}'
+                  + (' — можно вводить следующего' if stay_open else ''), 'success')
         except sqlite3.IntegrityError:
             flash(f'Номер {number_int} занят', 'error')
-        return redirect(url_for('participants_list', cid=cid))
+            return go(stay_open)
+        return go(stay_open)
     finally: conn.close()
 
 
@@ -1560,7 +1836,16 @@ def participants_import(cid):
         categories = conn.execute('SELECT * FROM categories WHERE competition_id = ? ORDER BY COALESCE(sort_order, id), name', (cid,)).fetchall()
         categories_by_name = {c['name'].strip().lower(): c for c in categories}
         if request.method == 'GET':
-            return render_template('participants_import.html', competition=comp, categories=categories, parsed=None, step='upload')
+            # C7: на странице импорта видно, что можно отменить последний импорт.
+            last_batch = (get_cached_setting('last_import_batch', '') or '').strip()
+            last_count = 0
+            if last_batch:
+                last_count = conn.execute(
+                    'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND reg_source = ?',
+                    (cid, last_batch)).fetchone()[0]
+            return render_template('participants_import.html', competition=comp,
+                                   categories=categories, parsed=None, step='upload',
+                                   last_import={'batch': last_batch, 'count': last_count})
         f = request.files.get('file')
         if not f or not f.filename:
             flash('Выберите файл', 'error'); return redirect(url_for('participants_import', cid=cid))
@@ -1629,6 +1914,7 @@ def participants_import(cid):
 
 
 def participants_import_confirm(cid):
+    """Записывает предпросмотр импорта и показывает полный отчёт об ошибках."""
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
@@ -1639,12 +1925,24 @@ def participants_import_confirm(cid):
 
         create_missing = request.form.get('create_missing_categories') == '1'
         newly_created_cats = {}
-        created, skipped, dup_skipped, tag_skipped, errors = 0, 0, 0, 0, []
+        created, skipped, excluded, dup_skipped, tag_skipped = 0, 0, 0, 0, 0
+        errors, report_rows = [], []
+        batch = datetime.now().strftime('imp-%Y%m%d-%H%M%S-%f')
+
+        def note(row_no, fio, status, message=''):
+            report_rows.append({'row': row_no, 'fio': fio or '', 'status': status,
+                                'message': message})
 
         with conn:
             for i in sorted(indices):
                 prefix = f'row_{i}_'
                 fio = (request.form.get(prefix + 'fio') or '').strip()
+                row_no = (request.form.get(prefix + 'rowno') or '').strip() or str(i + 1)
+                # C7: чекбокс «не импортировать строку» — серверный пропуск.
+                if (request.form.get(prefix + 'skip') or '').lower() in ('1', 'on', 'true', 'yes'):
+                    excluded += 1
+                    note(row_no, fio, 'исключена', 'отмечено «не импортировать строку»')
+                    continue
                 number_str = (request.form.get(prefix + 'number') or '').strip()
                 year_str = (request.form.get(prefix + 'year') or '').strip()
                 category_id = request.form.get(prefix + 'category_id', type=int)
@@ -1654,14 +1952,29 @@ def participants_import_confirm(cid):
                 team = (request.form.get(prefix + 'team') or '').strip() or None
                 cat_name_form = (request.form.get(prefix + 'category_name') or '').strip()
 
-                if not fio: skipped += 1; continue
+                if not fio:
+                    skipped += 1
+                    note(row_no, fio, 'пропуск', 'пустое ФИО')
+                    continue
                 number_int = None
                 if number_str:
-                    try: number_int = int(float(number_str.replace(',', '.')))
-                    except: errors.append(f'Стр. {i+1}: неверный номер'); skipped += 1; continue
+                    try:
+                        number_int = int(float(number_str.replace(',', '.')))
+                    except (TypeError, ValueError):
+                        errors.append(f'Стр. {row_no}: неверный номер')
+                        skipped += 1
+                        note(row_no, fio, 'ошибка', 'неверный номер')
+                        continue
                     if number_int < 1:
-                        errors.append(f'Стр. {i+1}: номер должен быть больше нуля'); skipped += 1; continue
-                if gender not in ('M', 'F'): errors.append(f'Стр. {i+1}: не выбран пол'); skipped += 1; continue
+                        errors.append(f'Стр. {row_no}: номер должен быть больше нуля')
+                        skipped += 1
+                        note(row_no, fio, 'ошибка', 'номер должен быть больше нуля')
+                        continue
+                if gender not in ('M', 'F'):
+                    errors.append(f'Стр. {row_no}: не выбран пол')
+                    skipped += 1
+                    note(row_no, fio, 'ошибка', 'не выбран пол')
+                    continue
                 # группа не обязательна: без названия категории участник импортируется «без группы»
                 if not category_id and cat_name_form:
                     if create_missing:
@@ -1685,29 +1998,48 @@ def participants_import_confirm(cid):
                                     conn.execute('UPDATE categories SET sort_order = id WHERE id = ?', (category_id,))
                                 except sqlite3.IntegrityError:
                                     c_db = conn.execute('SELECT id FROM categories WHERE competition_id = ? AND name = ?', (cid, cat_name_form)).fetchone()
-                                    if c_db: category_id = c_db['id']
-                                    else: errors.append(f'Стр. {i+1}: ошибка создания категории'); skipped += 1; continue
+                                    if c_db:
+                                        category_id = c_db['id']
+                                    else:
+                                        errors.append(f'Стр. {row_no}: ошибка создания категории')
+                                        skipped += 1
+                                        note(row_no, fio, 'ошибка', 'ошибка создания категории')
+                                        continue
                             newly_created_cats[cat_key] = category_id
                     else:
-                        errors.append(f'Стр. {i+1}: категория «{cat_name_form}» не найдена'); skipped += 1; continue
+                        errors.append(f'Стр. {row_no}: категория «{cat_name_form}» не найдена')
+                        skipped += 1
+                        note(row_no, fio, 'ошибка', f'категория «{cat_name_form}» не найдена')
+                        continue
                 year_val = _parse_year(year_str)
                 if year_str and year_val is None:
-                    errors.append(f'Стр. {i+1}: неверный год'); skipped += 1; continue
+                    errors.append(f'Стр. {row_no}: неверный год')
+                    skipped += 1
+                    note(row_no, fio, 'ошибка', 'неверный год')
+                    continue
 
                 # категория из файла в приоритете; иначе подбираем по условиям (пол + год)
                 if category_id is None:
                     category_id = _auto_category(conn, cid, gender, year_val)
 
                 if rfid_tag and rfid_tag in existing_tags:
-                    errors.append(f'Стр. {i+1}: метка {rfid_tag} уже занята')
+                    errors.append(f'Стр. {row_no}: метка {rfid_tag} уже занята')
                     tag_skipped += 1
+                    note(row_no, fio, 'пропуск', f'метка {rfid_tag} уже занята')
                     continue
 
                 key = (_norm_name(fio), year_val)
-                if key in existing_keys: dup_skipped += 1; continue
+                if key in existing_keys:
+                    dup_skipped += 1
+                    note(row_no, fio, 'дубль', 'уже есть в стартовом листе')
+                    continue
 
                 try:
-                    conn.execute('INSERT INTO participants (competition_id, number, full_name, birth_year, category_id, gender, city, team) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (cid, number_int, fio, year_val, category_id, gender, city, team))
+                    cur = conn.execute(
+                        'INSERT INTO participants (competition_id, number, full_name, birth_year, '
+                        'category_id, gender, city, team, reg_source) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        (cid, number_int, fio, year_val, category_id, gender, city, team, batch))
                     existing_keys.add(key)
                     if rfid_tag:
                         existing_tags.add(rfid_tag)
@@ -1718,19 +2050,74 @@ def participants_import_confirm(cid):
                                 (cid, number_int)).fetchall()]
                             ok_tag, tag_err = _save_bib_tags(conn, cid, number_int, (current + [rfid_tag])[:MAX_TAGS_PER_NUMBER])
                             if not ok_tag:
-                                errors.append(f'Стр. {i+1}: метка не сохранена — {tag_err}')
+                                errors.append(f'Стр. {row_no}: метка не сохранена — {tag_err}')
+                                note(row_no, fio, 'импортирована', f'метка не сохранена — {tag_err}')
+                                created += 1
+                                continue
                     created += 1
+                    note(row_no, fio, 'импортирована', f'ID {cur.lastrowid}')
                 except sqlite3.IntegrityError:
-                    errors.append(f'Стр. {i+1}: номер {number_int} занят')
+                    errors.append(f'Стр. {row_no}: номер {number_int} занят')
                     skipped += 1
+                    note(row_no, fio, 'ошибка', f'номер {number_int} занят')
+
+            if created:
+                # метка партии: по ней откатывается именно этот импорт
+                set_cached_setting(conn, 'last_import_batch', batch)
 
         if created: flash(f'Импортировано: {created}', 'success')
         if dup_skipped: flash(f'Пропущено дубликатов ФИО: {dup_skipped}', 'error')
         if tag_skipped: flash(f'Пропущено из-за дубликатов меток: {tag_skipped}', 'error')
+        if excluded: flash(f'Исключено строк: {excluded}', 'success')
         if skipped: flash(f'Пропущено строк: {skipped}', 'error')
-        for e in errors[:8]: flash(e, 'error')
-        if len(errors) > 8: flash(f'… и ещё {len(errors) - 8} ошибок', 'error')
-        return redirect(url_for('participants_list', cid=cid))
+        if errors: flash(f'Ошибок импорта: {len(errors)} — полный список в отчёте', 'error')
+        return render_template(
+            'participants_import.html', competition=comp, categories=[], parsed=None,
+            step='report',
+            report={'batch': batch, 'created': created, 'skipped': skipped,
+                    'excluded': excluded, 'dup_skipped': dup_skipped,
+                    'tag_skipped': tag_skipped, 'errors': errors,
+                    'rows': report_rows})
+    finally: conn.close()
+
+
+def participants_import_undo(cid):
+    """Откатывает последний импорт: удаляет только им добавленных участников."""
+    conn = get_db()
+    try:
+        comp = conn.execute('SELECT id FROM competitions WHERE id = ?', (cid,)).fetchone()
+        if not comp: return 'Не найдено', 404
+        batch = (get_cached_setting('last_import_batch', '') or '').strip()
+        if not batch:
+            flash('Нет импорта, который можно отменить', 'error')
+            return redirect(url_for('participants_import', cid=cid))
+        rows = conn.execute(
+            'SELECT id, number FROM participants WHERE competition_id = ? AND reg_source = ?',
+            (cid, batch)).fetchall()
+        numbers = [r['number'] for r in rows if r['number'] is not None]
+        with conn:
+            for r in rows:
+                # явные удаления: не зависим от PRAGMA foreign_keys у соединения
+                conn.execute('DELETE FROM auto_laps WHERE race_id IN '
+                             '(SELECT id FROM races WHERE participant_id = ?)', (r['id'],))
+                conn.execute('DELETE FROM race_splits WHERE race_id IN '
+                             '(SELECT id FROM races WHERE participant_id = ?)', (r['id'],))
+                conn.execute('DELETE FROM laps WHERE race_id IN '
+                             '(SELECT id FROM races WHERE participant_id = ?)', (r['id'],))
+                conn.execute('DELETE FROM races WHERE participant_id = ?', (r['id'],))
+                conn.execute('DELETE FROM heat_participants WHERE participant_id = ?', (r['id'],))
+                conn.execute('DELETE FROM participants WHERE id = ?', (r['id'],))
+            if numbers:
+                ph = ','.join('?' * len(numbers))
+                # метки номера созданы этим же импортом — снимаем вместе с откатом
+                conn.execute(f'DELETE FROM bib_tags WHERE competition_id = ? AND number IN ({ph})',
+                             [cid] + numbers)
+            set_cached_setting(conn, 'last_import_batch', '')
+        if rows:
+            flash(f'Импорт отменён: удалено участников {len(rows)}', 'success')
+        else:
+            flash('В последнем импорте не осталось участников — метка снята', 'success')
+        return redirect(url_for('participants_import', cid=cid))
     finally: conn.close()
 
 
@@ -1756,6 +2143,9 @@ RULES = [
     ('/categories/<int:catid>/delete', 'category_delete', category_delete, ['POST']),
     ('/competitions/<int:cid>', 'participants_list', participants_list, ['GET']),
     ('/competitions/<int:cid>/numbers', 'numbers_page', numbers_page, ['GET', 'POST']),
+    ('/competitions/<int:cid>/numbers/issue', 'numbers_issue', numbers_issue, ['POST']),
+    ('/competitions/<int:cid>/numbers/search', 'numbers_search', numbers_search, ['GET']),
+    ('/competitions/<int:cid>/numbers/bulk', 'numbers_bulk', numbers_bulk, ['POST']),
     ('/competitions/<int:cid>/tags/template.xlsx', 'bib_tags_template', bib_tags_template, ['GET']),
     ('/competitions/<int:cid>/tags/import', 'bib_tags_import', bib_tags_import, ['POST']),
     ('/competitions/<int:cid>/tags/import/confirm', 'bib_tags_import_confirm', bib_tags_import_confirm, ['POST']),
@@ -1772,4 +2162,5 @@ RULES = [
     ('/competitions/<int:cid>/participants/import', 'participants_import', participants_import, ['GET', 'POST']),
     ('/competitions/<int:cid>/participants/export.xlsx', 'participants_export', participants_export, ['GET']),
     ('/competitions/<int:cid>/participants/import/confirm', 'participants_import_confirm', participants_import_confirm, ['POST']),
+    ('/competitions/<int:cid>/participants/import/undo', 'participants_import_undo', participants_import_undo, ['POST']),
 ]

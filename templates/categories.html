@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Категории — {{ competition.name }}{% endblock %}
 {% block content %}
 {% set comp_nav_active = 'categories' %}
@@ -37,6 +37,11 @@
         <option value="{{ lap.id }}" {{ 'selected' if form.lap_type_id|string == lap.id|string }}>{{ lap.name }}</option>
         {% endfor %}
     </select>
+    {% if count_laps == 0 or (count_laps is not defined and not laps) %}
+    <div class="cat-no-laps">
+        Сначала создайте круг → <a href="{{ url_for('laps_list', cid=competition.id) }}">Круги</a>
+    </div>
+    {% endif %}
     <span class="g-pick">
         <label class="g"><input type="checkbox" name="gender" value="M" {% if 'M' in form.gender %}checked{% endif %}> М</label>
         <label class="g"><input type="checkbox" name="gender" value="F" {% if 'F' in form.gender %}checked{% endif %}> Ж</label>
@@ -358,6 +363,9 @@
                         <option value="{{ lap.id }}">{{ lap.name }}</option>
                         {% endfor %}
                     </select>
+                    {% if count_laps == 0 or (count_laps is not defined and not laps) %}
+                    <small class="cat-no-laps">Сначала создайте круг → <a href="{{ url_for('laps_list', cid=competition.id) }}">Круги</a></small>
+                    {% endif %}
                 </label>
             </div>
             <div class="cat-fld">
@@ -548,6 +556,9 @@ body.modal-open { overflow: hidden; }
 }
 .cat-import-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color:var(--text-4, #9ca3af); }
 .cat-import-hint { font-size: 12px; color:var(--text-4, #9ca3af); }
+/* C10: при нуле кругов пустой select объясняем, что делать (без новых цветов) */
+.cat-no-laps { flex: 1 1 100%; font-size: 12px; color:var(--warn); }
+.cat-no-laps a { color:var(--primary); font-weight: 600; }
 .btn-imp, .btn-tpl {
     display: inline-block; padding: 8px 14px; font-size: 13px; font-weight: 600;
     border-radius: 8px; cursor: pointer; text-decoration: none; font-family: inherit;

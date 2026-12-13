@@ -20,6 +20,9 @@ cert/
 manage.json
 .env
 docker-compose.hrono.yml
+# постоянный ключ сессий (создаётся рядом с базой при первом старте)
+.chrono_secret_key
+.chrono_secret_key.tmp
 
 # сборки и архивы
 android/build/

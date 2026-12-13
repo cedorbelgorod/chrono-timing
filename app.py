@@ -26,7 +26,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 from chrono.auth import SESSION_DAYS, require_auth_hook
 from chrono.catalog import inject_competition_hook
-from chrono.db import LOG_DIR
+from chrono.db import DATA_DIR, LOG_DIR
 
 # каталог логов нужен до настройки логгеров (иначе первые записи теряются)
 os.makedirs(LOG_DIR, exist_ok=True)
@@ -47,11 +47,83 @@ from chrono.views import (  # noqa: E402
 app = Flask(__name__)
 
 # ---- секретный ключ сессий ----
-_secret = os.environ.get('CHRONO_SECRET_KEY')
-if not _secret:
-    _secret = secrets.token_hex(32)
-    print('⚠  CHRONO_SECRET_KEY не задан — сгенерирован временный.', flush=True)
-app.secret_key = _secret
+# Ключ должен переживать рестарты: иначе все cookie разом становятся
+# невалидными и судья посреди гонки попадает на страницу входа.
+# Приоритет — переменная окружения; иначе файл в каталоге данных (рядом с БД),
+# чтобы он попадал в тот же том Docker (/data) и переживал пересоздание контейнера.
+SECRET_KEY_FILENAME = '.chrono_secret_key'
+
+
+def _read_secret_key(path):
+    """Ключ из файла; None, если файла нет, он пуст или не читается."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            key = f.read().strip()
+    except (OSError, ValueError):
+        return None
+    return key or None
+
+
+def _write_secret_key(path, key):
+    """Атомарно пишет ключ, сразу с правами 0600. True при успехе."""
+    tmp = path + '.tmp'
+    try:
+        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+        # O_CREAT с режимом 0600 — файл не бывает доступен другим даже мгновение.
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(key + '\n')
+        os.replace(tmp, path)
+    except (OSError, ValueError):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+    try:
+        # POSIX — только владелец; на Windows chmod ограничен, это не ошибка.
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return True
+
+
+def _resolve_secret_key(data_dir=None, environ=None):
+    """Ключ сессий: env → файл в каталоге данных → новый (сохранённый) → временный.
+
+    data_dir/environ можно передать явно — так тесты не трогают рабочие данные.
+    Сам ключ никогда не печатается: только путь к файлу и предупреждения.
+    """
+    env = os.environ if environ is None else environ
+    env_key = env.get('CHRONO_SECRET_KEY')
+    if env_key and env_key.strip():
+        return env_key  # значение из окружения используем как есть
+
+    path = os.path.join(data_dir or DATA_DIR, SECRET_KEY_FILENAME)
+    key = _read_secret_key(path)
+    if key:
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        print(f'🔑 Ключ сессий загружен из файла {path}', flush=True)
+        return key
+
+    if os.path.exists(path):
+        print(f'⚠  Файл ключа {path} не читается, пуст или повреждён — используется '
+              'временный ключ (сессии сбросятся при перезапуске).', flush=True)
+        return secrets.token_hex(32)
+
+    key = secrets.token_hex(32)
+    if _write_secret_key(path, key):
+        print(f'🔑 Ключ сессий создан и сохранён в файле {path}', flush=True)
+    else:
+        print(f'⚠  Не удалось сохранить ключ сессий в {path} — используется временный '
+              'ключ (сессии сбросятся при перезапуске). Задайте CHRONO_SECRET_KEY.', flush=True)
+    return key
+
+
+app.secret_key = _resolve_secret_key()
 
 # ---- сессии и cookies ----
 app.permanent_session_lifetime = timedelta(days=SESSION_DAYS)

@@ -4,8 +4,8 @@
 <h2>{{ competition.name }} <small>— импорт категорий из Excel</small></h2>
 
 <p class="muted" style="margin-top:-6px">
-    Проверьте, что получилось из файла. Импортируются только строки со статусом «новая» —
-    существующие категории и строки с ошибками пропускаются.
+    Проверьте и при необходимости исправьте строки прямо в таблице. Импортируются только строки
+    со статусом «новая» — существующие категории и строки с ошибками пропускаются.
 </p>
 
 <div class="imp-summary">
@@ -13,6 +13,7 @@
     <span class="pill">Всего строк: <b>{{ rows|length }}</b></span>
 </div>
 
+<form method="post" action="{{ url_for('categories_import_confirm', cid=competition.id) }}">
 <div class="tw">
 <table class="imp-table">
     <thead>
@@ -20,8 +21,8 @@
             <th style="width:44px">Стр.</th>
             <th>Название</th>
             <th style="width:80px">Кругов</th>
-            <th style="width:70px">Пол</th>
-            <th style="width:100px">Возраст</th>
+            <th style="width:80px">Пол</th>
+            <th style="width:110px">Возраст</th>
             <th style="width:150px">Годы рожд.</th>
             <th style="width:150px">Статус</th>
         </tr>
@@ -30,19 +31,42 @@
     {% for r in rows %}
         <tr class="{{ 'is-dup' if r.status == 'dup' }} {{ 'is-error' if r.status == 'error' }}">
             <td class="muted">{{ r.row }}</td>
-            <td class="name-cell">{{ r.name }}</td>
-            <td class="center">{{ r.laps }}</td>
-            <td class="center">
-                {% if r.gender == 'M' %}М{% elif r.gender == 'F' %}Ж{% else %}<span class="muted">оба</span>{% endif %}
-            </td>
-            <td class="center">{{ r.age_range or '—' }}</td>
-            <td class="center">
-                {% if r.year_from or r.year_to %}
-                    {{ r.year_from or '…' }}–{{ r.year_to or '…' }}
-                {% else %}
-                    <span class="muted">—</span>
-                {% endif %}
-            </td>
+            {% if r.status == 'new' %}
+                <td class="name-cell">
+                    <input type="text" name="row_{{ r.row }}_name" value="{{ r.name }}"
+                           style="width:100%" required>
+                </td>
+                <td class="center">
+                    <input type="number" name="row_{{ r.row }}_laps" value="{{ r.laps }}"
+                           min="1" style="width:64px">
+                </td>
+                <td class="center">
+                    <select name="row_{{ r.row }}_gender" style="width:64px">
+                        <option value="" {% if not r.gender %}selected{% endif %}>оба</option>
+                        <option value="M" {% if r.gender == 'M' %}selected{% endif %}>М</option>
+                        <option value="F" {% if r.gender == 'F' %}selected{% endif %}>Ж</option>
+                    </select>
+                </td>
+                <td class="center">
+                    <input type="text" name="row_{{ r.row }}_age_range" value="{{ r.age_range or '' }}"
+                           placeholder="6–9" style="width:90px">
+                </td>
+                <td class="center"><span class="muted">{{ r.year_from or '…' }}–{{ r.year_to or '…' }}</span></td>
+            {% else %}
+                <td class="name-cell">{{ r.name }}</td>
+                <td class="center">{{ r.laps }}</td>
+                <td class="center">
+                    {% if r.gender == 'M' %}М{% elif r.gender == 'F' %}Ж{% else %}<span class="muted">оба</span>{% endif %}
+                </td>
+                <td class="center">{{ r.age_range or '—' }}</td>
+                <td class="center">
+                    {% if r.year_from or r.year_to %}
+                        {{ r.year_from or '…' }}–{{ r.year_to or '…' }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+            {% endif %}
             <td>
                 {% if r.status == 'new' %}
                     <span class="st st-new">новая</span>
@@ -58,40 +82,33 @@
 </table>
 </div>
 
-<form method="post" action="{{ url_for('categories_import_confirm', cid=competition.id) }}" class="imp-actions">
-    {% for r in rows if r.status == 'new' %}
-        <input type="hidden" name="row_{{ loop.index0 }}_name" value="{{ r.name }}">
-        <input type="hidden" name="row_{{ loop.index0 }}_laps" value="{{ r.laps }}">
-        <input type="hidden" name="row_{{ loop.index0 }}_gender" value="{{ r.gender or '' }}">
-        <input type="hidden" name="row_{{ loop.index0 }}_age_range" value="{{ r.age_range or '' }}">
-    {% endfor %}
+<div class="imp-actions">
     <a class="btn-back-link" href="{{ url_for('categories_list', cid=competition.id) }}">← Отмена</a>
     <button type="submit" class="btn btn-primary" {% if not ok %}disabled{% endif %}>
         Импортировать {{ ok }} {{ 'категорию' if ok == 1 else ('категории' if ok < 5 else 'категорий') }}
     </button>
+</div>
 </form>
 
 <style>
 .imp-summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.pill { font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: #f3f4f6; color: #374151; }
-.pill.ok { background: #dcfce7; color: #166534; }
-.imp-table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; border-radius: 10px; overflow: hidden; }
-.imp-table th, .imp-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f6; text-align: left; }
-.imp-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; }
-.imp-table tr.is-dup { background: #fafafa; color: #6b7280; }
-.imp-table tr.is-error { background: #fff5f5; }
+.pill {
+    font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+    background: var(--surface-2); color: var(--text-2);
+}
+.pill.ok { background: var(--primary-soft); color: var(--primary-deep); }
+.imp-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border-radius: 10px; overflow: hidden; }
+.imp-table th, .imp-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.imp-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-3); }
+.imp-table tr.is-dup { background: var(--surface-2); color: var(--text-3); }
+.imp-table tr.is-error { background: var(--danger-soft); }
 .name-cell { font-weight: 600; }
 .center { text-align: center; }
 .st { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-.st-new { background: #dcfce7; color: #166534; }
-.st-dup { background: #e5e7eb; color: #4b5563; }
-.st-err { background: #fee2e2; color: #991b1b; }
+.st-new { background: var(--primary-soft); color: var(--primary-deep); }
+.st-dup { background: var(--surface-2); color: var(--text-3); }
+.st-err { background: var(--danger-soft); color: var(--danger-text); }
 .imp-actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
-.btn-back-link { color: #6b7280; text-decoration: none; font-size: 14px; }
-.btn-import {
-    padding: 12px 22px; font-size: 15px; font-weight: 700; font-family: inherit; border: none;
-    border-radius: 10px; background: #16a34a; color: #fff; cursor: pointer;
-}
-.btn-import:disabled { background: #e2e8f0; color: #94a3b8; cursor: not-allowed; }
+.btn-back-link { color: var(--text-3); text-decoration: none; font-size: 14px; }
 </style>
 {% endblock %}

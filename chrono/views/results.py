@@ -83,14 +83,18 @@ def _results_export_response(conn, cid, target, include_auto):
     elif target.startswith('cat:'):
         try:
             cat_id = int(target.split(':', 1)[1])
-            h = conn.execute('SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ("running","finished") ORDER BY h.id DESC LIMIT 1', (cat_id, cid)).fetchone()
-            if h: hid = h['id']
+            hrows = conn.execute('SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ("running","finished") ORDER BY h.id', (cat_id, cid)).fetchall()
+            if hrows: hid = [r['id'] for r in hrows]
         except: pass
     if not hid: return None
     details = _build_results_detail(conn, hid, cat_filter_id=cat_id, include_auto=include_auto)
     comp = conn.execute('SELECT name FROM competitions WHERE id = ?', (cid,)).fetchone()
-    heat = conn.execute('SELECT heat_number, name FROM heats WHERE id = ?', (hid,)).fetchone()
-    heat_name = f"Старт_{heat['heat_number']}" + (f"_{heat['name']}" if heat['name'] else '')
+    if isinstance(hid, list):
+        cat = conn.execute('SELECT name FROM categories WHERE id = ?', (cat_id,)).fetchone()
+        heat_name = f"Категория_{cat['name']}" if cat else 'Категория'
+    else:
+        heat = conn.execute('SELECT heat_number, name FROM heats WHERE id = ?', (hid,)).fetchone()
+        heat_name = f"Старт_{heat['heat_number']}" + (f"_{heat['name']}" if heat['name'] else '')
     if not details: return None
     wb = Workbook(); wb.remove(wb.active)
     for block in details:

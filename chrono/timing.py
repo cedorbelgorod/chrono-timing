@@ -359,12 +359,14 @@ def _process_race_finish(conn, race, now_iso, force=False):
             conn.execute("UPDATE races SET laps_total = ? WHERE id = ?", (o_laps + 1, o['id']))
     maybe_finish_heat(conn, race['heat_id'])
 
-def _force_finish_heat(conn, hid, dnf_ids=None):
+def _force_finish_heat(conn, hid, dnf_ids=None, dns_ids=None):
     h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
     if not h or h['status'] != 'running': return False
     dnf_ids = set(dnf_ids or [])
+    dns_ids = set(dns_ids or [])
     races = conn.execute('SELECT r.*, p.category_id FROM races r JOIN participants p ON p.id = r.participant_id WHERE r.heat_id = ?', (hid,)).fetchall()
     lap_counts = _race_lap_counts(conn, [r['id'] for r in races])
+    mark_counts = _race_mark_counts(conn, [r['id'] for r in races])
     cat_max_laps = {}
     for r in races:
         if r['category_id'] not in cat_max_laps or lap_counts[r['id']] > cat_max_laps[r['category_id']]:
@@ -373,6 +375,15 @@ def _force_finish_heat(conn, hid, dnf_ids=None):
         if r['status'] != 'running': continue
         if r['id'] in dnf_ids:
             conn.execute("UPDATE races SET status = 'dnf', laps_behind = 0 WHERE id = ?", (r['id'],))
+            continue
+        if r['id'] in dns_ids:
+            if mark_counts.get(r['id'], 0):
+                # участник уже отметился — DNS неверен, это DNF
+                conn.execute("UPDATE races SET status = 'dnf', laps_behind = 0 WHERE id = ?", (r['id'],))
+            else:
+                conn.execute("UPDATE races SET status = 'dns', finish_time = NULL, laps_behind = 0 WHERE id = ?", (r['id'],))
+                conn.execute("UPDATE heat_participants SET status = 'dns' WHERE heat_id = ? AND participant_id = ?",
+                             (hid, r['participant_id']))
             continue
         laps = lap_counts[r['id']]
         cat_max = cat_max_laps.get(r['category_id'], 0)
@@ -483,6 +494,27 @@ def _race_lap_counts(conn, race_ids):
     placeholders = ','.join('?' * len(race_ids))
     for r in conn.execute(f'SELECT race_id, COUNT(*) as c FROM laps WHERE race_id IN ({placeholders}) GROUP BY race_id', race_ids).fetchall():
         result[r['race_id']] = r['c']
+    return result
+
+def _race_mark_counts(conn, race_ids):
+    """Все отметки участника: круги, автоотметки и отметки отсечек.
+
+    Используется для проверки «участник без отметок» перед DNS: у того, кто
+    успел отметиться, DNS уже неверен — это DNF.
+    """
+    result = {rid: 0 for rid in race_ids}
+    if not race_ids: return result
+    placeholders = ','.join('?' * len(race_ids))
+    # race_splits может отсутствовать в очень старой базе — не роняем проверку
+    for table in ('laps', 'auto_laps', 'race_splits'):
+        try:
+            rows = conn.execute(
+                f'SELECT race_id, COUNT(*) AS c FROM {table} '
+                f'WHERE race_id IN ({placeholders}) GROUP BY race_id', race_ids).fetchall()
+        except sqlite3.OperationalError:
+            continue
+        for r in rows:
+            result[r['race_id']] = result.get(r['race_id'], 0) + r['c']
     return result
 
 def _running_itt_heat(conn, cid):
@@ -629,6 +661,8 @@ def _heat_start_rows(conn, heat):
         'LEFT JOIN categories c ON c.id = p.category_id '
         'LEFT JOIN races r ON r.heat_id = hp.heat_id AND r.participant_id = hp.participant_id '
         'WHERE hp.heat_id = ?', (hid,)).fetchall()
+    mark_counts = _race_mark_counts(
+        conn, [r['race_id'] for r in rows if r['race_id'] is not None])
 
     def auto_key(mode):
         if mode == 'category':
@@ -706,6 +740,7 @@ def _heat_start_rows(conn, heat):
             'manual': (r['sort_order'] is not None) and status == 'waiting',
             'planned_display': planned,
             'actual_display': actual,
+            'has_marks': bool(mark_counts.get(r['race_id'], 0)) if r['race_id'] is not None else False,
             'finish_display': (r['finish_time'] or '')[11:19] if status == 'finished' else '',
         })
     return out
@@ -770,11 +805,15 @@ def _find_heat_by_token(token):
     return None
 
 def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
-    heat_row = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
+    # hid может быть списком: после разделения группы (C9) одна категория может
+    # жить в нескольких стартах — тогда объединяем их результаты в один протокол.
+    hids = list(hid) if isinstance(hid, (list, tuple)) else [hid]
+    heat_row = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[0],)).fetchone()
     heat_fmt = _heat_format(heat_row)
-    q = '''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort
-           FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id = ?'''
-    params = [hid]
+    ph = ','.join('?' * len(hids))
+    q = f'''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort
+           FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id IN ({ph})'''
+    params = list(hids)
     if cat_filter_id is not None:
         q += ' AND p.category_id = ?'; params.append(cat_filter_id)
     q += ' ORDER BY p.number'
@@ -947,6 +986,39 @@ def _build_races_heats(conn, cid):
         hd['sort_spec'] = _sort_spec_view(_heat_sort_spec(h))
         hd['start_at_local'] = (hd.get('start_at') or '')[:16]
         hd['start_at_display'] = _fmt_start_at(hd.get('start_at'))
+        # Плановая метка в unix-секундах: клиент считает обратный отсчёт от
+        # серверного времени и не парсит datetime-local (таймзона неоднозначна).
+        hd['start_at_ts'] = None
+        hd['start_at_time'] = ''
+        hd['start_delay_secs'] = None
+        hd['start_delay_display'] = ''
+        hd['start_delay_kind'] = ''
+        if hd.get('start_at'):
+            try:
+                _start_at_dt = datetime.fromisoformat(hd['start_at'])
+                hd['start_at_ts'] = _start_at_dt.timestamp()
+                hd['start_at_time'] = _start_at_dt.strftime('%H:%M:%S')
+            except (TypeError, ValueError):
+                hd['start_at_ts'] = None
+        # План/факт: насколько фактический старт разошёлся с плановым.
+        if hd['start_at_ts'] is not None and hd.get('started_at'):
+            try:
+                _delay = int(round(datetime.fromisoformat(hd['started_at']).timestamp()
+                                   - hd['start_at_ts']))
+            except (TypeError, ValueError):
+                _delay = None
+            if _delay is not None:
+                hd['start_delay_secs'] = _delay
+                if _delay > 0:
+                    hd['start_delay_display'] = '+%d:%02d' % (_delay // 60, _delay % 60)
+                    hd['start_delay_kind'] = 'late'
+                elif _delay < 0:
+                    _abs_delay = abs(_delay)
+                    hd['start_delay_display'] = '−%d:%02d' % (_abs_delay // 60, _abs_delay % 60)
+                    hd['start_delay_kind'] = 'early'
+                else:
+                    hd['start_delay_display'] = '0:00'
+                    hd['start_delay_kind'] = 'exact'
         hd['interval'] = _itt_interval()
         hd['start_rows'] = _heat_start_rows(conn, h)
         hd['order_manual'] = any(r['manual'] for r in hd['start_rows'])

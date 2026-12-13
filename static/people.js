@@ -188,9 +188,11 @@
                 .then(function (data) {
                     if (my !== seq) return;
                     var list = data.items || [];
-                    // показываем только когда вариантов меньше пяти
-                    if (q.trim().length < 2 || list.length === 0 || list.length >= 5) { hide(); return; }
-                    render(list);
+                    // Показываем и на распространённую фамилию: раньше подсказки
+                    // пропадали при 5+ совпадениях. Список ограничиваем, чтобы
+                    // не закрывать пол-экрана.
+                    if (q.trim().length < 2 || list.length === 0) { hide(); return; }
+                    render(list.slice(0, 12));
                 })
                 .catch(function () { hide(); });
         }

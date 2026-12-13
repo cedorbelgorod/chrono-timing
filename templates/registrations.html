@@ -2,11 +2,14 @@
 {% block title %}Журнал заявок — {{ competition.name }}{% endblock %}
 {% block content %}
 <h2>Журнал саморегистраций <small>— {{ competition.name }}</small></h2>
+{% set comp_nav_active = '' %}
+{% include '_competition_nav.html' %}
 
 <p class="muted" style="margin-top:-6px">
     Все заявки, поданные через публичную форму. Записи сохраняются навсегда: удаление участника
     из списка не удаляет заявку и техническую информацию о том, кто её подавал.
 </p>
+
 
 <div class="reg-summary">
     <span class="pill">Всего заявок: <b>{{ total }}</b></span>

@@ -11,6 +11,7 @@ import android.graphics.Typeface;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.AdapterView;
@@ -78,7 +79,19 @@ public class MainActivity extends Activity {
     };
 
     private static final String START_PATH = "/?embed=1";
-    private static final String[] ALLOWED_PATHS = {"/", "/c/", "/manual", "/login", "/logout", "/static/"};
+    /**
+     * Разрешённые разделы. Сравнение идёт по префиксу пути без query-строки
+     * (см. isAllowed), поэтому проходят /races?cid=…, /races/data,
+     * /heats/12/startlist, /heats/12/startlist.pdf, /sl/<token>.
+     * Других GET-маршрутов под этими префиксами нет: остальные /heats/*
+     * принимают только POST, а /sl/<token> — публичный стартовый протокол
+     * (только чтение). POST-формы («Создать старт», ▶ СТАРТ, DNS/DNF)
+     * Android в shouldOverrideUrlLoading не передаёт вовсе, поэтому список
+     * их не ограничивает — их защищает серверная авторизация.
+     */
+    private static final String[] ALLOWED_PATHS = {
+            "/", "/c/", "/manual", "/races", "/heats", "/sl/", "/login", "/logout", "/static/"
+    };
 
     private WebView web;
     private OfflineQueue offlineQueue;
@@ -98,6 +111,14 @@ public class MainActivity extends Activity {
     private String baseUrl;          // рабочий адрес без слэша на конце
     private boolean dialogShowing;   // чтобы не плодить диалоги
     private boolean pageLoaded;      // была ли уже успешная загрузка
+
+    // D4: неблокирующее сообщение об ошибке сети вместо выброса на setup.
+    private LinearLayout netBanner;
+    private TextView netBannerText;
+    private Button netBannerAction;
+    private String lastGoodUrl;      // последняя УСПЕШНО загруженная страница
+    private String retryUrl;         // куда вернуться по кнопке баннера
+    private boolean mainFrameError;  // ошибка текущей главной навигации
 
     @Override
     protected void onCreate(Bundle state) {
@@ -147,18 +168,41 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request != null && request.isForMainFrame()) onLoadFailed();
+                if (request == null || !request.isForMainFrame()) return;
+                String method = null;
+                try {
+                    method = request.getMethod();
+                } catch (Exception ignored) {
+                }
+                String url = request.getUrl() != null ? request.getUrl().toString() : null;
+                onLoadFailed(method, url);
             }
 
             @Override
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                onLoadFailed();
+                // Android 5.0/5.1: метода запроса здесь нет, а колбэк приходит
+                // и на подресурсы. Реагируем только на страницы, не на /static/.
+                if (isPageUrl(failingUrl)) onLoadFailed(null, failingUrl);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                mainFrameError = false;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                // Страница с ошибкой загрузки не считается рабочей: иначе
+                // после обрыва связи судья остался бы без экрана настройки
+                // при самом первом запуске.
+                if (mainFrameError) return;
                 pageLoaded = true;
+                if (url != null && !url.isEmpty()
+                        && !url.startsWith("data:") && !url.startsWith("about:")) {
+                    lastGoodUrl = url;
+                }
+                hideNetBanner();
                 if (offlineBridge != null) {
                     if (url != null && !url.isEmpty()) {
                         String finalBase = baseOf(url);
@@ -227,8 +271,48 @@ public class MainActivity extends Activity {
 
         workShell.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        workShell.addView(buildNetBanner(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         workShell.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    /**
+     * D4: тонкая полоса «нет связи» над WebView. Не блокирует экран: судья
+     * остаётся на текущей странице гонки и может обновить её, не теряя контекст.
+     */
+    private LinearLayout buildNetBanner() {
+        netBanner = new LinearLayout(this);
+        netBanner.setOrientation(LinearLayout.HORIZONTAL);
+        netBanner.setGravity(Gravity.CENTER_VERTICAL);
+        netBanner.setPadding(dp(8), dp(2), dp(8), dp(2));
+        netBanner.setBackgroundColor(0xFFFDE68A); // янтарный: предупреждение, не ошибка
+
+        netBannerText = new TextView(this);
+        netBannerText.setTextSize(12);
+        netBannerText.setTextColor(0xFF78350F);
+        netBannerText.setPadding(0, 0, dp(8), 0);
+        netBannerText.setText("Нет связи. Проверьте сеть и обновите страницу.");
+        netBanner.addView(netBannerText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        netBannerAction = new Button(this);
+        netBannerAction.setText("Обновить");
+        netBannerAction.setTextSize(11);
+        netBannerAction.setAllCaps(false);
+        netBannerAction.setMinWidth(0);
+        netBannerAction.setMinimumWidth(0);
+        netBannerAction.setMinHeight(0);
+        netBannerAction.setMinimumHeight(0);
+        netBannerAction.setPadding(dp(8), 0, dp(8), 0);
+        netBannerAction.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { retryAfterNetError(); }
+        });
+        netBanner.addView(netBannerAction, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+
+        netBanner.setVisibility(View.GONE);
+        return netBanner;
     }
 
     private void showWorkShell() {
@@ -278,6 +362,11 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
         baseUrl = null;
+        pageLoaded = false;
+        lastGoodUrl = null;
+        retryUrl = null;
+        mainFrameError = false;
+        hideNetBanner();
         prefs.edit().remove(KEY_COMP).apply();
     }
 
@@ -365,9 +454,118 @@ public class MainActivity extends Activity {
         web.loadUrl(baseUrl + START_PATH);
     }
 
-    private void onLoadFailed() {
+    /**
+     * D4. Ошибка главной навигации (main-frame).
+     *
+     * WebView не сообщает надёжно, была ли это GET-навигация или отправка
+     * формы: WebResourceRequest.getMethod() на API 23+ даёт метод, а на
+     * API 21–22 метода нет вовсе. Поэтому действуем безопасно:
+     *  - первая загрузка, выбор соревнования, вход/выход — прежний экран
+     *    настройки сервера;
+     *  - если ошибка случилась на рабочем экране приложения (старты, табло,
+     *    протокол, дашборд), НЕ выбрасываем судью на setup: показываем полосу
+     *    «нет связи» и оставляем его на текущей странице.
+     *    Для POST результат действия неизвестен (могло дойти, могло нет),
+     *    поэтому «Обновить» открывает последнюю рабочую страницу заново,
+     *    чтобы судья увидел фактический статус, а не повторял действие вслепую.
+     */
+    private void onLoadFailed(String method, String failingUrl) {
+        mainFrameError = true;
         if (dialogShowing) return;
-        showSetup("Нет связи с сервером. Проверьте адрес и сеть.");
+        boolean action = isActionRequest(method);
+        // Рабочий экран: судью нельзя выбрасывать на настройку сервера —
+        // он потеряет контекст, а результат POST всё равно неизвестен.
+        boolean onAppScreen = isAppScreen(lastGoodUrl) || isAppScreen(web.getUrl());
+        if (!onAppScreen && !(pageLoaded && action)) {
+            showSetup("Нет связи с сервером. Проверьте адрес и сеть.");
+            return;
+        }
+        String target = (action || method == null || method.isEmpty())
+                ? lastGoodUrl : failingUrl;
+        if (target == null || target.isEmpty() || target.startsWith("about:")
+                || target.startsWith("data:")) {
+            target = lastGoodUrl;
+        }
+        if (target == null || target.isEmpty()) {
+            target = web.getUrl();
+        }
+        retryUrl = target;
+        showNetBanner(action);
+    }
+
+    /**
+     * Рабочий экран приложения: старты, табло, протокол, дашборд и т.п.
+     * Исключены только стартовая страница выбора соревнования и вход/выход —
+     * там экран настройки сервера остаётся уместным.
+     */
+    private static boolean isAppScreen(String url) {
+        if (url == null || url.isEmpty() || url.startsWith("data:")
+                || url.startsWith("about:")) return false;
+        try {
+            String path = Uri.parse(url).getPath();
+            if (path == null) return false;
+            return !(path.equals("/")
+                    || path.startsWith("/login")
+                    || path.startsWith("/logout"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** POST/PUT/PATCH — действие с неизвестным результатом, GET/HEAD — навигация. */
+    private static boolean isActionRequest(String method) {
+        if (method == null || method.isEmpty()) return false;
+        return !"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method);
+    }
+
+    private void showNetBanner(boolean actionFailed) {
+        if (netBanner == null) return;
+        if (netBannerText != null) {
+            netBannerText.setText(actionFailed
+                    ? "Нет связи. Действие могло не сохраниться — проверьте статус."
+                    : "Нет связи. Проверьте сеть и обновите страницу.");
+        }
+        if (netBannerAction != null) {
+            netBannerAction.setText(actionFailed ? "Обновить" : "Повторить");
+        }
+        showWorkShell();
+        netBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void hideNetBanner() {
+        if (netBanner != null) netBanner.setVisibility(View.GONE);
+    }
+
+    /** Кнопка баннера: перезагрузить безопасный экран, а не повторять POST. */
+    private void retryAfterNetError() {
+        hideNetBanner();
+        mainFrameError = false;
+        String target = retryUrl;
+        retryUrl = null;
+        if (target == null || target.isEmpty() || target.startsWith("about:")
+                || target.startsWith("data:")) {
+            target = lastGoodUrl;
+        }
+        if (target != null && !target.isEmpty() && !target.startsWith("about:")) {
+            web.loadUrl(target);
+            return;
+        }
+        if (baseUrl != null) {
+            openStart();
+        } else {
+            showSetup("Нет связи с сервером. Проверьте адрес и сеть.");
+        }
+    }
+
+    /** Страница приложения, а не подресурс (/static/) и не внешний адрес. */
+    private boolean isPageUrl(String url) {
+        if (url == null || !isAllowed(url)) return false;
+        try {
+            String path = Uri.parse(url).getPath();
+            return path != null && !path.startsWith("/static/");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** Диалог ввода адреса сервера. */
@@ -599,6 +797,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSetup(String message) {
+        hideNetBanner();
         ScrollView scroll = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);

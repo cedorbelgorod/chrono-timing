@@ -15,7 +15,7 @@ from chrono.timing import (
     _build_merged_laps, _manual_start_queue, _manual_start_state, _process_race_finish,
     _running_itt_heat, _start_heat, maybe_finish_heat,
 )
-from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _push_manual_log)
+from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _manual_log_total, _push_manual_log)
 from chrono.checkpoints import (allowed_checkpoints, can_use_checkpoint, heat_checkpoint_ids,
                                 lap_for_checkpoint, last_split, user_checkpoint_ids)
 
@@ -108,6 +108,7 @@ def manual_page():
         return render_template('manual.html', competition=competition, active_races=active_races,
                                finished_races=finished_races,
                                last=session.get('manual_last'), log=session.get('manual_log', []),
+                               log_total=_manual_log_total(conn, selected_cid),
                                race_format=race_fmt, checkpoints=points,
                                selected_point=selected_point, restricted=bool(assigned),
                                choose_point=choose_point)
@@ -262,6 +263,7 @@ def manual_active():
         return render_template('_manual_active.html', competition=competition, active_races=active_races,
                                finished_races=_finished_races(conn, cid),
                                last=session.get('manual_last'), log=session.get('manual_log', []),
+                               log_total=_manual_log_total(conn, cid),
                                selected_point=point)
     finally: conn.close()
 

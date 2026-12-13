@@ -93,10 +93,61 @@
         }
         .toast.show { opacity: 1; }
         .toast.err { background: #b91c1c; }
+
+        /* B9: связь и свежесть данных (цвета — только из токенов base.html) */
+        .conn-status {
+            font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+            color: var(--ok, #16a34a); white-space: nowrap; cursor: pointer;
+        }
+        .conn-status.warn { color: var(--warn, #d97706); }
+        .stale-note {
+            background: var(--warn-soft, #fef3c7); color: var(--run-text, #92400e);
+            border: 1px solid var(--run-border, #fcd34d); border-radius: 10px;
+            padding: 8px 12px; font-size: 13px; margin-bottom: 10px;
+            text-align: left; line-height: 1.45;
+        }
+        /* «Стартует» на устаревших данных приглушён, чтобы судья не стартовал вслепую */
+        .now-card.stale .now-label,
+        .now-card.stale .now-number,
+        .now-card.stale .now-name,
+        .now-card.stale .now-cat,
+        .now-card.stale .now-laps { opacity: .45; }
+        .now-card.stale .countdown { opacity: .55; }
+        .now-card.stale .start-btn,
+        .now-card.stale .sub-actions { opacity: .55; }
+
+        /* Ноутбук: две панели — «Стартует» с очередью слева, старты и протокол справа.
+           Ссылка на протокол на телефоне скрыта: мобильный вид не меняется. */
+        .board-protocol-panel { display: none; }
+        .board-protocol-link {
+            display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px;
+            border-radius: 8px; border: 1px solid var(--border-strong, #d1d5db);
+            background: var(--surface, #fff); color: var(--primary, #2563eb);
+            font-size: 14px; font-weight: 700; text-decoration: none;
+        }
+        .board-protocol-link:hover { background: var(--primary-soft, #eff6ff); }
+        @media (min-width: 1100px) {
+            .board { max-width: 1120px; padding: 16px 16px 24px; }
+            .board-layout {
+                display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+                gap: 16px; align-items: start;
+            }
+            .board-main { min-width: 0; }
+            .board-side {
+                position: sticky; top: 12px; min-width: 0;
+                display: flex; flex-direction: column; gap: 10px;
+            }
+            .board-side .panel { margin-bottom: 0; }
+            .board-protocol-panel { display: block; }
+            .now-card { margin-bottom: 12px; }
+            .now-number { font-size: 72px; }
+            .countdown { font-size: 54px; }
+        }
     </style>
 {% endblock %}
 
 {% block content %}
+{% set embed_q = {'embed': '1'} if request.args.get('embed') == '1' else {} %}
 <div class="board" id="board"
      data-cid="{{ competition.id if competition else '' }}"
      data-sound="{{ '1' if state.sound else '0' }}">
@@ -104,23 +155,34 @@
     <div class="board-top">
         <span>🚴 Раздельный старт</span>
         {% if state.heat %}<span>· {{ state.heat.name or ('старт №' ~ state.heat.number) }}</span>{% endif %}
+        <span class="conn-status" id="conn-status" role="status" aria-live="polite">● обновлено —</span>
         <span class="spacer"></span>
         <button type="button" class="sound-btn" id="sound-btn" title="Звуковой отсчёт">🔔</button>
-        <a class="link" href="{{ url_for('manual_page') }}">Финиш →</a>
+        <a class="link" href="{{ url_for('manual_page', **embed_q) }}">Финиш →</a>
     </div>
 
     {% if not state.heat %}
         <div class="panel">
             <div class="empty">
                 Нет запущенного старта.<br>
+                {% if session.get('role') == 'timekeeper' %}
+                Старт запускает главный судья в разделе «Старт».
+                {% else %}
                 Создайте и запустите старт в разделе
-                <a class="link" href="{{ url_for('races_page') }}">«Старт»</a>.
+                <a class="link" href="{{ url_for('races_page', **embed_q) }}">«Старт»</a>.
+                {% endif %}
             </div>
         </div>
     {% else %}
-        <div class="now-card">
+        <div class="board-layout">
+        <div class="board-main">
+        <div class="now-card" id="now-card">
             <div class="preview-note" id="preview-note" hidden>
                 Старт ещё не запущен. Переставьте очередь стрелками ↑ ↓ и нажмите «Начать старт».
+            </div>
+            <div class="stale-note" id="stale-note" role="alert" hidden>
+                ⚠ Нет свежих данных с сервера — очередь и участник «Стартует» могли измениться.
+                СТАРТ и DNS заблокированы до обновления.
             </div>
             <div class="now-label">Стартует</div>
             <div class="now-number" id="now-number">{{ state.next.number if state.next else '—' }}</div>
@@ -140,7 +202,9 @@
             <h3>Дальше в очереди<span id="order-mode" class="order-mode"></span></h3>
             <div id="queue"></div>
         </div>
+        </div>{# /board-main #}
 
+        <aside class="board-side">
         <div class="panel">
             <h3>Последние старты</h3>
             <div id="last"></div>
@@ -149,12 +213,30 @@
         <div class="panel">
             <div class="stats" id="stats"></div>
         </div>
+
+        <div class="panel board-protocol-panel">
+            <h3>Протокол</h3>
+            <a class="board-protocol-link" id="protocol-link"
+               href="{{ url_for('races_page', **embed_q) }}">📋 Протокол старта →</a>
+        </div>
+        </aside>{# /board-side #}
+        </div>{# /board-layout #}
     {% endif %}
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
+// B3: судья на старте в браузере — не даём экрану погаснуть между отметками.
+// В APK дополнительно работает нативный FLAG_KEEP_SCREEN_ON.
+(function () {
+    if (!window.ChronoWakeLock) return;
+    window.ChronoWakeLock.acquire();
+    document.addEventListener('pointerdown', function () {
+        window.ChronoWakeLock.acquire();
+    }, { once: true });
+})();
+
 (function () {
     var board = document.getElementById('board');
     if (!board) return;
@@ -177,12 +259,25 @@
         previewNote: document.getElementById('preview-note'),
         orderMode: document.getElementById('order-mode'),
         laps: document.getElementById('now-laps'),
-        toast: document.getElementById('toast')
+        toast: document.getElementById('toast'),
+        conn: document.getElementById('conn-status'),
+        staleNote: document.getElementById('stale-note'),
+        nowCard: document.getElementById('now-card'),
+        protocolLink: document.getElementById('protocol-link')
     };
 
     var state = null;
     var serverOffset = 0;
     var lastBeep = null;
+
+    // B9: связь и свежесть данных. Сервер отрисовал страницу только что,
+    // поэтому начало отсчёта «устаревания» — момент загрузки страницы.
+    var STALE_MS = 6000;            // дольше этого без успешного ответа — данные устарели
+    var lastOkAt = Date.now();
+    var stale = false;
+    var refreshIndex = 0;
+    var refreshTimer = null;
+    var REFRESH_DELAYS = [2000, 5000, 15000, 30000];
 
     function now() { return (Date.now() / 1000) + serverOffset; }
 
@@ -211,6 +306,16 @@
         } catch (e) {}
     }
 
+    // --- вибро ---
+    // На шумной трассе звук не слышен. iOS не поддерживает navigator.vibrate — молча пропускаем.
+    // Тумблер: localStorage chrono_vibrate = '0' (как в manual.html).
+    function buzz(pattern) {
+        if (localStorage.getItem('chrono_vibrate') === '0') return;
+        if (navigator.vibrate) {
+            try { navigator.vibrate(pattern); } catch (e) {}
+        }
+    }
+
     function syncSoundBtn() {
         el.soundBtn.textContent = soundOn ? '🔔' : '🔕';
         el.soundBtn.classList.toggle('off', !soundOn);
@@ -223,10 +328,58 @@
     });
     syncSoundBtn();
 
+    // Индикатор — ещё и кнопка «обновить сейчас»: после восстановления сети
+    // не нужно ждать конца backoff-паузы.
+    if (el.conn) {
+        el.conn.title = 'Нажмите, чтобы обновить данные';
+        el.conn.addEventListener('click', function () { refreshNow(); });
+    }
+
     function fmt(sec) {
         var s = Math.max(0, Math.ceil(sec));
         var m = Math.floor(s / 60);
         return m + ':' + ('0' + (s % 60)).slice(-2);
+    }
+
+    // --- B9: индикатор связи и свежести данных ---
+    function pad2(n) { return ('0' + n).slice(-2); }
+
+    function hms(ms) {
+        var d = new Date(ms);
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    function dataAge() {
+        return lastOkAt ? Math.max(0, Math.round((Date.now() - lastOkAt) / 1000)) : null;
+    }
+
+    // Успех — «● обновлено HH:MM:SS», ошибка/тишина — «⚠ нет связи, данные устарели N с».
+    function updateConnUI() {
+        var age = dataAge();
+        if (!document.hidden && age !== null && age * 1000 > STALE_MS) stale = true;
+        if (el.conn) {
+            if (!stale && navigator.onLine !== false) {
+                el.conn.textContent = '● обновлено ' + hms(lastOkAt);
+                el.conn.className = 'conn-status';
+            } else {
+                el.conn.textContent = '⚠ нет связи, данные устарели ' + (age === null ? '—' : age) + ' с';
+                el.conn.className = 'conn-status warn';
+            }
+        }
+        // Блок «Стартует» помечаем неактуальным: приглушение + подпись + блокировка действий.
+        if (el.nowCard) el.nowCard.classList.toggle('stale', !!stale);
+        if (el.staleNote) el.staleNote.hidden = !stale;
+        applyActionState();
+    }
+
+    // СТАРТ и DNS работают по next из state: на устаревших данных блокируем их,
+    // чтобы участник не стартовал по устаревшей очереди. Undo/begin остаются доступны.
+    function applyActionState() {
+        if (!state || !state.heat) return;
+        var running = state.mode === 'running';
+        var blocked = !!stale;
+        el.start.disabled = !running || !state.next || blocked;
+        el.skip.disabled = !running || !state.next || blocked;
     }
 
     function render() {
@@ -237,8 +390,7 @@
         el.name.textContent = next ? next.name : 'Все стартовали';
         el.cat.textContent = next ? (next.category || '') : '';
         if (el.laps) el.laps.textContent = next ? ('Круги: ' + (next.laps || 1)) : '';
-        el.start.disabled = !running || !next;
-        el.skip.disabled = !running || !next;
+        applyActionState();
         if (el.beginBtn) el.beginBtn.hidden = running;
         if (el.previewNote) el.previewNote.hidden = running;
 
@@ -272,6 +424,12 @@
             '<span>финишировали: <b>' + state.finished + '</b></span>' +
             '<span>ждут старта: <b>' + state.waiting + '</b></span>' +
             '<span>DNS: <b>' + state.dns + '</b></span>';
+
+        // Прямая ссылка на печатный протокол именно этого старта.
+        if (el.protocolLink && state.heat && state.heat.id) {
+            el.protocolLink.href = '/heats/' + state.heat.id + '/startlist' +
+                (String(location.search || '').indexOf('embed=1') !== -1 ? '?embed=1' : '');
+        }
     }
 
     function escapeHtml(s) {
@@ -302,23 +460,75 @@
         el.countdown.textContent = (left >= 0 ? '−' : '+') + fmt(Math.abs(left));
         if (left <= 5.4 && left > -0.6) {
             var mark = Math.ceil(left);
-            if (mark !== lastBeep && mark >= 1 && mark <= 5) { beep(880, 0.1); lastBeep = mark; }
+            if (mark !== lastBeep && mark >= 1 && mark <= 5) {
+                beep(880, 0.1);
+                buzz(25);  // тактильный «тык» последних 5 секунд
+                lastBeep = mark;
+            }
         } else if (left <= -0.6) {
             lastBeep = null;
         }
     }
 
+    // B9: загрузка данных с таймаутом; успех/ошибка сразу отражаются в индикаторе.
     function load() {
+        if (document.hidden) return Promise.resolve(null);  // в фоне не опрашиваем
+        if (navigator.onLine === false) {
+            stale = true;
+            updateConnUI();
+            return Promise.resolve(false);
+        }
         var url = '/manual/start/data' + (cid ? '?cid=' + encodeURIComponent(cid) : '');
-        fetch(url, {cache: 'no-store'})
-            .then(function (r) { return r.json(); })
+        var opts = {cache: 'no-store'};
+        var ctrl = null;
+        var watchdog = null;
+        if (window.AbortController) {
+            // без таймаута «зависшая» сеть не даёт показать «нет связи»
+            ctrl = new AbortController();
+            opts.signal = ctrl.signal;
+            watchdog = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 5000);
+        }
+        return fetch(url, opts)
+            .then(function (r) {
+                if (watchdog) clearTimeout(watchdog);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
             .then(function (data) {
                 state = data;
                 if (data.now_ts) serverOffset = data.now_ts - (Date.now() / 1000);
+                lastOkAt = Date.now();
+                stale = false;
                 render();
                 tick();
+                updateConnUI();
+                return true;
             })
-            .catch(function () {});
+            .catch(function () {
+                if (watchdog) clearTimeout(watchdog);
+                stale = true;
+                updateConnUI();
+                return false;
+            });
+    }
+
+    // B9: адаптивный polling 2→5→15→30 с при ошибках и возврат к 2 с при успехе.
+    function reschedule(ok) {
+        if (ok === true) refreshIndex = 0;
+        else if (ok === false) refreshIndex = Math.min(refreshIndex + 1, REFRESH_DELAYS.length - 1);
+        if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+        if (document.hidden) return;  // пауза: не жжём батарею в фоне
+        refreshTimer = setTimeout(function () {
+            refreshTimer = null;
+            load().then(reschedule);
+        }, REFRESH_DELAYS[refreshIndex]);
+    }
+
+    function refreshNow() {
+        return load().then(function (ok) {
+            reschedule(ok);
+            return ok;
+        });
     }
 
     function act(action) {
@@ -329,11 +539,22 @@
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 toast(data.message || '', !data.ok);
+                if (data.ok) {
+                    // Разные действия различаются на ощупь.
+                    if (action === 'start' || action === 'begin') buzz(30);            // успешный СТАРТ
+                    else if (action === 'skip') buzz([120, 60, 120]);                  // Пропустить (DNS)
+                    else if (action === 'undo') buzz([40, 40, 40, 40, 40]);            // Отменить старт
+                } else {
+                    buzz([60, 40, 60]);                                                // отказ/ошибка
+                }
                 if (action === 'start' && data.ok) { beep(1320, 0.14); }
                 lastBeep = null;
-                load();
+                refreshNow();
             })
-            .catch(function () { toast('Нет связи с сервером', true); });
+            .catch(function () {
+                buzz([60, 40, 60]);
+                toast('Нет связи с сервером', true);
+            });
     }
 
     el.start.addEventListener('click', function () { act('start'); });
@@ -360,7 +581,7 @@
         form.append('direction', direction);
         fetch('/manual/start/action', {method: 'POST', body: form, cache: 'no-store'})
             .then(function (r) { return r.json(); })
-            .then(function (data) { if (!data.ok) toast(data.message || '', true); load(); })
+            .then(function (data) { if (!data.ok) toast(data.message || '', true); refreshNow(); })
             .catch(function () { toast('Нет связи с сервером', true); });
     }
 
@@ -378,9 +599,25 @@
         if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); act('start'); }
     });
 
-    load();
-    setInterval(load, 2000);
+    // Первый запрос, дальше — адаптивный polling (2→5→15→30 с при ошибках).
+    updateConnUI();
+    load().then(reschedule);
+
+    // B9: сеть вернулась — обновляем данные без перезагрузки страницы.
+    window.addEventListener('online', function () { refreshNow(); });
+    window.addEventListener('offline', function () { stale = true; updateConnUI(); });
+
+    // B9: в фоне не опрашиваем, при показе — сразу свежие данные.
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+        } else {
+            refreshNow();
+        }
+    });
+
     setInterval(tick, 200);
+    setInterval(updateConnUI, 1000);
 })();
 </script>
 {% endblock %}

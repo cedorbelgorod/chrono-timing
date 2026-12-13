@@ -2,6 +2,8 @@
 {% block title %}Саморегистрация — {{ competition.name }}{% endblock %}
 {% block content %}
 <h2>Саморегистрация участников</h2>
+{% set comp_nav_active = '' %}
+{% include '_competition_nav.html' %}
 <p class="muted" style="margin-top:-8px">
     Публичная форма для участников: они сами заполняют данные, вы видите их в списке участников.
 </p>

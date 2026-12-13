@@ -64,6 +64,20 @@ def _push_manual_log(entry):
     log.insert(0, {'ok': entry.get('ok'), 'number': entry.get('number'), 'time': entry.get('time'), 'action': entry.get('action') or entry.get('message') or ''})
     session['manual_log'] = log[:LOG_SIZE]
 
+
+def _manual_log_total(conn, cid):
+    """Реальное число записей журнала соревнования.
+
+    Сессионный список «Последние отметки» обрезан до LOG_SIZE (12) и годится только
+    для показа хвоста. Счётчик «В журнале» должен расти по мере отметок, поэтому
+    считаем строки timing_log, а не длину обрезанного списка.
+    """
+    try:
+        row = conn.execute('SELECT COUNT(*) FROM timing_log WHERE competition_id = ?', (cid,)).fetchone()
+        return row[0] if row else 0
+    except sqlite3.OperationalError:
+        return 0
+
 def _get_manual_data(conn, cid, checkpoint_id=None):
     competition = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
     active_races = []

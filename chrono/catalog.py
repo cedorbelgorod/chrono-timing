@@ -2,6 +2,7 @@
 """Участники, категории, номера и метки: подбор категории, выдача номеров, разбор Excel."""
 from datetime import datetime
 import re
+import sqlite3
 from flask import redirect, url_for, session
 
 from chrono.utils import _age_range_hint, _age_range_years, _parse_age_range
@@ -159,27 +160,56 @@ def _cell_text(v):
     return str(v).strip()
 
 def _next_number(conn, cid):
-    """Следующий свободный стартовый номер."""
+    """Следующий свободный стартовый номер (после максимального занятого)."""
     current = conn.execute('SELECT COALESCE(MAX(number), 0) FROM participants WHERE competition_id = ?',
                            (cid,)).fetchone()[0]
     return int(current or 0) + 1
+
+def _without_number_count(conn, cid):
+    """Сколько участников соревнования ещё без стартового номера."""
+    return int(_scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
+                       cid) or 0)
+
+def _numbers_rows(conn, cid, q=''):
+    """Участники для страницы номеров: с номерами сверху, затем без номера.
+
+    Поиск — по ФИО, ID или точному номеру; регистр не важен (SQLite LIKE
+    не умеет кириллицу, поэтому сравниваем в Python).
+    """
+    rows = conn.execute(
+        'SELECT p.*, c.name AS category_name FROM participants p '
+        'LEFT JOIN categories c ON c.id = p.category_id '
+        'WHERE p.competition_id = ? '
+        'ORDER BY (p.number IS NOT NULL), p.number, p.full_name', (cid,)).fetchall()
+    q = (q or '').strip()
+    if not q:
+        return rows
+    needle = _norm_name(q)
+    return [p for p in rows
+            if needle in _norm_name(p['full_name'])
+            or str(p['id']) == q or str(p['number'] or '') == q]
 
 def _plabel(row):
     """Подпись участника в сообщениях: номер, а если его нет — ID."""
     number = row['number'] if 'number' in row.keys() else None
     return f'№{number}' if number else f'ID {row["id"]}'
 
-def _issue_number(conn, cid, pid, raw_number):
-    """Выдаёт участнику стартовый номер. Возвращает (номер, ошибка)."""
-    raw = (raw_number or '').strip()
+def _issue_number(conn, cid, pid, raw_number=None):
+    """Выдаёт участнику стартовый номер. Возвращает (номер, ошибка).
+
+    Пустой raw_number — выдать следующий свободный номер: конвейер Enter
+    на странице номеров не должен требовать ручного ввода.
+    """
+    raw = str(raw_number or '').strip()
     if not raw:
-        return None, 'Укажите номер'
-    try:
-        number = int(raw)
-    except ValueError:
-        return None, 'Номер должен быть числом'
-    if number < 1:
-        return None, 'Номер должен быть больше нуля'
+        number = _next_number(conn, cid)
+    else:
+        try:
+            number = int(raw)
+        except ValueError:
+            return None, 'Номер должен быть числом'
+        if number < 1:
+            return None, 'Номер должен быть больше нуля'
     row = conn.execute('SELECT id FROM participants WHERE competition_id = ? AND number = ? AND id != ?',
                        (cid, number, pid)).fetchone()
     if row:
@@ -191,6 +221,204 @@ def _issue_number(conn, cid, pid, raw_number):
     with conn:
         conn.execute('UPDATE participants SET number = ? WHERE id = ?', (number, pid))
     return number, None
+
+def _issue_numbers_bulk(conn, cid, pids=None):
+    """Выдаёт свободные номера по порядку участникам без номера.
+
+    pids — необязательный список ID в нужном порядке; без него берутся все
+    участники без номера (по ФИО, затем по ID). Занятые номера не
+    перезаписываются, участники с номером пропускаются.
+    Возвращает (выданные, пропущенные, ошибка).
+    """
+    if pids:
+        placeholders = ','.join('?' * len(pids))
+        rows = conn.execute(
+            'SELECT id, full_name, number FROM participants '
+            f'WHERE competition_id = ? AND id IN ({placeholders})', [cid] + list(pids)).fetchall()
+        order = {pid: i for i, pid in enumerate(pids)}
+        rows.sort(key=lambda r: order.get(r['id'], len(order)))
+    else:
+        rows = conn.execute(
+            'SELECT id, full_name, number FROM participants '
+            'WHERE competition_id = ? AND number IS NULL ORDER BY full_name, id', (cid,)).fetchall()
+    recipients = [r for r in rows if r['number'] is None]
+    skipped = [r for r in rows if r['number'] is not None]
+    if not recipients:
+        return [], skipped, None
+    used = {r[0] for r in conn.execute(
+        'SELECT number FROM participants WHERE competition_id = ? AND number IS NOT NULL',
+        (cid,)).fetchall()}
+    candidate = max(used) + 1 if used else 1
+    issued = []
+    with conn:
+        for person in recipients:
+            while candidate in used:
+                candidate += 1
+            conn.execute('UPDATE participants SET number = ? WHERE id = ?', (candidate, person['id']))
+            issued.append({'id': person['id'], 'full_name': person['full_name'], 'number': candidate})
+            used.add(candidate)
+            candidate += 1
+    return issued, skipped, None
+
+# ---------- C6: слияние дублей участников ----------
+
+_RACE_STATUS_RANK = {'ok': 4, 'dnf': 3, 'running': 2, 'dns': 1}
+
+
+def _race_score(conn, race):
+    """Насколько заезд «полнее»: статус, наличие финиша, число кругов."""
+    laps = _scalar(conn, 'SELECT COUNT(*) FROM laps WHERE race_id = ?', race['id']) or 0
+    return (_RACE_STATUS_RANK.get(race['status'], 1),
+            1 if race['finish_time'] else 0,
+            int(laps))
+
+
+def _merge_race_rows(conn, keep_id, first, second):
+    """Сливает два заезда одного участника в одном старте.
+
+    Круги, авто-отметки и отсечки переносятся на более полный заезд; при
+    совпадении номера круга сохраняется результат «сильнейшего» заезда.
+    Возвращает id оставшегося заезда.
+    """
+    if _race_score(conn, first) >= _race_score(conn, second):
+        target, other = first, second
+    else:
+        target, other = second, first
+    for table, key_cols in (
+            ('laps', ('lap_number',)),
+            ('auto_laps', ('lap_number',)),
+            ('race_splits', ('checkpoint_id', 'lap_number'))):
+        where = ' AND '.join(f'{c} = ?' for c in key_cols)
+        for row in conn.execute(f'SELECT * FROM {table} WHERE race_id = ?',
+                                (other['id'],)).fetchall():
+            clash = conn.execute(
+                f'SELECT 1 FROM {table} WHERE race_id = ? AND {where}',
+                [target['id']] + [row[c] for c in key_cols]).fetchone()
+            if clash:
+                conn.execute(f'DELETE FROM {table} WHERE id = ?', (row['id'],))
+            else:
+                conn.execute(f'UPDATE {table} SET race_id = ? WHERE id = ?',
+                             (target['id'], row['id']))
+    finish_time = target['finish_time'] or other['finish_time']
+    status = target['status']
+    if status == 'running' and finish_time:
+        status = 'ok'
+    starts = [t for t in (target['start_time'], other['start_time']) if t]
+    start_time = min(starts) if starts else target['start_time']
+    conn.execute(
+        'UPDATE races SET participant_id = ?, laps_total = ?, planned_laps = ?, '
+        'finish_time = ?, status = ?, laps_behind = ?, start_time = ? WHERE id = ?',
+        (keep_id,
+         max(target['laps_total'] or 0, other['laps_total'] or 0),
+         max(target['planned_laps'] or 0, other['planned_laps'] or 0),
+         finish_time, status,
+         max(target['laps_behind'] or 0, other['laps_behind'] or 0),
+         start_time, target['id']))
+    conn.execute('DELETE FROM races WHERE id = ?', (other['id'],))
+    return target['id']
+
+
+def _merge_participants(conn, cid, keep_id, drop_ids):
+    """Сливает записи-дубли в keep_id, не теряя историю заездов.
+
+    Переносит heat_participants, races, laps/auto_laps/race_splits,
+    регистрации и незаполненные поля; лишние записи удаляет. Всё — одной
+    транзакцией. Возвращает (ok, error, stats).
+    """
+    try:
+        keep_id = int(keep_id)
+    except (TypeError, ValueError):
+        return False, 'Не выбран участник, которого оставить', {}
+    drops_ids = sorted({int(x) for x in (drop_ids or []) if str(x).strip()} - {keep_id})
+    if not drops_ids:
+        return False, 'Для объединения нужно выбрать минимум две записи', {}
+    keep = conn.execute('SELECT * FROM participants WHERE id = ? AND competition_id = ?',
+                        (keep_id, cid)).fetchone()
+    if not keep:
+        return False, 'Участник, которого оставить, не найден', {}
+    ph = ','.join('?' * len(drops_ids))
+    drops = conn.execute(
+        f'SELECT * FROM participants WHERE competition_id = ? AND id IN ({ph}) ORDER BY id',
+        [cid] + drops_ids).fetchall()
+    if len(drops) != len(drops_ids):
+        return False, 'Некоторые выбранные участники не найдены', {}
+    stats = {'races_moved': 0, 'races_merged': 0, 'heats_moved': 0,
+             'laps_moved': 0, 'deleted': 0}
+    fill = {}
+    number = keep['number']
+    try:
+        with conn:
+            for drop in drops:
+                # 1. Состав стартов: объединяем статусы, сохраняя «active».
+                for hp in conn.execute(
+                        'SELECT heat_id, status, sort_order FROM heat_participants '
+                        'WHERE participant_id = ?', (drop['id'],)).fetchall():
+                    twin = conn.execute(
+                        'SELECT status, sort_order FROM heat_participants '
+                        'WHERE heat_id = ? AND participant_id = ?',
+                        (hp['heat_id'], keep_id)).fetchone()
+                    if twin:
+                        status = ('active' if 'active' in (twin['status'], hp['status'])
+                                  else (twin['status'] or hp['status']))
+                        orders = [o for o in (twin['sort_order'], hp['sort_order'])
+                                  if o is not None]
+                        conn.execute(
+                            'UPDATE heat_participants SET status = ?, sort_order = ? '
+                            'WHERE heat_id = ? AND participant_id = ?',
+                            (status, min(orders) if orders else None,
+                             hp['heat_id'], keep_id))
+                        conn.execute(
+                            'DELETE FROM heat_participants '
+                            'WHERE heat_id = ? AND participant_id = ?',
+                            (hp['heat_id'], drop['id']))
+                    else:
+                        conn.execute(
+                            'UPDATE heat_participants SET participant_id = ? '
+                            'WHERE heat_id = ? AND participant_id = ?',
+                            (keep_id, hp['heat_id'], drop['id']))
+                        stats['heats_moved'] += 1
+                # 2. Заезды: без заезда в этом старте — переносим, иначе сливаем.
+                for race in conn.execute(
+                        'SELECT * FROM races WHERE participant_id = ? ORDER BY id',
+                        (drop['id'],)).fetchall():
+                    twin = conn.execute(
+                        'SELECT * FROM races WHERE participant_id = ? AND heat_id IS ? '
+                        'ORDER BY id LIMIT 1', (keep_id, race['heat_id'])).fetchone()
+                    if twin:
+                        before = _scalar(conn, 'SELECT COUNT(*) FROM laps WHERE race_id = ?',
+                                         twin['id']) or 0
+                        _merge_race_rows(conn, keep_id, twin, race)
+                        after = _scalar(conn, 'SELECT COUNT(*) FROM laps WHERE race_id = ?',
+                                        twin['id']) or 0
+                        stats['laps_moved'] += max(0, int(after) - int(before))
+                        stats['races_merged'] += 1
+                    else:
+                        conn.execute('UPDATE races SET participant_id = ? WHERE id = ?',
+                                     (keep_id, race['id']))
+                        stats['races_moved'] += 1
+                # 3. Заявки и незаполненные поля оставляемого.
+                conn.execute('UPDATE registrations SET participant_id = ? WHERE participant_id = ?',
+                             (keep_id, drop['id']))
+                for field in ('birth_year', 'category_id', 'gender', 'city', 'team', 'phone'):
+                    if (keep[field] in (None, '') and drop[field] not in (None, '')
+                            and field not in fill):
+                        fill[field] = drop[field]
+                if number is None and drop['number'] is not None:
+                    number = drop['number']
+                fill['fee_paid'] = max(keep['fee_paid'] or 0, drop['fee_paid'] or 0,
+                                       fill.get('fee_paid', 0))
+                conn.execute('DELETE FROM participants WHERE id = ?', (drop['id'],))
+                stats['deleted'] += 1
+            if number is not None and number != keep['number']:
+                fill['number'] = number
+            if fill:
+                sets = ', '.join(f'{key} = ?' for key in fill)
+                conn.execute(f'UPDATE participants SET {sets} WHERE id = ?',
+                             list(fill.values()) + [keep_id])
+    except sqlite3.IntegrityError as ex:
+        return False, f'Не удалось объединить записи: {ex}', stats
+    return True, None, stats
+
 
 def _cat_genders(value):
     """Допустимые полы категории. Пусто — оба пола."""

@@ -2,6 +2,7 @@
 
 {% block title %}Старт — Хронометраж{% endblock %}
 {% block content %}
+{% set embed_q = {'embed': '1'} if request.args.get('embed') == '1' else {} %}
 <h2>Старт <small>— {{ competition.name }}</small></h2>
 
 {% if competition %}
@@ -21,7 +22,9 @@
                 <button type="button" class="ch-close" id="ch-close" title="Закрыть">✕</button>
             </div>
             <div class="ch-hint">
-                Категория участвует только в одном старте. Снятая галочка у участника — это DNS.
+                Категория участвует в одном старте.{% if split_heats %} Чтобы разбить группу
+                на два заезда, используйте блок «✂ Разделить группу» ниже.{% endif %}
+                Снятая галочка у участника — это DNS.
             </div>
         </div>
 
@@ -107,13 +110,69 @@
         {% endif %}
     </div>
 
+    {# C9: явное «разделить группу». Работает только с pending-стартом:
+       участники переносятся, поэтому пересечения в двух стартах не возникает. #}
+    {% if split_heats %}
+    <details class="split-heat" id="split-heat">
+        <summary class="ch-head">
+            <div class="ch-head-top">
+                <h3>✂ Разделить группу на два заезда <span class="ch-chip">часть — во второй старт</span></h3>
+            </div>
+            <div class="ch-hint">
+                Выберите старт и участников, которые поедут отдельным заездом.
+                Остальные останутся в исходном старте; один участник не может быть в двух стартах.
+            </div>
+        </summary>
+        <form method="post" action="{{ url_for('heat_split') }}" id="split-heat-form">
+            <div class="split-heat-body">
+                <div class="split-heat-row">
+                    <label class="ch-name">
+                        <span>Исходный старт</span>
+                        <select id="split-heat-select" name="heat_id">
+                            {% for sh in split_heats %}
+                            <option value="{{ sh.id }}">
+                                {{ sh.label }} · {{ sh.category_names }} · {{ sh.members|length }} уч.
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label class="ch-name">
+                        <span>Название нового старта</span>
+                        <input type="text" name="name" maxlength="120" autocomplete="off"
+                               placeholder="Старт №{{ next_heat_number }}">
+                    </label>
+                </div>
+                <div class="ch-people-head split-heat-search-row">
+                    <div class="ch-search">
+                        <input type="search" id="split-search" placeholder="Поиск по ФИО или номеру…" autocomplete="off">
+                    </div>
+                    <div class="ch-quick">
+                        <button type="button" class="btn-ghost" data-split-q="all">Все</button>
+                        <button type="button" class="btn-ghost" data-split-q="half">Половина</button>
+                        <button type="button" class="btn-ghost" data-split-q="none">Никого</button>
+                    </div>
+                </div>
+                <div id="split-people-list" class="ch-people-list"></div>
+            </div>
+            <div class="ch-foot">
+                <div class="ch-summary" id="split-summary"></div>
+                <div class="ch-actions">
+                    <button type="submit" class="ch-primary" id="split-btn" disabled>Создать второй старт</button>
+                </div>
+            </div>
+            <div id="split-selected"></div>
+        </form>
+    </details>
+    <script type="application/json" id="split-data">{{ split_heats|tojson }}</script>
+    {% endif %}
+
     <script type="application/json" id="ch-data">{{ heat_data|tojson }}</script>
 
     {% if race_format == 'itt' %}
         <div class="fmt-hint">
             🚴 <b>Раздельный старт</b>: участники стартуют по одному с интервалом {{ itt_interval }} с,
             порядок — по номерам. Старт отмечает стартовый судья на табло
-            <a href="{{ url_for('manual_page', mode='start') }}">«Хронометраж → Старт»</a>,
+            <a href="{{ url_for('manual_page', mode='start', **embed_q) }}">«Хронометраж → Старт»</a>,
             финиш — на странице «Хронометраж». У разделки один отрезок, круги не считаются.
         </div>
     {% endif %}
@@ -125,9 +184,33 @@
         </div>
     {% endif %}
 
+    {# C9: «потеряшки», которых не видно в стартах. Ссылки ведут в те же фильтры
+       списка участников (cat=0 / noheat=1), что использует «Готовность к старту». #}
+    {% if without_category or not_in_heats %}
+        <div class="no-num-hint races-gaps">
+            В стартах не видно:
+            {% if without_category %}
+                <a href="{{ url_for('participants_list', cid=competition.id, cat='0') }}"
+                   title="Участники без категории: в старт они не попадают">без категории: <b>{{ without_category }}</b></a>
+            {% endif %}
+            {% if without_category and not_in_heats %}<span class="races-gaps-sep">·</span>{% endif %}
+            {% if not_in_heats %}
+                <a href="{{ url_for('participants_list', cid=competition.id, noheat='1') }}"
+                   title="Нет активного участия в незавершённых стартах — тот же фильтр, что в «Готовности к старту»">без старта: <b>{{ not_in_heats }}</b></a>
+            {% endif %}
+            — назначьте категорию и соберите старт.
+        </div>
+    {% endif %}
+
 {# ==================== СПИСОК СТАРТОВ ==================== #}
-    <h3 style="margin-top:32px">Старты</h3>
-    <div id="heats-list" data-cid="{{ competition.id if competition else '' }}">
+    <div class="races-head-row">
+        <h3 style="margin-top:32px">Старты</h3>
+        {# B9: локальный индикатор связи именно для страницы стартов. #}
+        <span id="races-conn" class="races-conn is-ok" role="status" aria-live="polite"
+              title="Состояние автообновления списка стартов">● обновлено</span>
+    </div>
+    <div id="heats-list" data-cid="{{ competition.id if competition else '' }}"
+         data-now-ts="{{ now_ts }}">
         {% include '_heats_list.html' %}
     </div>
 {% else %}
@@ -358,11 +441,60 @@
     border-left:4px solid var(--warn-bright, #f59e0b);
 }
 .no-num-hint a { color:var(--run-text, #92400e); font-weight: 700; }
+.races-gaps a { text-decoration: underline; }
+.races-gaps-sep { margin: 0 4px; }
+
+/* C9: «Разделить группу» — отдельная карточка, не шторка создания старта,
+   поэтому на телефоне она остаётся в потоке страницы. */
+.split-heat {
+    background: var(--surface, #fff); border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .07);
+    margin-bottom: 24px;
+    border-left: 4px solid var(--ok, #16a34a);
+}
+.split-heat > summary { list-style: none; cursor: pointer; }
+.split-heat > summary::-webkit-details-marker { display: none; }
+.split-heat > summary .ch-head-top { margin-bottom: 0; }
+.split-heat > summary:hover h3 { color: var(--primary-hover, #1d4ed8); }
+.split-heat-body { padding: 12px 20px 4px; }
+.split-heat-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+.split-heat-row .ch-name { flex: 1 1 240px; }
+.split-heat-row select {
+    padding: 9px 12px; font-size: 15px; font-family: inherit;
+    border:1px solid var(--border-strong, #d1d5db); border-radius: 8px;
+    color: var(--text, #111827); background: var(--surface, #fff); max-width: 520px;
+}
+.split-heat-row input[type=text] {
+    padding: 9px 12px; font-size: 15px; font-family: inherit;
+    border:1px solid var(--border-strong, #d1d5db); border-radius: 8px;
+    color: var(--text, #111827); background: var(--surface, #fff); max-width: 460px;
+}
+/* на телефоне общий заголовок панели участников скрыт, а поиск и «Все/Половина»
+   нужны и здесь */
+.split-heat .ch-people-head { display: flex; }
+.split-heat .ch-people { padding: 0; }
+.split-heat .ch-people-list { max-height: 300px; }
+.split-heat-total { font-weight: 700; }
+.split-heat-search-row { margin-top: 12px; }
+.split-heat .ch-person input { width: 18px; height: 18px; }
+.split-heat .ch-foot { position: static; }
 .fmt-hint {
     margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;
     background:var(--ok-row-bg, #ecfdf5); color:var(--ok-text, #065f46); border-left:4px solid var(--ok-bright, #10b981);
 }
 .fmt-hint a { color:var(--ok-hover, #047857); font-weight: 700; }
+
+/* B9: состояние автообновления списка стартов — тонкая строка в шапке блока. */
+.races-head-row {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+}
+.races-conn {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12px; font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.races-conn.is-ok { color:var(--ok, #16a34a); }
+.races-conn.is-warn { color:var(--gap-text, #b45309); }
 
 .heat-card {
     background:var(--surface, #fff); border-radius: 8px;
@@ -446,6 +578,30 @@
 
 .heat-actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
+/* B12: обратный отсчёт до планового времени группового старта.
+   Живёт рядом с кнопкой ▶ СТАРТ; не мигает — tabular-nums. */
+.so-countdown {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin: 8px 0 2px;
+}
+.so-countdown-clock {
+    display: inline-flex; align-items: baseline;
+    font-size: 30px; font-weight: 800; line-height: 1.1;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+    color: var(--text, #111827);
+}
+.so-countdown-clock.is-soon { color: var(--run-text, #92400e); }
+.so-countdown-clock.is-go { color: var(--ok, #16a34a); }
+.so-countdown-plan { color: var(--text-2, #4b5563); font-size: 14px; font-variant-numeric: tabular-nums; }
+.so-countdown-note { color: var(--text-3, #6b7280); font-size: 13px; }
+.so-countdown-hint { display: block; margin-top: 2px; color: var(--text-3, #6b7280); }
+.heat-plan-fact {
+    color: var(--text-3, #6b7280); font-size: 13px;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.heat-plan-fact b.late { color: var(--danger, #dc2626); }
+.heat-plan-fact b.early { color: var(--ok, #16a34a); }
+
 /* список порядка участников разделки */
 .so { margin: 2px 0 4px; }
 .so-head {
@@ -498,6 +654,40 @@
 .so-status { font-size: 12px; font-weight: 600; }
 .so-status.ok { color:var(--ok-hover, #15803d); }
 .so-status.err { color:var(--danger-hover, #b91c1c); }
+
+/* B1: перестановка очереди стрелками (на тач drag&drop не работает). */
+.so-move { width: 66px; white-space: nowrap; }
+.so-move-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 24px; padding: 0; font-family: inherit;
+    font-size: 14px; line-height: 1; cursor: pointer;
+    border:1px solid var(--border-strong, #d1d5db); border-radius: 6px;
+    background:var(--surface, #fff); color:var(--text-2, #374151);
+}
+.so-move-btn + .so-move-btn { margin-left: 4px; }
+.so-move-btn:hover { background:var(--badge-neutral-bg, #f3f4f6); }
+.so-move-btn:active { background:var(--primary-soft, #eff6ff); border-color:var(--nav-link, #93c5fd); }
+.so-move-btn[disabled] { opacity: .4; cursor: default; }
+.so-reset-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.so-reset {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600;
+    border:1px solid var(--info-border, #bfdbfe); border-radius: 7px;
+    background:var(--primary-soft, #eff6ff); color:var(--primary-deep, #1e40af);
+    cursor: pointer; white-space: nowrap;
+}
+.so-reset:hover { background:var(--info-bg, #dbeafe); }
+/* «Не сохранено» после обрыва сети — заметно, пока порядок не отправлен повторно. */
+.so-retry {
+    padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700;
+    border:1px solid var(--err-border, #fca5a5); border-radius: 7px;
+    background:var(--err-row-bg, #fef2f2); color:var(--danger-hover, #b91c1c);
+    cursor: pointer; white-space: nowrap;
+}
+.so-retry[hidden] { display: none; }
+.so-retry:hover { background:var(--err-bg, #fee2e2); }
+.heat-start-edit { cursor: pointer; color: var(--primary, #2563eb); }
+.dnf-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 
 .so-table { width: 100%; border-collapse: collapse; }
 .so-table th {
@@ -718,12 +908,42 @@
     .so-start-at input { width: 100%; }
     .so-table td { padding: 4px 10px; }
 }
+
+/* B1/B2: тач-цели судьи на старте — только на сенсорных экранах (pointer: coarse).
+   Десктопный вид не меняется. .so-dns/.so-undns уже покрыты base.html. */
+@media (pointer: coarse) {
+    /* ручка drag&drop на тач мертва и занимает место в строке */
+    .so-handle { display: none; }
+    .heat-body td.so-drag, .so-table .so-drag-head { display: none; }
+
+    .collapse-btn,
+    .heat-startlist,
+    .so-key,
+    .so-reset,
+    .so-move-btn,
+    .heat-start-edit,
+    .dnf-check {
+        min-height: 44px; min-width: 44px;
+    }
+    .heat-startlist,
+    .heat-start-edit,
+    .dnf-check { display: inline-flex; align-items: center; }
+    .heat-start-edit,
+    .dnf-check { justify-content: center; }
+    .so-move-btn { width: 44px; height: 44px; font-size: 20px; }
+    .so-move-btn + .so-move-btn { margin-left: 6px; }
+    .so-move { width: auto; }
+    .dnf-check input[type=checkbox] { width: 24px; height: 24px; }
+}
 </style>
 
 <script>
 /* Единое округление таймеров — static/timers.js (Math.round, как на сервере). */
 function tick() {
+    if (document.hidden) return;  // в фоне не жжём батарею и не сигналим
     ChronoTimers.tickAll(document);
+    // B12: обратный отсчёт до планового старта группового заезда
+    ChronoTimers.tickCountdowns(document);
 }
 setInterval(tick, 200);
 tick();
@@ -1321,6 +1541,134 @@ function initCreateHeat() {
     render();
 }
 
+/* ====== C9: разделение группы на два заезда ====== */
+function initSplitHeat() {
+    const dataEl = document.getElementById('split-data');
+    const form = document.getElementById('split-heat-form');
+    if (!dataEl || !form) return;
+
+    let heats;
+    try { heats = JSON.parse(dataEl.textContent) || []; } catch (e) { return; }
+    if (!Array.isArray(heats) || !heats.length) return;
+
+    const select = document.getElementById('split-heat-select');
+    const peopleList = document.getElementById('split-people-list');
+    const summaryEl = document.getElementById('split-summary');
+    const selectedBox = document.getElementById('split-selected');
+    const searchInput = document.getElementById('split-search');
+    const btn = document.getElementById('split-btn');
+    if (!select || !peopleList || !summaryEl || !selectedBox || !btn) return;
+
+    const selected = new Set();
+    let query = '';
+    const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е');
+
+    function current() {
+        return heats.find(h => String(h.id) === String(select.value)) || heats[0];
+    }
+    function matches(p) {
+        if (!query) return true;
+        return norm(p.name).indexOf(query) >= 0 || String(p.number).indexOf(query) >= 0;
+    }
+
+    function renderPeople() {
+        peopleList.innerHTML = '';
+        const heat = current();
+        if (!heat) return;
+        const shown = heat.members.filter(matches);
+        shown.forEach(p => {
+            const row = document.createElement('label');
+            row.className = 'ch-person' + (selected.has(p.id) ? '' : ' off');
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = selected.has(p.id);
+            cb.addEventListener('change', () => {
+                if (cb.checked) selected.add(p.id); else selected.delete(p.id);
+                row.classList.toggle('off', !cb.checked);
+                renderSummary();
+            });
+
+            const num = document.createElement('span');
+            num.className = 'num';
+            num.textContent = '№ ' + p.number;
+
+            const name = document.createElement('span');
+            name.className = 'name';
+            name.textContent = p.name;
+            if (p.category) {
+                const meta = document.createElement('small');
+                meta.textContent = ' ' + p.category;
+                name.appendChild(meta);
+            }
+
+            row.append(cb, num, name);
+            peopleList.appendChild(row);
+        });
+
+        if (!shown.length) {
+            const empty = document.createElement('div');
+            empty.className = 'ch-empty';
+            empty.textContent = heat.members.length
+                ? 'Никого не найдено по поиску.'
+                : 'В этом старте нет активных участников для разделения.';
+            peopleList.appendChild(empty);
+        }
+    }
+
+    function renderSummary() {
+        const heat = current();
+        const total = heat ? heat.members.length : 0;
+        const picked = selected.size;
+        summaryEl.innerHTML =
+            'В новый старт: <b>' + picked + '</b>' +
+            ' · останется в исходном: <b>' + Math.max(0, total - picked) + '</b>' +
+            ' из ' + total;
+        btn.disabled = picked === 0 || picked >= total;
+        selectedBox.innerHTML = '';
+        selected.forEach(id => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'participant_ids';
+            input.value = id;
+            selectedBox.appendChild(input);
+        });
+    }
+
+    function render() { renderPeople(); renderSummary(); }
+
+    select.addEventListener('change', () => {
+        selected.clear();
+        render();
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            query = norm(searchInput.value.trim());
+            renderPeople();
+        });
+    }
+
+    document.querySelectorAll('#split-heat-form [data-split-q]').forEach(button => {
+        button.addEventListener('click', () => {
+            const heat = current();
+            if (!heat) return;
+            const mode = button.dataset.splitQ;
+            selected.clear();
+            if (mode === 'all') {
+                heat.members.forEach(p => selected.add(p.id));
+            } else if (mode === 'half') {
+                const half = Math.floor(heat.members.length / 2);
+                heat.members.slice(0, Math.max(1, half)).forEach(p => selected.add(p.id));
+            }
+            render();
+        });
+    });
+
+    // action формы один для всех стартов: исходный старт уходит полем heat_id
+    render();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.heat-card').forEach(card => {
         const hid = card.dataset.hid;
@@ -1331,6 +1679,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     initCreateHeat();
+    initSplitHeat();
 });
 </script>
 
@@ -1340,8 +1689,54 @@ document.addEventListener('DOMContentLoaded', () => {
     const box = document.getElementById('heats-list');
     if (!box) return;
     const cid = box.dataset.cid;
+    // фрагмент автообновления рендерит ссылки протокола; без embed он потеряет
+    // режим встраивания, и в APK появится полная шапка сайта
+    const EMBED = {{ 'true' if embed_q else 'false' }};
+    // B12: серверное время страницы — сразу задаём offset для отсчёта
+    if (box.dataset.nowTs) ChronoTimers.setServerOffset(parseFloat(box.dataset.nowTs));
     let last = box.innerHTML.trim();
     let busy = false;
+
+    // B9: индикатор связи и «данные устарели». Отметка ставится только после
+    // УСПЕШНОГО ответа: если fetch упал, судья видит, что данные не обновляются,
+    // а не «● обновлено» при мёртвой сети.
+    const conn = document.getElementById('races-conn');
+    // страница только что отрисована сервером — это и есть успешное обновление
+    let lastOkAt = Date.now();
+    let lastFailed = false;   // последняя попытка обновления не удалась
+
+    function fmtClock(ts) {
+        var d = new Date(ts);
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function updateConn() {
+        if (!conn) return;
+        var offline = navigator.onLine === false;
+        if (offline || lastFailed) {
+            var age = lastOkAt ? Math.max(0, Math.round((Date.now() - lastOkAt) / 1000)) : null;
+            conn.textContent = '⚠ нет связи, данные устарели ' + (age === null ? '—' : age + ' с');
+            conn.className = 'races-conn is-warn';
+            conn.title = offline ? 'Браузер сообщает, что сети нет'
+                                 : 'Последнее автообновление не удалось';
+        } else {
+            conn.textContent = '● обновлено ' + (lastOkAt ? fmtClock(lastOkAt) : '—:—:—');
+            conn.className = 'races-conn is-ok';
+            conn.title = 'Список стартов обновляется автоматически каждые 4 секунды';
+        }
+    }
+
+    function markOk() {
+        lastOkAt = Date.now();
+        lastFailed = false;
+        updateConn();
+    }
+
+    function markFail() {
+        lastFailed = true;
+        updateConn();
+    }
 
     function applyCollapsed() {
         box.querySelectorAll('.heat-card').forEach(card => {
@@ -1363,17 +1758,40 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!force && document.activeElement && document.activeElement.closest('#heats-list')) return;
         busy = true;
         try {
-            const resp = await fetch('/races/data' + (cid ? '?cid=' + encodeURIComponent(cid) : ''), { cache: 'no-store' });
-            if (!resp.ok) return;
-            const html = (await resp.text()).trim();
-            if (html === last) return;
+            // format=json: фрагмент + серверное now_ts (B12). Форма HTML-ответа
+            // по умолчанию не меняется — её используют другие потребители.
+            const params = ['format=json'];
+            if (cid) params.push('cid=' + encodeURIComponent(cid));
+            if (EMBED) params.push('embed=1');
+            const resp = await fetch('/races/data?' + params.join('&'), { cache: 'no-store' });
+            if (!resp.ok) { markFail(); return; }
+            const data = await resp.json();
+            if (!data || !data.ok) { markFail(); return; }
+            markOk();
+            // offset обновляем при каждом опросе: часы телефона могут уходить
+            if (data.now_ts) ChronoTimers.setServerOffset(data.now_ts);
+            const html = (data.html || '').trim();
+            if (!html || html === last) return;
             last = html;
+            // B1: порядок, который не удалось сохранить (обрыв сети), нельзя
+            // молча затирать серверным: удерживаем строки этого старта локально,
+            // пока судья не нажмёт «↻ Повторить».
+            const unsaved = {};
+            box.querySelectorAll('.so[data-unsaved="1"]').forEach(so => {
+                const clone = so.cloneNode(true);
+                clone.removeAttribute('data-bound');
+                unsaved[so.dataset.hid] = clone;
+            });
             const openDetails = [];
             box.querySelectorAll('.heat-card details[data-detail-key][open]').forEach(d => {
                 const card = d.closest('.heat-card');
                 if (card) openDetails.push(card.dataset.hid + ':' + d.dataset.detailKey);
             });
             box.innerHTML = html;
+            Object.keys(unsaved).forEach(hid => {
+                const fresh = box.querySelector('.so[data-hid="' + hid + '"]');
+                if (fresh && fresh.parentNode) fresh.parentNode.replaceChild(unsaved[hid], fresh);
+            });
             applyCollapsed();
             // Возвращаем раскрытые спойлеры: иначе «Параметры старта»
             // и «Добавить участника» закрывались каждые 4 секунды.
@@ -1390,7 +1808,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof window.initHeatAutosave === 'function') window.initHeatAutosave();
             if (typeof tick === 'function') tick();
         } catch (e) {
-            /* нет связи — ждём следующего опроса */
+            // B9: раньше ошибка глоталась молча и судья считал, что всё синхронно.
+            markFail();
         } finally {
             busy = false;
         }
@@ -1398,7 +1817,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.__refreshHeats = function () { refresh(true); };
     setInterval(refresh, 4000);
+    setInterval(updateConn, 1000);
+    updateConn();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    // B9: связь вернулась — обновляем без перезагрузки страницы.
+    window.addEventListener('online', () => { updateConn(); refresh(true); });
+    window.addEventListener('offline', markFail);
 })();
 </script>
 
@@ -1419,23 +1843,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
         var body = box.querySelector('.so-body');
         if (!body) return;
-        var status = box.querySelector('.so-status');
         var interval = parseInt(box.dataset.interval, 10) || 30;
         var isItt = box.dataset.format !== 'mass';
         var dragRow = null;
         var orderBefore = '';
+        var retryBtn = box.querySelector('.so-retry');
+        var saveSeq = 0;   // защита от устаревших ответов при быстрых тапах
+        var saveInFlight = false;
+        var pendingSave = false;
+
+        // Автообновление может заменить узел .so, сохранив локальный порядок
+        // (data-unsaved). Поэтому статус/кнопку ищем в актуальном DOM, а не в
+        // замкнутой ссылке: иначе «не сохранено» осталось бы на отсоединённом узле.
+        function soNow() {
+            return document.querySelector('.so[data-hid="' + box.dataset.hid + '"]') || box;
+        }
 
         function setStatus(text, kind) {
-            if (!status) return;
-            status.textContent = text || '';
-            status.className = 'so-status ' + (kind || '');
+            var el = soNow().querySelector('.so-status');
+            if (!el) return;
+            el.textContent = text || '';
+            el.className = 'so-status ' + (kind || '');
             if (kind === 'ok') {
                 clearTimeout(box._statusTimer);
                 box._statusTimer = setTimeout(function () {
-                    status.textContent = '';
-                    status.className = 'so-status';
+                    var now = soNow().querySelector('.so-status');
+                    if (!now) return;
+                    now.textContent = '';
+                    now.className = 'so-status';
                 }, 2500);
             }
+        }
+
+        // B1: несохранённый порядок живёт в DOM и переживает автообновление.
+        function setUnsaved(on, showRetry) {
+            var el = soNow();
+            if (on) el.dataset.unsaved = '1';
+            else delete el.dataset.unsaved;
+            var retry = el.querySelector('.so-retry');
+            if (retry) retry.hidden = !(on && showRetry !== false);
         }
 
         // DNS: вернуть участника в старт или отметить его до старта
@@ -1462,21 +1908,57 @@ document.addEventListener('DOMContentLoaded', () => {
               });
         }
 
+        // Кого именно отмечаем: номер и ФИО из строки таблицы старта.
+        // При 100 участниках подтверждение без имени — риск снять не того.
+        function rowWho(btn) {
+            var tr = btn.closest ? btn.closest('tr') : null;
+            if (!tr) return '';
+            var numEl = tr.querySelector('td[data-label="Номер"]');
+            var nameEl = tr.querySelector('.so-name');
+            var num = numEl ? numEl.textContent.replace(/\s+/g, ' ').trim() : '';
+            var name = '';
+            if (nameEl) {
+                var textNode = nameEl.firstChild;
+                name = (textNode && textNode.nodeType === 3 ? textNode.textContent : nameEl.textContent)
+                    .replace(/\s+/g, ' ').trim();
+            }
+            return (num ? '№' + num + ' ' : '') + name;
+        }
+
         box.addEventListener('click', async function (e) {
             var target = e.target && e.target.closest ? e.target : null;
             if (!target) return;
+            // B1: стрелки порядка — обычный тап, без drag&drop и без confirm.
+            var moveBtn = target.closest('.so-move-btn');
+            if (moveBtn) {
+                e.preventDefault();
+                if (moveBtn.disabled) return;
+                moveRowBy(moveBtn);
+                return;
+            }
             var undnsBtn = target.closest('.so-undns');
             if (undnsBtn) {
                 e.preventDefault();
+                var whoBack = rowWho(undnsBtn);
+                if (typeof window.uiConfirm === 'function') {
+                    var okBack = await window.uiConfirm(
+                        whoBack ? ('Вернуть в старт ' + whoBack + '?')
+                                : 'Вернуть участника в старт?',
+                        { okText: 'Вернуть' });
+                    if (!okBack) return;
+                }
                 postRowAction(undnsBtn, 'undns', 'Возвращён в старт');
                 return;
             }
             var dnsBtn = target.closest('.so-dns');
             if (dnsBtn) {
                 e.preventDefault();
+                var who = rowWho(dnsBtn);
                 if (typeof window.uiConfirm === 'function') {
-                    var ok = await window.uiConfirm('Отметить участника как DNS? Он не выйдет на старт.',
-                                                    { okText: 'DNS', danger: true });
+                    var ok = await window.uiConfirm(
+                        who ? ('Отметить DNS: ' + who + '? Участник не выйдет на старт.')
+                            : 'Отметить участника как DNS? Он не выйдет на старт.',
+                        { okText: 'DNS', danger: true });
                     if (!ok) return;
                 }
                 postRowAction(dnsBtn, 'set_dns', 'Отмечен DNS');
@@ -1518,24 +2000,86 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        // Быстрые тапы по стрелкам: пока запрос в пути, копим только последний
+        // порядок — иначе ответы могут прийти на сервер в обратном порядке.
         function saveOrder() {
+            if (saveInFlight) { pendingSave = true; return; }
+            postOrder();
+        }
+
+        function postOrder() {
             var ids = waitingRows().map(function (r) { return r.dataset.pid; });
             if (!ids.length) return;
+            saveInFlight = true;
             var fd = new FormData();
             fd.append('order', ids.join(','));
             setStatus('Сохраняем…', '');
+            // пока сервер не подтвердил порядок, строки нельзя перерисовывать:
+            // refresh() удержит их, даже если ответ задержится дольше __soBusy
+            setUnsaved(true, false);
+            window.__soBusy = Date.now() + 6000;   // не даём refresh() перебить порядок
+            var seq = ++saveSeq;
             fetch('/heats/' + box.dataset.hid + '/order', {
                 method: 'POST', body: fd, cache: 'no-store',
                 headers: { 'X-Requested-With': 'fetch' }
-            }).then(function (r) { return r.json(); })
-              .then(function (data) {
-                  if (!data.ok) throw new Error(data.message || 'Ошибка');
-                  refreshNumbers();
-                  setStatus('Порядок сохранён', 'ok');
-              })
-              .catch(function (err) {
-                  setStatus('Не удалось сохранить: ' + (err.message || 'нет связи'), 'err');
-              });
+            }).then(function (r) {
+                return r.json().then(function (data) {
+                    return { ok: r.ok, data: data };
+                });
+            }).then(function (res) {
+                if (seq !== saveSeq) return;   // ответ устарел: уже есть новый порядок
+                if (!res.ok || !res.data || !res.data.ok) {
+                    // Сервер отклонил (например, участник уже стартовал): локальный
+                    // порядок всё равно невозможен — синхронизируемся с сервером.
+                    setUnsaved(false);
+                    setStatus('⚠ ' + ((res.data && res.data.message) || 'Не удалось сохранить'), 'err');
+                    if (typeof window.__refreshHeats === 'function') window.__refreshHeats();
+                    return;
+                }
+                setUnsaved(false);
+                refreshNumbers();
+                setStatus('Порядок сохранён', 'ok');
+            }).catch(function () {
+                // B1: обрыв сети — НЕ откатываем порядок, показываем «не сохранено»
+                // и кнопку «Повторить»; refresh() сохранит эти строки в DOM.
+                if (seq !== saveSeq) return;
+                setUnsaved(true);
+                setStatus('⚠ Не сохранено — повторить', 'err');
+            }).finally(function () {
+                saveInFlight = false;
+                if (pendingSave) {
+                    pendingSave = false;
+                    saveOrder();
+                }
+            });
+        }
+
+        // B1: перестановка пальцем. Двигаем только среди ожидающих (waiting),
+        // DNS и уже стартовавшие строки не трогаем; отправляем полный порядок.
+        function updateMoveButtons() {
+            var rows = waitingRows();
+            rows.forEach(function (r, i) {
+                var up = r.querySelector('.so-move-up');
+                var down = r.querySelector('.so-move-down');
+                if (up) up.disabled = i === 0;
+                if (down) down.disabled = i === rows.length - 1;
+            });
+        }
+
+        function moveRowBy(btn) {
+            var row = btn.closest('tr.so-row');
+            if (!row || row.dataset.status !== 'waiting') return;
+            var rows = waitingRows();
+            var idx = rows.indexOf(row);
+            if (idx < 0) return;
+            var j = btn.dataset.dir === 'up' ? idx - 1 : idx + 1;
+            if (j < 0 || j >= rows.length) return;
+            var other = rows[j];
+            if (btn.dataset.dir === 'up') body.insertBefore(row, other);
+            else body.insertBefore(row, other.nextSibling);
+            refreshNumbers();
+            updateMoveButtons();
+            saveOrder();
         }
 
         body.querySelectorAll('.so-handle').forEach(function (handle) {
@@ -1569,6 +2113,38 @@ document.addEventListener('DOMContentLoaded', () => {
             body.insertBefore(dragRow, after ? target.nextSibling : target);
         });
         body.addEventListener('drop', function (e) { e.preventDefault(); });
+
+        // B1: повторная отправка удержанного порядка после обрыва сети.
+        if (retryBtn) {
+            retryBtn.addEventListener('click', function () { saveOrder(); });
+        }
+
+        // B1: «↺ По номеру» / «↺ По группе» — сброс ручного порядка на сервере.
+        box.querySelectorAll('.so-reset').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                var fd = new FormData();
+                fd.append('mode', btn.dataset.mode || 'number');
+                setStatus('Сбрасываем порядок…', '');
+                window.__soBusy = Date.now() + 6000;
+                fetch('/heats/' + box.dataset.hid + '/reset_order', {
+                    method: 'POST', body: fd, cache: 'no-store',
+                    headers: { 'X-Requested-With': 'fetch' }
+                }).then(function (r) { return r.json(); })
+                  .then(function (data) {
+                      if (!data || !data.ok) {
+                          setStatus('⚠ ' + ((data && data.message) || 'Не удалось сбросить'), 'err');
+                          return;
+                      }
+                      setUnsaved(false);
+                      setStatus('Порядок сброшен', 'ok');
+                      if (typeof window.__refreshHeats === 'function') window.__refreshHeats();
+                  })
+                  .catch(function () {
+                      setStatus('⚠ Нет связи — порядок не сброшен', 'err');
+                  });
+            });
+        });
 
         function currentSpec() {
             return [...box.querySelectorAll('.so-key')].map(function (b) {
@@ -1647,6 +2223,8 @@ document.addEventListener('DOMContentLoaded', () => {
                   .catch(function (err) { setStatus('Ошибка: ' + (err.message || 'нет связи'), 'err'); });
             });
         }
+
+        updateMoveButtons();
     }
 
     window.initStartOrder = function () {

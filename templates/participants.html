@@ -52,8 +52,12 @@
         Пока их нет, регистрировать участников некуда.
     </div>
 {% else %}
-<section class="add-panel" id="add-panel" hidden>
-    <form method="post" action="{{ url_for('participant_add', cid=competition.id) }}" class="add-form">
+<section class="add-panel" id="add-panel" {% if not add_open %}hidden{% endif %}>
+    <form method="post" action="{{ url_for('participant_add', cid=competition.id) }}"
+          class="add-form" id="add-form" data-enter-nav="1"
+          data-competition-id="{{ competition.id }}">
+        <input type="hidden" name="back" value="{{ qs }}">
+        <input type="hidden" name="q" value="{{ q }}">
         <div class="add-grid">
             <label>
                 <span>Номер на старте</span>
@@ -100,8 +104,12 @@
             </label>
         </div>
         <div class="add-actions">
-            <button type="submit" class="btn btn-primary">Добавить</button>
+            <button type="submit" name="add_mode" value="more" class="btn btn-primary"
+                    title="Сохранить и сразу ввести следующего (Ctrl+Enter)">Добавить и ещё</button>
+            <button type="submit" name="add_mode" value="close" class="btn-ghost"
+                    title="Сохранить и закрыть панель">Добавить и закрыть</button>
             <button type="button" class="btn-ghost" id="cancel-add">Отмена</button>
+            <small class="add-hint">Enter — следующее поле, Ctrl+Enter — сохранить и продолжить</small>
         </div>
     </form>
 </section>
@@ -109,10 +117,11 @@
 
 <section class="controls-card">
     <div class="search-row">
-        <input type="text" id="fio-filter"
+        <input type="text" id="fio-filter" name="q" form="filters-form"
                value="{{ q }}" placeholder="Номер или ФИО"
                autocomplete="off" spellcheck="false"
-               aria-label="Поиск по номеру или ФИО" aria-controls="participants-table">
+               aria-label="Поиск по номеру или ФИО" aria-controls="participants-table"
+               title="Enter — искать по всем страницам">
         <button type="button" id="fio-clear" class="clear-btn" hidden>✕ Сбросить</button>
         <span id="fio-count" class="filter-count" aria-live="polite"></span>
         <button type="button" class="mobile-filter-btn" id="mobile-filters-toggle" aria-expanded="false">
@@ -121,6 +130,7 @@
     </div>
 
     <form method="get" class="filters-bar" id="filters-form">
+        <input type="hidden" name="per" value="{{ per }}">
         <label class="f-item">
             <span>Категория</span>
             <select name="cat">
@@ -171,6 +181,14 @@
         <button type="submit" name="bulk" value="city">Задать город</button>
         <input type="text" name="bulk_team" placeholder="Команда">
         <button type="submit" name="bulk" value="team">Задать команду</button>
+        <select name="bulk_keep" id="bulk-keep"
+                title="Кого оставить при объединении дублей">
+            <option value="">— оставить самую раннюю —</option>
+        </select>
+        <button type="submit" name="bulk" value="merge"
+                title="Перенести заезды, круги и отметки на оставляемую запись, лишние удалить">
+            Объединить дубли
+        </button>
         <button type="submit" name="bulk" value="delete" class="danger">Удалить</button>
     </div>
 </form>
@@ -184,7 +202,8 @@
     <input type="hidden" name="back" value="{{ qs }}">
 
     <div class="tw">
-    <table id="participants-table" class="data-table">
+    <table id="participants-table" class="data-table"
+           data-paged="{{ '1' if pages > 1 else '' }}">
         <thead>
             <tr>
                 <th style="width:34px"><input type="checkbox" id="sel-all" form="bulk-form" title="Выбрать все"></th>
@@ -276,52 +295,23 @@
     </table>
     </div>
 
-    {# компактный список для телефона; на ПК скрыт #}
-    <div class="m-part-list" id="m-part-list">
-        {% for p in participants %}
-        <div class="m-person {{ 'm-row-mismatch' if p.id in mismatch_reasons }}"
-             data-pid="{{ p.id }}"
-             data-number="{{ p.number or '' }}"
-             data-name="{{ p.full_name|e }}"
-             data-year="{{ p.birth_year or '' }}"
-             data-gender="{{ p.gender }}"
-             data-cat-id="{{ p.category_id or '' }}"
-             data-cat-name="{{ p.category_name or '' }}"
-             data-city="{{ p.city or '' }}"
-             data-team="{{ p.team or '' }}"
-             data-fee="{{ 1 if p.fee_paid else 0 }}"
-             data-rating="{{ ratings.get(p.id, 0) }}"
-             data-del-url="{{ url_for('participant_delete', pid=p.id) }}"
-             role="button"
-             tabindex="0"
-             aria-label="Участник {{ p.full_name|e }}">
-            <span class="m-bib {{ 'missing' if not p.number }}">{{ p.number or '—' }}</span>
-            <span class="m-person-main">
-                <span class="m-person-name">{{ p.full_name }}</span>
-                <span class="m-person-meta">
-                    {% if p.category_name %}
-                        <span class="m-cat">{{ p.category_name }}</span>
-                    {% else %}
-                        <span class="m-cat muted">Без категории</span>
-                    {% endif %}
-                    {% if p.birth_year %}<span>{{ p.birth_year }}</span>{% endif %}
-                    <span>{{ 'М' if p.gender == 'M' else 'Ж' }}</span>
-                    {% if not p.number %}<span class="m-warn">без номера</span>{% endif %}
-                </span>
-                <span class="m-person-sub">
-                    {% if rating_column %}<span>Рейтинг {{ ratings.get(p.id, 0)|int }}</span>{% endif %}
-                    <span class="{{ 'm-paid' if p.fee_paid else 'm-unpaid' }}">
-                        {{ 'Взнос оплачен' if p.fee_paid else 'Взнос не отмечен' }}
-                    </span>
-                    {% if p.id in mismatch_reasons %}<span class="m-warn">⚠ категория</span>{% endif %}
-                </span>
-            </span>
-            <button type="button" class="m-row-more"
-                    data-mobile-person="{{ p.id }}"
-                    aria-label="Действия с участником {{ p.full_name|e }}">⋯</button>
-        </div>
-        {% endfor %}
-    </div>
+    {# компактный список для телефона; на ПК скрыт.
+       Карточки строит script ниже из строк таблицы — в ответе нет второй копии списка. #}
+    <div class="m-part-list" id="m-part-list"></div>
+
+    {# пагинация: работает и на ПК, и на телефоне; сохраняет фильтры, сортировку и размер #}
+    <nav class="pager" id="participants-pager" aria-label="Страницы участников">
+        <span class="pager-per">На странице:
+            {% for n in pager.per_options %}
+                {% if n == per %}<b class="is-current">{{ n }}</b>{% else %}<a href="{{ pager.per_urls[n] }}">{{ n }}</a>{% endif %}
+            {% endfor %}
+        </span>
+        {% if pages > 1 %}
+            {% if pager.prev %}<a class="btn btn-ghost btn-sm" href="{{ pager.prev }}" rel="prev">← Назад</a>{% endif %}
+            <span class="pager-info">страница {{ page }} из {{ pages }} · найдено {{ shown }}</span>
+            {% if pager.next %}<a class="btn btn-ghost btn-sm" href="{{ pager.next }}" rel="next">Вперёд →</a>{% endif %}
+        {% endif %}
+    </nav>
 
     {# город и команда — в окошке, чтобы таблица была компактной #}
     {% for p in participants %}
@@ -409,8 +399,119 @@
     <a href="#" id="fio-empty-clear" class="link">Сбросить фильтр</a>.
 </div>
 {% else %}
-<div class="empty">Пока нет участников. Добавьте первого или импортируйте из Excel.</div>
+    {% if q or filters.cat or filters.city or filters.team or filters.gender
+          or filters.year1 or filters.nonum or filters.noheat or filters.mismatch %}
+        <div class="empty">
+            По выбранным фильтрам участников нет.
+            <a class="link" href="{{ url_for('participants_list', cid=competition.id) }}">Сбросить фильтры</a>.
+        </div>
+    {% else %}
+        <div class="empty">Пока нет участников. Добавьте первого или импортируйте из Excel.</div>
+    {% endif %}
 {% endif %}
+
+<script>
+/* C4: один источник разметки — таблица. Мобильные карточки собираем из её строк
+   только на узком экране, поэтому в ответе нет второй копии списка. */
+(function () {
+    const list = document.getElementById('m-part-list');
+    const table = document.getElementById('participants-table');
+    if (!list || !table) return;
+    const mq = window.matchMedia('(max-width: 900px)');
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function build() {
+        if (list.dataset.built === '1') return;
+        list.dataset.built = '1';
+        const frag = document.createDocumentFragment();
+        table.querySelectorAll('tbody tr.part-row').forEach((row) => {
+            const pid = row.dataset.pid;
+            const field = (name) => row.querySelector('[name="' + name + '_' + pid + '"]');
+            const val = (name) => { const f = field(name); return f ? f.value : ''; };
+            const number = val('number');
+            const name = val('full_name');
+            const year = val('birth_year');
+            const gender = val('gender');
+            const catSel = field('category_id');
+            const catId = catSel ? catSel.value : '';
+            const catName = catId && catSel.selectedIndex >= 0
+                ? (catSel.options[catSel.selectedIndex].textContent || '').trim()
+                : '';
+            const fee = field('fee_paid');
+            const ratingEl = row.querySelector('.part-rating');
+            const rating = ratingEl ? ratingEl.textContent.trim() : null;
+            const delBtn = row.querySelector('.del-btn');
+            const mismatch = row.classList.contains('row-mismatch');
+            const modal = document.querySelector('.part-modal[data-for="' + pid + '"]');
+            const modalVal = (fname) => {
+                const f = modal ? modal.querySelector('[name="' + fname + '_' + pid + '"]') : null;
+                return f ? f.value : '';
+            };
+
+            const card = el('div', 'm-person' + (mismatch ? ' m-row-mismatch' : ''));
+            card.dataset.pid = pid;
+            card.dataset.number = number;
+            card.dataset.name = name;
+            card.dataset.year = year;
+            card.dataset.gender = gender;
+            card.dataset.catId = catId;
+            card.dataset.catName = catName;
+            card.dataset.city = modalVal('city');
+            card.dataset.team = modalVal('team');
+            card.dataset.fee = fee && fee.checked ? '1' : '0';
+            card.dataset.rating = rating || '0';
+            card.dataset.delUrl = delBtn ? (delBtn.dataset.delUrl || '') : '';
+            card.setAttribute('role', 'button');
+            card.setAttribute('tabindex', '0');
+            card.setAttribute('aria-label', 'Участник ' + name);
+
+            const bib = el('span', 'm-bib' + (number ? '' : ' missing'), number || '—');
+            const main = el('span', 'm-person-main');
+            main.appendChild(el('span', 'm-person-name', name));
+
+            const meta = el('span', 'm-person-meta');
+            meta.appendChild(el('span', 'm-cat' + (catName ? '' : ' muted'),
+                                catName || 'Без категории'));
+            if (year) meta.appendChild(el('span', '', year));
+            meta.appendChild(el('span', '', gender === 'F' ? 'Ж' : 'М'));
+            if (!number) meta.appendChild(el('span', 'm-warn', 'без номера'));
+            main.appendChild(meta);
+
+            const sub = el('span', 'm-person-sub');
+            if (rating !== null) sub.appendChild(el('span', '', 'Рейтинг ' + rating));
+            const feeOn = card.dataset.fee === '1';
+            sub.appendChild(el('span', feeOn ? 'm-paid' : 'm-unpaid',
+                                feeOn ? 'Взнос оплачен' : 'Взнос не отмечен'));
+            if (mismatch) sub.appendChild(el('span', 'm-warn', '⚠ категория'));
+            main.appendChild(sub);
+
+            const more = el('button', 'm-row-more', '⋯');
+            more.type = 'button';
+            more.dataset.mobilePerson = pid;
+            more.setAttribute('aria-label', 'Действия с участником ' + name);
+
+            card.appendChild(bib);
+            card.appendChild(main);
+            card.appendChild(more);
+            frag.appendChild(card);
+        });
+        list.appendChild(frag);
+        document.body.classList.add('m-cards');
+    }
+
+    if (mq.matches) {
+        build();
+    } else if (mq.addEventListener) {
+        mq.addEventListener('change', (e) => { if (e.matches) build(); });
+    }
+})();
+</script>
 
 <div class="toolbar" style="margin-top:16px">
     <a href="{{ url_for('categories_list', cid=competition.id) }}" class="link">Категории →</a>
@@ -449,8 +550,21 @@
 .add-grid label small { color:var(--text-4, #9ca3af); font-size: 11px; }
 .add-grid input, .add-grid select { font-size: 14px; padding: 8px 10px; }
 .add-grid .req { color:var(--danger, #dc2626); }
-.add-actions { display: flex; gap: 10px; margin-top: 14px; }
+.add-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
 .add-actions .btn-primary { padding: 9px 22px; }
+.add-hint { color:var(--text-4, #9ca3af); font-size: 11px; }
+
+/* пагинация */
+.pager {
+    display: flex; gap: 12px; align-items: center; justify-content: center;
+    flex-wrap: wrap; margin: 12px 0 4px;
+    font-size: 13px; color:var(--text-3, #6b7280);
+}
+.pager a { color:var(--primary-hover, #1d4ed8); font-weight: 600; text-decoration: none; }
+.pager a:hover { text-decoration: underline; }
+.pager .is-current { color:var(--text, #111827); font-weight: 700; }
+.pager-per { display: inline-flex; gap: 8px; align-items: center; }
+.pager-info { font-variant-numeric: tabular-nums; }
 
 /* карточка поиска и фильтров */
 .controls-card {
@@ -896,8 +1010,8 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
     .filters-bar .f-item select { width: 100%; }
     .filters-bar .f-year { flex: 0 1 62px; }
 
-    .tw { display: none !important; }
-    .m-part-list { display: block; padding: 0; margin: 0 0 4px; }
+    body.m-cards .tw { display: none !important; }
+    body.m-cards .m-part-list { display: block; padding: 0; margin: 0 0 4px; }
     .m-person:last-child { margin-bottom: 0; }
     .save-bar { display: none; }
 
@@ -963,10 +1077,11 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
         }
 
         if (clearBtn) clearBtn.hidden = !term;
+        const paged = table.dataset.paged === '1';
         if (countEl) {
             countEl.textContent = term
-                ? `Найдено: ${shown} из ${rows.length}`
-                : `Всего участников: ${rows.length}`;
+                ? `На странице найдено: ${shown} из ${rows.length}`
+                : (paged ? `На странице: ${rows.length}` : `Всего участников: ${rows.length}`);
             countEl.classList.toggle('is-filtered', !!term);
         }
         if (emptyEl) {
@@ -977,14 +1092,41 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 
     input.addEventListener('input', apply);
     input.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' && e.key !== 'Escape') return;
-        e.preventDefault();
-        if (e.key === 'Escape') { input.value = ''; apply(); }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            reset();
+            return;
+        }
+        // Enter отправляет форму фильтров: ищем по всем страницам, а не только по текущей.
+        // Пустой ввод не отправляем — иначе сброс не сработает.
+        if (e.key === 'Enter' && !input.value.trim()) e.preventDefault();
     });
 
-    function reset() { input.value = ''; apply(); input.focus(); }
+    function reset() {
+        const hadQuery = new URLSearchParams(location.search).has('q');
+        input.value = '';
+        apply();
+        if (hadQuery) {
+            const url = new URL(location.href);
+            url.searchParams.delete('q');
+            url.searchParams.delete('page');
+            location.href = url.toString();
+            return;
+        }
+        input.focus();
+    }
     if (clearBtn) clearBtn.addEventListener('click', reset);
     if (emptyClear) emptyClear.addEventListener('click', (e) => { e.preventDefault(); reset(); });
+
+    // «/» — быстрый переход в поиск (как на многих сайтах)
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+        const t = e.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'
+                  || t.tagName === 'SELECT' || t.isContentEditable)) return;
+        e.preventDefault();
+        input.focus();
+    });
 
     apply();
 })();
@@ -1165,12 +1307,35 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
         });
     });
 
-    // Enter в поле — сохранить и выйти из поля, а не отправлять форму
+    // Enter в поле — не отправлять форму, а перейти к следующему полю (и дальше по строкам),
+    // Ctrl+Enter — сохранить текущую строку. Автосейв при уходе из поля не трогаем.
+    function navFields() {
+        return [...form.querySelectorAll('tr.part-row input.row-input, tr.part-row select.row-input')];
+    }
+
     form.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+        if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
+        const editable = e.target.classList && e.target.classList.contains('row-input');
+        if (!editable) {
+            // город/команда в окошке и прочие поля: прежнее поведение — не отправлять форму
             e.preventDefault();
             e.target.blur();
+            return;
         }
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+            const row = e.target.closest('tr.part-row');
+            if (row) {
+                save(row);
+                setStatus('Сохраняем…', '');
+            }
+            return;
+        }
+        const fields = navFields();
+        const i = fields.indexOf(e.target);
+        const next = i >= 0 ? fields[i + 1] : null;
+        if (next) next.focus();
+        else e.target.blur();
     });
 
     form.addEventListener('submit', () => {
@@ -1210,6 +1375,27 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
             const tr = b.closest('tr');
             if (tr) tr.classList.toggle('row-selected', b.checked);
         });
+        refreshKeep(list);
+    }
+
+    // C6: в «объединить дубли» можно выбрать, какую из отмеченных записей оставить.
+    const keepSel = document.getElementById('bulk-keep');
+    function refreshKeep(list) {
+        if (!keepSel) return;
+        const prev = keepSel.value;
+        keepSel.innerHTML = '<option value="">— оставить самую раннюю —</option>';
+        list.filter(b => b.checked).forEach(b => {
+            const tr = b.closest('tr');
+            const fioEl = tr && tr.querySelector('input[name="full_name_' + b.value + '"]');
+            const numEl = tr && tr.querySelector('input[name="number_' + b.value + '"]');
+            const fio = fioEl ? fioEl.value : '';
+            const num = numEl ? numEl.value : '';
+            const opt = document.createElement('option');
+            opt.value = b.value;
+            opt.textContent = (num ? '№' + num + ' ' : '') + (fio || ('ID ' + b.value));
+            if (b.value === prev) opt.selected = true;
+            keepSel.appendChild(opt);
+        });
     }
 
     document.addEventListener('change', (e) => {
@@ -1230,12 +1416,24 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 
     bulkForm.addEventListener('submit', async (e) => {
         const btn = e.submitter;
-        if (!btn || btn.value !== 'delete') return;
+        if (!btn || (btn.value !== 'delete' && btn.value !== 'merge')) return;
         if (bulkForm.dataset.confirmed === '1') { delete bulkForm.dataset.confirmed; return; }
         const n = allBoxes().filter(b => b.checked).length;
         if (!n) { e.preventDefault(); return; }
+        if (btn.value === 'merge' && n < 2) {
+            e.preventDefault();
+            await window.uiConfirm('Для объединения выберите минимум две записи одного участника.',
+                                   { okText: 'Понятно' });
+            return;
+        }
         e.preventDefault();
-        const ok = await window.uiConfirm(`Удалить выбранных участников (${n})?`, { okText: 'Удалить', danger: true });
+        const message = btn.value === 'merge'
+            ? `Объединить выбранные записи (${n})? Заезды, круги и отметки перейдут на оставляемую запись, остальные будут удалены.`
+            : `Удалить выбранных участников (${n})?`;
+        const ok = await window.uiConfirm(message, {
+            okText: btn.value === 'merge' ? 'Объединить' : 'Удалить',
+            danger: btn.value === 'delete'
+        });
         if (!ok) return;
         bulkForm.dataset.confirmed = '1';
         if (typeof bulkForm.requestSubmit === 'function') bulkForm.requestSubmit(btn);
@@ -1247,12 +1445,15 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 </script>
 
 <script>
-/* Панель «Добавить участника» */
+/* Панель «Добавить участника»: непрерывное добавление из очереди */
 (function () {
     const panel = document.getElementById('add-panel');
     const openBtn = document.getElementById('toggle-add');
     const cancelBtn = document.getElementById('cancel-add');
     if (!panel || !openBtn) return;
+    const addForm = document.getElementById('add-form');
+    const STICKY_KEY = 'chrono_padd_' + (addForm ? (addForm.dataset.competitionId || '') : '');
+    const STICKY_FIELDS = ['category_id', 'city', 'team'];
 
     function show(open) {
         panel.hidden = !open;
@@ -1264,11 +1465,75 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
         }
     }
 
+    function restoreSticky() {
+        if (!addForm) return;
+        let saved = null;
+        try { saved = JSON.parse(sessionStorage.getItem(STICKY_KEY) || 'null'); } catch (e) { saved = null; }
+        if (!saved) return;
+        STICKY_FIELDS.forEach((name) => {
+            const el = addForm.querySelector('[name="' + name + '"]');
+            if (el && saved[name] !== undefined) el.value = saved[name];
+        });
+    }
+
+    function saveSticky() {
+        if (!addForm) return;
+        const data = {};
+        STICKY_FIELDS.forEach((name) => {
+            const el = addForm.querySelector('[name="' + name + '"]');
+            if (el) data[name] = el.value;
+        });
+        try { sessionStorage.setItem(STICKY_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    // Enter — следующее поле, Ctrl+Enter — «Добавить и ещё» (не закрывая панель)
+    function addFields() {
+        if (!addForm) return [];
+        return [...addForm.querySelectorAll('input:not([type="hidden"]), select, textarea')];
+    }
+
+    if (addForm) {
+        addForm.addEventListener('submit', saveSticky);
+        addForm.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            if (e.target.tagName === 'BUTTON') return;
+            e.preventDefault();
+            if (e.ctrlKey || e.metaKey) {
+                const more = addForm.querySelector('button[name="add_mode"][value="more"]');
+                if (more) {
+                    if (typeof addForm.requestSubmit === 'function') addForm.requestSubmit(more);
+                    else more.click();
+                }
+                return;
+            }
+            const fields = addFields();
+            const i = fields.indexOf(e.target);
+            const next = fields[i + 1];
+            if (next) next.focus();
+            else e.target.blur();
+        });
+    }
+
     openBtn.addEventListener('click', () => show(panel.hidden));
     if (cancelBtn) cancelBtn.addEventListener('click', () => show(false));
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !panel.hidden) show(false);
     });
+
+    // после «Добавить и ещё» сервер открывает панель заново: фокус на ФИО и прежние
+    // категория/город/команда — чтобы не вводить их на каждого следующего
+    if (!panel.hidden) {
+        restoreSticky();
+        show(true);
+        // убираем ?add=1 из адреса: иначе панель будет открываться при каждом обновлении
+        try {
+            const url = new URL(location.href);
+            if (url.searchParams.has('add')) {
+                url.searchParams.delete('add');
+                history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch (e) {}
+    }
 })();
 </script>
 <script>
@@ -1532,8 +1797,16 @@ window.refreshNoCategoryWarning = function () {
     const warning = document.getElementById('none-category-warning');
     if (!warning) return;
     const cards = [...document.querySelectorAll('.m-person')];
-    if (!cards.length) return;
-    warning.hidden = !cards.some(card => !card.dataset.catId);
+    if (cards.length) {
+        warning.hidden = !cards.some(card => !card.dataset.catId);
+        return;
+    }
+    // на ПК карточек нет — смотрим на строки таблицы
+    const rows = [...document.querySelectorAll('#participants-table tr.part-row')];
+    warning.hidden = !rows.some(row => {
+        const select = row.querySelector('select[name^="category_id_"]');
+        return select && !select.value;
+    });
 };
 </script>
 
