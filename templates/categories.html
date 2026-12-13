@@ -102,7 +102,9 @@
                               or (s.lap_length if s else cat.lap_length) or (s.hd if s else cat.hd)
                               or (s.ms if s else cat.ms) or (s.ts if s else cat.ts) %}
             <tr class="cat-row {{ 'row-overlap' if ov }} {{ 'row-error' if err }} {{ 'cat-empty' if not cnt }} {{ 'cat-few' if cnt and cnt < 3 }}"
-                data-id="{{ cat.id }}">
+                data-id="{{ cat.id }}"
+                data-laps="{{ cat.laps_total }}"
+                data-open-heats="{{ open_heats.get(cat.id, 0) }}">
                 <td class="td-sel" data-label="">
                     <input type="checkbox" class="cat-check" value="{{ cat.id }}"
                            title="Выбрать для объединения">
@@ -178,6 +180,7 @@
                  data-id="{{ cat.id }}"
                  data-name="{{ cat.name|e }}"
                  data-laps="{{ cat.laps_total }}"
+                 data-open-heats="{{ open_heats.get(cat.id, 0) }}"
                  data-lap-id="{{ cat.lap_type_id or '' }}"
                  data-lap-name="{{ cat_lap.name if cat_lap else '' }}"
                  data-age-range="{{ cat.age_range or '' }}"
@@ -853,18 +856,51 @@ body.modal-open { overflow: hidden; }
         if (modalHint) modalHint.textContent = hint || '';
     }
 
-    function save(row) {
+    async function save(row) {
+        if (row.dataset.saving === '1') return;
+        row.dataset.saving = '1';
+        try {
+        const lapsInput = row.querySelector('.laps-input');
+        const oldLaps = parseInt(row.dataset.laps, 10) || 0;
+        const newLaps = parseInt(lapsInput ? lapsInput.value : '', 10) || 0;
+        const openHeats = parseInt(row.dataset.openHeats, 10) || 0;
+        let applyToHeats = false;
+        if (newLaps && oldLaps && newLaps !== oldLaps && openHeats > 0) {
+            const text = 'Изменить количество кругов в уже созданных и идущих стартах?\n'
+                + 'Завершённые старты не будут изменены.';
+            applyToHeats = window.uiConfirm
+                ? await window.uiConfirm(text, {
+                    title: 'Изменить круги в стартах?',
+                    okText: 'Изменить старты',
+                    cancelText: 'Только категорию'
+                })
+                : window.confirm(text);
+        }
         setStatus('Сохраняем…', '');
-        fetch(url, { method: 'POST', body: bodyFor(row),
-                     headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' })
-            .then(r => r.json())
-            .then(data => {
-                if (!data.ok) { setStatus('⚠ ' + (data.error || 'Ошибка сохранения'), 'err'); return; }
-                updateHints(row, data.age_hint);
-                updateLap(row, data);
-                setStatus('Сохранено', 'ok');
-            })
-            .catch(() => setStatus('⚠ Нет связи с сервером', 'err'));
+        try {
+            const body = bodyFor(row);
+            if (applyToHeats) body.append('apply_to_heats', '1');
+            const response = await fetch(url, {
+                method: 'POST', body: body,
+                headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store'
+            });
+            const data = await response.json();
+            if (!data.ok) {
+                setStatus('⚠ ' + (data.error || 'Ошибка сохранения'), 'err');
+                return;
+            }
+            updateHints(row, data.age_hint);
+            updateLap(row, data);
+            if (newLaps) row.dataset.laps = String(newLaps);
+            setStatus(data.races_updated
+                ? 'Сохранено, стартов обновлено: ' + data.heats_updated
+                : 'Сохранено', 'ok');
+        } catch (e) {
+            setStatus('⚠ Нет связи с сервером', 'err');
+        }
+        } finally {
+            delete row.dataset.saving;
+        }
     }
 
     function schedule(row, delay) {
@@ -1298,8 +1334,23 @@ body.modal-open { overflow: hidden; }
         });
     });
 
-    document.getElementById('cat-edit-save').addEventListener('click', () => {
+    document.getElementById('cat-edit-save').addEventListener('click', async () => {
         if (!currentCard) return;
+        const oldLaps = parseInt(currentCard.dataset.laps, 10) || 0;
+        const newLaps = parseInt(fLaps.value, 10) || 0;
+        const openHeats = parseInt(currentCard.dataset.openHeats, 10) || 0;
+        let applyToHeats = false;
+        if (newLaps && oldLaps && newLaps !== oldLaps && openHeats > 0) {
+            const text = 'Изменить количество кругов в уже созданных и идущих стартах?\n'
+                + 'Завершённые старты не будут изменены.';
+            applyToHeats = window.uiConfirm
+                ? await window.uiConfirm(text, {
+                    title: 'Изменить круги в стартах?',
+                    okText: 'Изменить старты',
+                    cancelText: 'Только категорию'
+                })
+                : window.confirm(text);
+        }
         const body = new FormData();
         body.append('cat_id', currentCard.dataset.id);
         body.append('name', fName.value.trim());
@@ -1309,6 +1360,7 @@ body.modal-open { overflow: hidden; }
         body.append('age_range', fAge.value.trim());
         if (fM.checked) body.append('gender', 'M');
         if (fF.checked) body.append('gender', 'F');
+        if (applyToHeats) body.append('apply_to_heats', '1');
         setStatus('Сохраняем…', '');
         fetch(document.getElementById('cats-form').dataset.autosaveUrl, {
             method: 'POST', body: body,
@@ -1335,7 +1387,9 @@ body.modal-open { overflow: hidden; }
                 meta.appendChild(s);
             });
             if (data.age_hint) fHint.textContent = data.age_hint;
-            setStatus('Сохранено', 'ok');
+            setStatus(data.races_updated
+                ? 'Сохранено, стартов обновлено: ' + data.heats_updated
+                : 'Сохранено', 'ok');
             setTimeout(closeEdit, 350);
         }).catch(() => setStatus('Нет связи с сервером', 'err'));
     });

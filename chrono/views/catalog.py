@@ -400,6 +400,7 @@ def categories_list(cid):
                                    'SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)).fetchone()[0],
                                laps=comp_laps,
                                overlaps=_category_overlaps(categories), counts=counts,
+                               open_heats=_open_heat_counts(conn, cid),
                                start_year=start_year,
                                age_hints={c['id']: _category_age_hint(c, start_year) for c in categories},
                                form=form, form_error=form_error, error_field=error_field,
@@ -568,6 +569,42 @@ def categories_import_confirm(cid):
         conn.close()
 
 
+def _open_heat_counts(conn, cid):
+    """Сколько незавершённых стартов использует каждую категорию."""
+    return {
+        row['category_id']: row['n']
+        for row in conn.execute(
+            'SELECT hc.category_id, COUNT(DISTINCT h.id) AS n '
+            'FROM heat_categories hc JOIN heats h ON h.id = hc.heat_id '
+            "WHERE h.competition_id = ? AND h.status IN ('pending', 'running') "
+            'GROUP BY hc.category_id', (cid,)).fetchall()
+    }
+
+
+def _apply_category_laps(conn, cid, category_id, laps):
+    """Пробрасывает новое число кругов в незавершённые старты.
+
+    Завершённые старты не трогаем. У идущих стартов обновляем только
+    незавершённые заезды, чтобы не переписывать уже показанные результаты.
+    """
+    heats = conn.execute(
+        'SELECT DISTINCT h.id FROM heats h '
+        'JOIN heat_categories hc ON hc.heat_id = h.id '
+        'WHERE h.competition_id = ? AND hc.category_id = ? '
+        "AND h.status IN ('pending', 'running')",
+        (cid, category_id)).fetchall()
+    races_updated = 0
+    for h in heats:
+        cur = conn.execute(
+            'UPDATE races SET laps_total = ?, planned_laps = ? '
+            'WHERE heat_id = ? AND status = \'running\' '
+            'AND participant_id IN (SELECT id FROM participants '
+            '                       WHERE competition_id = ? AND category_id = ?)',
+            (laps, laps, h['id'], cid, category_id))
+        races_updated += cur.rowcount
+    return len(heats), races_updated
+
+
 def categories_row_save(cid):
     """Автосохранение одной категории (AJAX). Возвращает JSON с подсказкой годов."""
     conn = get_db()
@@ -600,6 +637,9 @@ def categories_row_save(cid):
         if age_err:
             return jsonify({'ok': False, 'error': age_err})
         year_from, year_to = _age_range_years(start_year, age_min, age_max)
+        heats_updated = 0
+        races_updated = 0
+        apply_to_heats = request.form.get('apply_to_heats') == '1'
         try:
             with conn:
                 conn.execute(
@@ -608,13 +648,17 @@ def categories_row_save(cid):
                     'year_from = ?, year_to = ?, sort_order = ? WHERE id = ?',
                     (name, laps, lap['id'], lap_length, hd, ms, ts,
                      gender, age_range, year_from, year_to, sort_order, cat_id))
+                if apply_to_heats and laps != cat['laps_total']:
+                    heats_updated, races_updated = _apply_category_laps(
+                        conn, cid, cat_id, laps)
         except sqlite3.IntegrityError:
             return jsonify({'ok': False, 'error': f'«{name}» уже есть'})
         hint = _age_range_hint(start_year, age_min, age_max)
         return jsonify({'ok': True, 'age_range': age_range, 'age_hint': hint,
                         'year_from': year_from, 'year_to': year_to, 'laps': laps,
                         'lap_type_id': lap['id'], 'lap_name': lap['name'],
-                        'sort_order': sort_order})
+                        'sort_order': sort_order,
+                        'heats_updated': heats_updated, 'races_updated': races_updated})
     finally:
         conn.close()
 
@@ -688,6 +732,7 @@ def categories_save_all(cid):
             return render_template('categories.html', competition=comp, categories=categories,
                                    laps=_comp_laps(conn, cid),
                                    overlaps=_category_overlaps(categories), counts=counts,
+                                   open_heats=_open_heat_counts(conn, cid),
                                    start_year=start_year,
                                    age_hints={c['id']: _category_age_hint(c, start_year) for c in categories},
                                    form={'name': '', 'laps_total': '1', 'gender': [], 'age_range': ''},

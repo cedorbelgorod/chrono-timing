@@ -1,15 +1,15 @@
 {
-  "version": "1.7.96",
-  "date": "2026-12-11",
-  "notes": "1.7.96: автоперелистывание строк в больших категориях на табло.",
+  "version": "1.7.97",
+  "date": "2026-12-13",
+  "notes": "1.7.97: смена кругов категории с обновлением созданных и идущих стартов.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.96.zip",
-    "sha256": "082933e32dc359c82f6b9584acd0ab94931033d909f8c5bcd0a423155f015683",
-    "size": 430472
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.97.zip",
+    "sha256": "00a94f65c322d2e028c0e12ffc833ded6815edd9c3eba38addd34b0ef9d2eb49",
+    "size": 431494
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.96.tar.gz",
-    "sha256": "05d550a122fa82fd07e07c4d2185196550460d62048d59f6d4a4b8eb66100230",
-    "size": 361391
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.97.tar.gz",
+    "sha256": "b84b83ac77c19bef61887d156cc32f13b52ded27235d91985977db4c0db65e2c",
+    "size": 362579
   }
 }
