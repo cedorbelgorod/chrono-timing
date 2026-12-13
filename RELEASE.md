@@ -30,15 +30,16 @@
    ```bash
    .venv/Scripts/python.exe -m pytest tests -q
    ```
-5. Задеплоить код и `static/releases` на hrono.cedor.ru.
+5. Выложить код и `static/releases` на **test.hrono.cedor.ru**.
 6. Проверить:
    - `/downloads` — обе ссылки;
    - `/releases/latest.json` — версия и SHA;
    - `/api/update/check` — `latest` совпадает с выпуском;
    - скачать оба пакета и сверить SHA-256;
    - на тестовой машине — `update.ps1` (Windows) или `update.sh` (Linux/Docker).
-7. Сразу после выкатки на production закоммитить и запушить **тот же код** в Git (`main`). ZIP/TAR не коммитятся (`.gitignore`), `latest.json` — да.
-8. Production-деплой без коммита и пуша не считается завершённым: production и Git должны указывать на одну версию.
+7. На **Pi** и **hrono.cedor.ru** — только по отдельной явной команде пользователя. Без неё процесс завершается на тесте.
+8. После выкатки на Pi или production закоммитить и запушить **тот же код** в Git (`main`). ZIP/TAR не коммитятся (`.gitignore`), `latest.json` — да.
+9. Деплой на Pi/production без отдельной явной команды запрещён. Выкаченная версия не должна оставаться незакоммиченной.
 
 ## Обновление установленных копий
 
