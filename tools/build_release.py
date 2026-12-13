@@ -30,7 +30,7 @@ FILES = [
     'start.bat', 'README.md', 'DOCKER.md', 'pytest.ini', 'pyproject.toml',
 ]
 
-NOTES = ('1.7.98: добавление участников в созданные и идущие старты.')
+NOTES = ('1.7.99: рейтинги передаются в локальную копию вместе с соревнованием.')
 
 
 def iter_files():

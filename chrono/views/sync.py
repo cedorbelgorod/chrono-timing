@@ -22,7 +22,7 @@ from flask import (flash, jsonify, redirect, render_template, request, send_file
                    session, url_for)
 
 from chrono.auth import _manage_creds, _manage_ok, _manage_password_ok
-from chrono.db import (DATA_DIR, _comp_db_path, _connect, _registry_find,
+from chrono.db import (DATA_DIR, RATINGS_DB, _comp_db_path, _connect, _registry_find,
                        _registry_load, _registry_save, init_db)
 from chrono.logging_setup import _app_logger
 from chrono.sync_role import get_remote_url, get_sync_role
@@ -138,8 +138,8 @@ def _db_bytes(path):
         con.close()
 
 
-def _package(entry, db_bytes, version, token):
-    """ZIP: competition.db + manifest.json + competitions.json + README."""
+def _package(entry, db_bytes, version, token, ratings_bytes=None):
+    """ZIP: competition.db + ratings.db + manifest.json + competitions.json + README."""
     mini = dict(entry)
     mini['db'] = 'chrono.db'
     mini.pop('sync', None)
@@ -153,6 +153,9 @@ def _package(entry, db_bytes, version, token):
         'exported_at': _now(),
         'sha256': hashlib.sha256(db_bytes).hexdigest(),
     }
+    if ratings_bytes:
+        manifest['ratings_sha256'] = hashlib.sha256(ratings_bytes).hexdigest()
+        manifest['ratings_size'] = len(ratings_bytes)
     readme = (
         'Хронометраж — локальная копия соревнования\n'
         '=========================================\n'
@@ -165,6 +168,8 @@ def _package(entry, db_bytes, version, token):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('competition.db', db_bytes)
+        if ratings_bytes:
+            z.writestr('ratings.db', ratings_bytes)
         z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
         z.writestr('competitions.json', json.dumps(mini_reg, ensure_ascii=False, indent=2))
         z.writestr('README-ЛОКАЛЬНО.txt', readme)
@@ -270,7 +275,8 @@ def sync_export():
     version = int(sync.get('version') or 0) + 1
     token = os.urandom(16).hex()
     data = _db_bytes(path)
-    buf, manifest = _package(entry, data, version, token)
+    ratings_data = _db_bytes(RATINGS_DB) if os.path.exists(RATINGS_DB) else None
+    buf, manifest = _package(entry, data, version, token, ratings_data)
     sync.update({
         'state': 'exported', 'version': version, 'token': token,
         'exported_at': manifest['exported_at'], 'exported_by': 'manage',
@@ -480,11 +486,49 @@ def install_package(zipdata):
         if 'competition.db' not in names or 'manifest.json' not in names:
             raise ValueError('в пакете нет competition.db/manifest.json')
         db_bytes = z.read('competition.db')
+        ratings_bytes = z.read('ratings.db') if 'ratings.db' in names else None
         manifest = json.loads(z.read('manifest.json').decode('utf-8'))
         registry = json.loads(z.read('competitions.json').decode('utf-8'))
     if manifest.get('app_version') != VERSION:
         raise ValueError('версия приложения в пакете не совпадает с локальной')
     from chrono import db as dbmod
+    if ratings_bytes:
+        # Рейтинги — общий кэш экземпляра, а не таблица соревнования.
+        # Раньше пакет вёз только competition.db, поэтому локальная копия
+        # оставалась без рейтингов.
+        tmp_ratings = dbmod.RATINGS_DB + '.new'
+        os.makedirs(os.path.dirname(dbmod.RATINGS_DB) or '.', exist_ok=True)
+        with open(tmp_ratings, 'wb') as f:
+            f.write(ratings_bytes)
+        try:
+            probe = sqlite3.connect(tmp_ratings)
+            try:
+                check = probe.execute('PRAGMA integrity_check').fetchone()[0]
+            finally:
+                probe.close()
+            if check != 'ok':
+                raise ValueError('файл рейтингов повреждён')
+            try:
+                os.replace(tmp_ratings, dbmod.RATINGS_DB)
+            except PermissionError:
+                src = sqlite3.connect(tmp_ratings)
+                dst = sqlite3.connect(dbmod.RATINGS_DB)
+                try:
+                    with dst:
+                        src.backup(dst)
+                finally:
+                    src.close()
+                    dst.close()
+                try:
+                    os.remove(tmp_ratings)
+                except OSError:
+                    pass
+        finally:
+            if os.path.exists(tmp_ratings):
+                try:
+                    os.remove(tmp_ratings)
+                except OSError:
+                    pass
     db_path = dbmod.DB_PATH
     os.makedirs(os.path.dirname(db_path) or '.', exist_ok=True)
     tmp = db_path + '.new'

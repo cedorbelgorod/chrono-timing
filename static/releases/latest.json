@@ -1,15 +1,15 @@
 {
-  "version": "1.7.98",
+  "version": "1.7.99",
   "date": "2026-12-13",
-  "notes": "1.7.98: добавление участников в созданные и идущие старты.",
+  "notes": "1.7.99: рейтинги передаются в локальную копию вместе с соревнованием.",
   "windows": {
-    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.98.zip",
-    "sha256": "6021f0efd5a058d71c27f87101c020af84835a70842d2e6da20f95263bc17cc2",
-    "size": 432992
+    "url": "https://hrono.cedor.ru/releases/chrono-windows-1.7.99.zip",
+    "sha256": "bab964045a474732a59f1992843871b563a8a1836e61150d4b9501d15dea37dd",
+    "size": 433368
   },
   "docker": {
-    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.98.tar.gz",
-    "sha256": "74e26c94217924464de47e60c8c99c47b0c9dc6677831490fbcfc19e4ba8c243",
-    "size": 364170
+    "url": "https://hrono.cedor.ru/releases/chrono-docker-1.7.99.tar.gz",
+    "sha256": "e0b2491e5470bd469f3fc7114024b4705a4e95525f182e5d220a5f433176f914",
+    "size": 364691
   }
 }
