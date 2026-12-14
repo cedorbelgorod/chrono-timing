@@ -11,6 +11,7 @@ from chrono.settings import _comp_format, _heat_format, _itt_interval, get_cache
 from chrono.checkpoints import heat_checkpoint_rows
 from chrono.utils import _fmt_eta_short, _fmt_start_at, format_secs, format_secs_short
 from chrono.penalties import apply_penalties
+from chrono import triathlon
 
 
 SORT_MODES = ('number', 'category', 'name', 'rating')
@@ -157,6 +158,7 @@ class _PenaltyRowsCursor:
 
 def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
     d = dict(row)
+    is_triathlon = (d.get('kind') or d.get('heat_kind') or 'single') == 'triathlon'
     d['min_lap_time'] = d.get('min_lap_time') or 0
     # planned_laps — дистанция по регламенту (из категории). laps_total может быть
     # уменьшен механикой «финиш после лидера», поэтому для показа берём план.
@@ -173,7 +175,7 @@ def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
     d['sort_time'] = float('inf')
 
     if laps_rows is None:
-        laps_rows = conn.execute('SELECT id, lap_time, user_login FROM laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
+        laps_rows = conn.execute('SELECT id, lap_time, user_login, stage_id FROM laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
 
     capped_rows = laps_rows[:d['laps_total']] if d.get('laps_total') else laps_rows
     laps = []
@@ -183,12 +185,17 @@ def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
         lap_dt = datetime.fromisoformat(m['lap_time'])
         elapsed = (lap_dt - start).total_seconds()
         split_secs = (lap_dt - prev).total_seconds()
+        try:
+            stage_id = m['stage_id']
+        except (KeyError, IndexError):
+            stage_id = None
         lap = {
             'lap_number': i + 1,
             'lap_time': m['lap_time'],
             'source': 'M',
             'id': m['id'],
             'user': m['user_login'],
+            'stage_id': stage_id,
             'display': lap_dt.strftime('%H:%M:%S'),
             'elapsed_seconds': elapsed,
             'elapsed_display': format_secs(elapsed),
@@ -213,7 +220,8 @@ def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
             d['sort_time'] = (finish_dt - start).total_seconds()
             d['status_display'] = 'OK'
             d['result_display'] = d['total_display']
-        elif orig_status != 'running' and len(laps) >= d['laps_total']:
+        elif (orig_status != 'running' and not is_triathlon
+              and len(laps) >= d['laps_total']):
             finish_dt = datetime.fromisoformat(laps[d['laps_total'] - 1]['lap_time'])
             d['finish_time'] = finish_dt.isoformat()
             d['finish_display'] = finish_dt.strftime('%H:%M:%S')
@@ -244,8 +252,185 @@ def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
     else:
         d['status_display'] = '—'; d['result_display'] = ''
     if penalties_rows is None:
-        return apply_penalties(conn, d)
-    return apply_penalties(_PenaltyRowsConn(penalties_rows), d)
+        d = apply_penalties(conn, d)
+    else:
+        d = apply_penalties(_PenaltyRowsConn(penalties_rows), d)
+    if is_triathlon:
+        _attach_triathlon_stage_data(conn, d)
+    return d
+
+
+def _attach_triathlon_stage_data(conn, d):
+    """Добавляет в подготовленный заезд список этапов с временами/транзитами
+    и пересчитывает итог триатлона (Σ этапов + транзиты при record).
+
+    Для single эта функция не вызывается.
+    """
+    rows = triathlon.race_stages_of(conn, d['id'])
+    d['is_triathlon'] = True
+    d['stages'] = []
+    d['triathlon_stages'] = d['stages']
+    cat_id = d.get('category_id')
+    if cat_id is None and d.get('participant_id') is not None:
+        prow = conn.execute('SELECT category_id FROM participants WHERE id = ?',
+                            (d['participant_id'],)).fetchone()
+        cat_id = prow['category_id'] if prow else None
+        d['category_id'] = cat_id
+    laps = d.get('laps') or []
+    stages = []
+    for sr in rows:
+        laps_total = triathlon.effective_stage_laps(conn, cat_id, sr['heat_stage_id'])
+        laps_done = sum(1 for l in laps if l.get('stage_id') == sr['heat_stage_id'])
+        start_iso = sr['start_time']
+        finish_iso = sr['finish_time']
+        elapsed_seconds = None
+        if start_iso and finish_iso:
+            try:
+                elapsed_seconds = (datetime.fromisoformat(finish_iso)
+                                   - datetime.fromisoformat(start_iso)).total_seconds()
+            except (TypeError, ValueError):
+                elapsed_seconds = None
+        transit_seconds = None
+        if sr['transit_in_time'] and sr['transit_out_time']:
+            try:
+                transit_seconds = (datetime.fromisoformat(sr['transit_out_time'])
+                                   - datetime.fromisoformat(sr['transit_in_time'])).total_seconds()
+            except (TypeError, ValueError):
+                transit_seconds = None
+        stages.append({
+            'id': sr['heat_stage_id'],
+            'race_stage_id': sr['race_stage_id'],
+            'ord': sr['ord'],
+            'sport': sr['sport'],
+            'label': sr['label'] or '',
+            'sport_label': triathlon.stage_sport_label(sr['sport'], sr['label']),
+            'laps_default': sr['laps_default'],
+            'laps_total': laps_total,
+            'laps_done': laps_done,
+            'status': sr['status'],
+            'start_mode': sr['start_mode'] or 'individual',
+            'transit_after': bool(sr['transit_after']),
+            'start_time': start_iso,
+            'finish_time': finish_iso,
+            'transit_in_time': sr['transit_in_time'],
+            'transit_out_time': sr['transit_out_time'],
+            'start_display': (start_iso or '')[11:19],
+            'finish_display': (finish_iso or '')[11:19],
+            'transit_in_display': (sr['transit_in_time'] or '')[11:19],
+            'transit_out_display': (sr['transit_out_time'] or '')[11:19],
+            'elapsed_seconds': elapsed_seconds,
+            'elapsed_display': (format_secs(elapsed_seconds)
+                                if elapsed_seconds is not None else None),
+            'transit_seconds': transit_seconds,
+            'transit_display': (format_secs(transit_seconds)
+                                if transit_seconds is not None else None),
+        })
+    d['stages'] = stages
+    d['stage_count'] = len(stages)
+    running = next((s for s in stages if s['status'] == 'running'), None)
+    pending = next((s for s in stages if s['status'] == 'pending'), None)
+    transit_stage = None
+    for s in stages:
+        if s['status'] == 'finished' and s['transit_in_time'] and not s['transit_out_time']:
+            transit_stage = s
+    current = running or pending or (stages[-1] if stages else None)
+    d['running_stage'] = running
+    d['pending_stage'] = pending
+    d['current_stage'] = current
+    d['transit_stage'] = transit_stage
+    d['in_transit'] = bool(transit_stage is not None)
+    d['stage_ord'] = current['ord'] if current else None
+    d['stage_laps_done'] = current['laps_done'] if current else 0
+    d['stage_laps_total'] = current['laps_total'] if current else 1
+    if d.get('transit_mode') is None or d.get('auto_next_start') is None:
+        heat = conn.execute('SELECT transit_mode, auto_next_start FROM heats WHERE id = ?',
+                            (d.get('heat_id'),)).fetchone()
+        if heat:
+            if d.get('transit_mode') is None:
+                d['transit_mode'] = heat['transit_mode'] or 'skip'
+            if d.get('auto_next_start') is None:
+                d['auto_next_start'] = heat['auto_next_start'] or 0
+    if d.get('transit_mode') is None:
+        d['transit_mode'] = 'skip'
+    if d.get('auto_next_start') is None:
+        d['auto_next_start'] = 0
+
+    # Ф3: итог триатлона = Σ этапов + Σ зафиксированных транзитов (record).
+    # При skip транзит не входит. Места/отставания считаются по этому total.
+    stage_seconds = sum(s['elapsed_seconds'] for s in stages
+                        if s.get('elapsed_seconds') is not None)
+    transit_seconds = 0.0
+    if d.get('transit_mode') == 'record':
+        transit_seconds = sum(s['transit_seconds'] for s in stages
+                              if s.get('transit_after') and s.get('transit_seconds') is not None)
+    partial = stage_seconds + transit_seconds
+    d['triathlon_stage_seconds'] = stage_seconds
+    d['triathlon_transit_seconds'] = transit_seconds
+    d['triathlon_total_seconds'] = partial
+    d['triathlon_partial_seconds'] = partial
+    d['triathlon_partial_display'] = format_secs(partial)
+    if d.get('status') == 'ok' and any(s.get('elapsed_seconds') is not None for s in stages):
+        total = partial + (d.get('penalty_seconds') or 0)
+        d['triathlon_total_seconds'] = total
+        d['sort_time'] = total
+        d['total_display'] = format_secs(total)
+        d['result_display'] = d['total_display']
+
+
+def _triathlon_stage_columns(races):
+    """Колонки триатлонной таблицы результатов: Э1, T1, Э2, T2, …, ЭN."""
+    races = [r for r in (races or []) if r.get('is_triathlon')]
+    if not races:
+        return []
+    max_ord = 0
+    transit_ords = set()
+    for r in races:
+        for st in r.get('stages') or []:
+            try:
+                ord_ = int(st.get('ord') or 0)
+            except (TypeError, ValueError):
+                continue
+            max_ord = max(max_ord, ord_)
+            if ((r.get('transit_mode') or 'skip') == 'record'
+                    and st.get('transit_after')):
+                transit_ords.add(ord_)
+    columns = []
+    for ord_ in range(1, max_ord + 1):
+        columns.append({'key': f's{ord_}', 'kind': 'stage', 'ord': ord_,
+                        'label': f'Э{ord_}'})
+        if ord_ in transit_ords:
+            columns.append({'key': f't{ord_}', 'kind': 'transit', 'ord': ord_,
+                            'label': f'T{ord_}'})
+    return columns
+
+
+def _triathlon_cell_seconds(race, columns):
+    """Значения ячеек этапов/транзитов: секунды, 'DNF'/'DNS' или None."""
+    stages = {}
+    for st in race.get('stages') or []:
+        try:
+            stages[int(st.get('ord') or 0)] = st
+        except (TypeError, ValueError):
+            continue
+    out = []
+    for col in columns or []:
+        st = stages.get(int(col.get('ord') or 0))
+        if not st:
+            out.append(None)
+            continue
+        if col.get('kind') == 'stage':
+            sec = st.get('elapsed_seconds')
+            if sec is not None:
+                out.append(float(sec))
+            elif (st.get('status') or '') in ('dnf', 'dns'):
+                out.append(str(st.get('status')).upper())
+            else:
+                out.append(None)
+        else:
+            sec = st.get('transit_seconds')
+            out.append(float(sec) if sec is not None else None)
+    return out
+
 
 def _predict_race(race, now=None, fallback_lap_secs=None):
     if now is None: now = datetime.now()
@@ -523,7 +708,7 @@ def _manual_start_queue(conn, hid):
         else:
             parts.append(f'p.number{desc}')
     order_by = ', '.join(parts)
-    return conn.execute(
+    rows = conn.execute(
         'SELECT hp.participant_id, hp.sort_order, p.number, p.full_name, '
         '       p.category_id, c.name AS category_name, COALESCE(c.laps_total, 1) AS laps_total '
         'FROM heat_participants hp '
@@ -533,6 +718,18 @@ def _manual_start_queue(conn, hid):
         '  AND NOT EXISTS (SELECT 1 FROM races r WHERE r.heat_id = hp.heat_id '
         '                  AND r.participant_id = hp.participant_id) '
         f'ORDER BY {order_by} LIMIT ?', (hid, 50)).fetchall()
+    if heat is not None and (heat['kind'] if 'kind' in heat.keys() else 'single') == 'triathlon':
+        stages = triathlon.stages_of_heat(conn, hid)
+        if stages:
+            first = stages[0]
+            out = []
+            for r in rows:
+                d = dict(r)
+                d['laps_total'] = triathlon.effective_stage_laps(
+                    conn, r['category_id'], first)
+                out.append(d)
+            rows = out
+    return rows
 
 def _manual_start_state(conn, cid):
     """Состояние табло раздельного старта."""
@@ -551,6 +748,7 @@ def _manual_start_state(conn, cid):
         'planned_ts': None,
         'total': 0, 'started': 0, 'finished': 0, 'dns': 0, 'waiting': 0,
         'mode': 'none', 'undo_target': None,
+        'triathlon': False, 'stages': [], 'current_stage': None,
     }
     if comp is None:
         return state
@@ -568,6 +766,7 @@ def _manual_start_state(conn, cid):
     hid = heat['id']
     state['heat'] = {'id': hid, 'number': heat['heat_number'], 'status': heat['status'],
                      'name': heat['name'] or '', 'started_at': heat['started_at'],
+                     'kind': (heat['kind'] if 'kind' in heat.keys() else 'single') or 'single',
                      'start_order': (heat['start_order'] if 'start_order' in heat.keys() else 'number') or 'number'}
 
     rows = conn.execute(
@@ -621,7 +820,57 @@ def _manual_start_state(conn, cid):
                 pass
         if times:
             state['planned_ts'] = max(times) + interval
+    heat_kind = heat['kind'] if 'kind' in heat.keys() else 'single'
+    if (heat_kind or 'single') == 'triathlon':
+        _fill_triathlon_start_state(conn, heat, state)
     return state
+
+
+def _fill_triathlon_start_state(conn, heat, state):
+    """Этапы триатлонного старта для табло: подписи, статусы, массовые старты."""
+    hid = heat['id']
+    stage_rows = triathlon.stages_of_heat(conn, hid)
+    rs_rows = conn.execute(
+        'SELECT rs.*, hs.ord FROM race_stages rs '
+        'JOIN heat_stages hs ON hs.id = rs.heat_stage_id '
+        'JOIN races r ON r.id = rs.race_id '
+        'WHERE r.heat_id = ? ORDER BY hs.ord, rs.race_id', (hid,)).fetchall()
+    by_race = {}
+    by_stage = {}
+    for r in rs_rows:
+        by_race.setdefault(r['race_id'], {})[r['ord']] = r['status']
+        by_stage.setdefault(r['heat_stage_id'], []).append(r)
+    stages = []
+    for s in stage_rows:
+        rows = by_stage.get(s['id'], [])
+        pending = sum(1 for r in rows if r['status'] == 'pending')
+        running = sum(1 for r in rows if r['status'] == 'running')
+        finished = sum(1 for r in rows if r['status'] == 'finished')
+        eligible = 0
+        for r in rows:
+            if r['status'] != 'pending':
+                continue
+            if s['ord'] == 1 or by_race.get(r['race_id'], {}).get(s['ord'] - 1) == 'finished':
+                eligible += 1
+        stages.append({
+            'id': s['id'], 'ord': s['ord'],
+            'sport_label': triathlon.stage_sport_label(s['sport'], s['label']),
+            'start_mode': s['start_mode'] or 'individual',
+            'start_mode_label': triathlon.START_MODE_LABELS.get(
+                s['start_mode'] or 'individual', ''),
+            'pending': pending, 'running': running, 'finished': finished,
+            'eligible': eligible,
+            'status': ('running' if running else
+                       ('finished' if rows and finished == len(rows) else 'pending')),
+        })
+    state['triathlon'] = True
+    state['stages'] = stages
+    cur = None
+    for s in stages:
+        if s['status'] == 'running' or s['eligible']:
+            cur = s
+            break
+    state['current_stage'] = cur or (stages[0] if stages else None)
 
 def _heat_start_rows(conn, heat):
     """Участники старта в порядке старта: позиция, план/факт время, статус."""
@@ -796,8 +1045,9 @@ def _build_results_detail(conn, hid, cat_filter_id=None, heat_row=None,
         penalties_map, _ = _load_penalties_by_comp(conn, heat_row['competition_id'])
     penalties_map = penalties_map or {}
     ph = ','.join('?' * len(hids))
-    q = f'''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort
-           FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id IN ({ph})'''
+    q = f'''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort,
+                   h.kind AS kind, h.transit_mode AS transit_mode, h.auto_next_start AS auto_next_start
+           FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN heats h ON h.id = r.heat_id WHERE r.heat_id IN ({ph})'''
     params = list(hids)
     if cat_filter_id is not None:
         q += ' AND p.category_id = ?'; params.append(cat_filter_id)
@@ -828,8 +1078,18 @@ def _build_results_detail(conn, hid, cat_filter_id=None, heat_row=None,
         max_laps = max(cat['laps_total'], max(len(r['laps']) for r in races))
         cat['laps_total'] = max_laps
 
+        tri_columns = _triathlon_stage_columns(races)
         rows_data = []
         for r in races:
+            tri_cells = []
+            if tri_columns and r.get('is_triathlon'):
+                for value in _triathlon_cell_seconds(r, tri_columns):
+                    if isinstance(value, (int, float)):
+                        tri_cells.append(format_secs_short(value))
+                    elif value:
+                        tri_cells.append(str(value))
+                    else:
+                        tri_cells.append('')
             lap_cells = [{
                 'cumulative': format_secs_short(l['elapsed_seconds']),
                 'split': format_secs_short(l['split_seconds']),
@@ -851,12 +1111,15 @@ def _build_results_detail(conn, hid, cat_filter_id=None, heat_row=None,
                 total_display = r['status'].upper(); gap = ''
             else:
                 total_display = '—'; gap = ''
-            rows_data.append({'race': r, 'laps': lap_cells, 'total_display': total_display, 'gap_display': gap,
-                              'start_display': (r['start_time'] or '')[11:19],
-                              'finish_display': ((r.get('finish_time') or '')[11:19] if r['status'] == 'ok' else ''),
-                              'laps_done': len(r['laps']),
-                              'laps_total': r.get('planned_laps') or r['laps_total'] or 1,
-                              'place': sum(1 for x in rows_data if x['race']['status'] == 'ok') + (1 if r['status'] == 'ok' else 0)})
+            row_data = {'race': r, 'laps': lap_cells, 'total_display': total_display, 'gap_display': gap,
+                        'start_display': (r['start_time'] or '')[11:19],
+                        'finish_display': ((r.get('finish_time') or '')[11:19] if r['status'] == 'ok' else ''),
+                        'laps_done': len(r['laps']),
+                        'laps_total': r.get('planned_laps') or r['laps_total'] or 1,
+                        'place': sum(1 for x in rows_data if x['race']['status'] == 'ok') + (1 if r['status'] == 'ok' else 0)}
+            if tri_columns:
+                row_data['triathlon_cells'] = tri_cells
+            rows_data.append(row_data)
 
         # «Место (сейчас)»: внутри категории, по возрастанию времени —
         # финишировавшие по итоговому, едущие по «в пути»
@@ -889,7 +1152,55 @@ def _build_results_detail(conn, hid, cat_filter_id=None, heat_row=None,
         for x in rows_data:
             x.setdefault('place_now', None)
 
-        blocks.append({'category': cat, 'laps_total': max_laps, 'rows': rows_data, 'format': heat_fmt})
+        block_data = {'category': cat, 'laps_total': max_laps, 'rows': rows_data,
+                      'format': heat_fmt}
+        if tri_columns:
+            block_data['is_triathlon'] = True
+            block_data['triathlon_columns'] = tri_columns
+        blocks.append(block_data)
+    # Ф3: общие места (внутри старта, среди всех категорий) по итогу триатлона.
+    if any(b.get('is_triathlon') for b in blocks):
+        overall_map = None
+        if cat_filter_id is not None:
+            # В режиме категории строки отфильтрованы — для общего места
+            # независимо пересчитываем все заезды этих стартов.
+            q_all = f'''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort,
+                   h.kind AS kind, h.transit_mode AS transit_mode, h.auto_next_start AS auto_next_start
+                   FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN heats h ON h.id = r.heat_id WHERE r.heat_id IN ({ph}) ORDER BY p.number'''
+            all_rows = conn.execute(q_all, list(hids)).fetchall()
+            laps_all = _load_laps_by_race(conn, [row['id'] for row in all_rows])
+            by_heat_all = {}
+            for row in all_rows:
+                pr = prepare_race(row, conn, laps_all.get(row['id'], []),
+                                  penalties_map.get(row['id'], []))
+                if pr.get('is_triathlon'):
+                    by_heat_all.setdefault(pr.get('heat_id'), []).append(pr)
+            overall_map = {}
+            for races_all in by_heat_all.values():
+                finished = sorted(
+                    [r for r in races_all if r.get('status') == 'ok'],
+                    key=lambda r: (r.get('sort_time', float('inf')), r.get('number') or 0))
+                for i, r in enumerate(finished, start=1):
+                    overall_map[r['id']] = i
+        if overall_map is not None:
+            for block in blocks:
+                for x in block['rows']:
+                    race = x['race']
+                    if race.get('is_triathlon'):
+                        race['place_overall'] = overall_map.get(race['id'])
+        else:
+            by_heat = {}
+            for block in blocks:
+                for x in block['rows']:
+                    race = x['race']
+                    if race.get('is_triathlon'):
+                        by_heat.setdefault(race.get('heat_id'), []).append(race)
+            for races_all in by_heat.values():
+                finished = sorted(
+                    [r for r in races_all if r.get('status') == 'ok'],
+                    key=lambda r: (r.get('sort_time', float('inf')), r.get('number') or 0))
+                for i, r in enumerate(finished, start=1):
+                    r['place_overall'] = i
     # порядок категорий задан categories.sort_order (см. сортировку grouped выше)
     return blocks
 
@@ -929,10 +1240,12 @@ def _build_races_heats(conn, cid):
             'ORDER BY COALESCE(c.sort_order, c.id), p.number',
             (cid, h['id'], h['id'])).fetchall()
         race_rows = conn.execute(
-            "SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, "
-            "COALESCE(c.name, 'Без категории') AS category_name, c.sort_order AS category_sort "
+            "SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, p.category_id AS category_id, "
+            "COALESCE(c.name, 'Без категории') AS category_name, c.sort_order AS category_sort, "
+            "h.kind AS kind, h.transit_mode AS transit_mode, h.auto_next_start AS auto_next_start "
             'FROM races r JOIN participants p ON p.id = r.participant_id '
-            'LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id = ? ORDER BY p.number', (h['id'],)).fetchall()
+            'LEFT JOIN categories c ON c.id = p.category_id '
+            'LEFT JOIN heats h ON h.id = r.heat_id WHERE r.heat_id = ? ORDER BY p.number', (h['id'],)).fetchall()
 
         laps_map = _load_laps_by_race(conn, [r['id'] for r in race_rows])
         hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], []),
@@ -1031,6 +1344,7 @@ def _start_heat(conn, h):
     if not participants: return None
     now_iso = datetime.now().isoformat(); active_count = 0
     is_itt = _heat_format(h) == 'itt'
+    is_triathlon = triathlon.heat_kind(conn, hid) == 'triathlon'
     with conn:
         for p in participants:
             race_status = 'running' if p['status'] == 'active' else 'dns'
@@ -1039,8 +1353,12 @@ def _start_heat(conn, h):
             if is_itt and race_status == 'running':
                 continue
             laps = p['laps_total'] or 1
-            conn.execute('INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, start_time, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                         (p['participant_id'], cid, hid, laps, laps, now_iso, race_status))
+            cur = conn.execute('INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, start_time, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                               (p['participant_id'], cid, hid, laps, laps, now_iso, race_status))
+            if is_triathlon:
+                race_row = conn.execute('SELECT * FROM races WHERE id = ?',
+                                        (cur.lastrowid,)).fetchone()
+                triathlon.ensure_race_stages(conn, race_row, h)
         if active_count == 0:
             conn.execute("UPDATE heats SET status = 'finished', started_at = ?, finished_at = ? WHERE id = ?", (now_iso, now_iso, hid))
         else:
@@ -1054,9 +1372,12 @@ def _build_heat_view(conn, h):
     """
     hd = dict(h)
     races = conn.execute('SELECT r.*, p.number, p.full_name, p.category_id, '
-                         'c.name AS category_name, c.sort_order AS category_sort '
+                         'c.name AS category_name, c.sort_order AS category_sort, '
+                         'h.kind AS kind, h.transit_mode AS transit_mode, '
+                         'h.auto_next_start AS auto_next_start '
                          'FROM races r JOIN participants p ON p.id = r.participant_id '
                          'LEFT JOIN categories c ON c.id = p.category_id '
+                         'LEFT JOIN heats h ON h.id = r.heat_id '
                          'WHERE r.heat_id = ? ORDER BY p.number', (h['id'],)).fetchall()
 
     race_ids = [r['id'] for r in races]

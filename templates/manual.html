@@ -483,6 +483,27 @@ body.embed .m-mininav { display: none !important; }
 .m-tap-lap:active { background:var(--warn); }
 .m-tap-finish { background:var(--ok); }
 .m-tap-finish:active { background:var(--ok-hover); }
+/* Триатлон: действия этапа/транзита — всегда не меньше 44px. */
+.m-stage-actions { display:flex; flex-direction:column; gap:6px; flex:1 1 100%; align-items:stretch; }
+.m-stage-btn {
+    min-height: 44px; padding: 8px 12px; border-radius: 8px;
+    border:1px solid var(--border-strong); background:var(--surface); color:var(--text-2);
+    font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer;
+    touch-action: manipulation;
+}
+.m-stage-btn:active { background:var(--surface-2); }
+.m-stage-finish { border-color:var(--info-border); background:var(--primary-soft); color:var(--primary-deep); }
+.m-stage-out { border-color:var(--ok-border); background:var(--ok-row-bg); color:var(--ok-text); }
+.m-stage-start { border-color:var(--info-border); background:var(--primary-soft); color:var(--primary-deep); }
+.m-stage-mass { border-color:var(--warn-border, var(--border-strong)); background:var(--warn-soft, var(--surface)); color:var(--text-2); }
+.m-transit-panel {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 8px; border-radius: 8px;
+    background:var(--run-row-bg); border:1px solid var(--run-border); color:var(--run-text);
+}
+.m-transit-text { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.m-transit-inline { font-weight: 700; }
+.m-tri-stage { font-weight: 600; }
 
 /* ======================= МЕНЮ УЧАСТНИКА (⋮ / долгий тап) ======================= */
 .m-active-row { position: relative; flex-wrap: wrap; }
@@ -933,6 +954,7 @@ document.addEventListener('DOMContentLoaded', () => {
         st.lastMono = performance.now();
         row.dataset.laps = String(st.laps);
         const total = st.total;
+        const isTri = row.dataset.tri === '1';
         const meta = row.querySelector('.m-active-meta');
         if (meta) {
             meta.innerHTML = meta.innerHTML.replace(/Круги:\s*\d+\s*\/\s*\d+/,
@@ -941,7 +963,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const btn = row.querySelector('.m-tap');
         if (btn) {
             if (st.laps >= total) {
-                btn.textContent = 'ФИНИШ ✓';
+                btn.textContent = isTri ? 'КРУГИ ✓' : 'ФИНИШ ✓';
                 btn.classList.remove('m-tap-lap');
                 btn.classList.add('m-tap-finish');
                 row.classList.add('m-offline-done');
@@ -1030,7 +1052,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 else if (!minLapOk(row, st)) fast.push(t);
                 else accepted.push(t);
             } else {
-                if (st.laps >= st.total) finished.push(t);
+                if (st.laps >= st.total) {
+                    if (row && row.dataset.tri === '1') limit.push(t);
+                    else finished.push(t);
+                }
                 else if (!minLapOk(row, st)) fast.push(t);
                 else accepted.push(t);
             }
@@ -1074,6 +1099,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 competition_id: String(cid)
             };
             if (CHECKPOINT_ID) eventPayload.checkpoint_id = String(CHECKPOINT_ID);
+            // Триатлон: этап, к которому относится отметка (для офлайн-очереди).
+            const firstStageRow = rowForNumber(tokens[0]);
+            if (firstStageRow && firstStageRow.dataset.stageId) {
+                eventPayload.stage_id = String(firstStageRow.dataset.stageId);
+            }
             const id = nativeBridge.queueEvent(JSON.stringify(eventPayload));
             if (id === -1) return false;
             markAttempts(tokens);
@@ -1085,7 +1115,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (CHECKPOINT_ID) {
                         applyOfflineCheckpoint(row, st);
                     } else if (st.laps < st.total) {
-                        if (st.laps + 1 >= st.total) anyFinish = true;
+                        if (row.dataset.tri !== '1' && st.laps + 1 >= st.total) anyFinish = true;
                         applyOfflineLap(row, st);
                     }
                 }
@@ -1619,6 +1649,51 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function runStageAction(btn) {
+        if (!btn || btn.disabled) return;
+        const kind = btn.dataset.stageAction || '';
+        const rid = btn.dataset.race || '';
+        btn.disabled = true;
+        try {
+            let url = '';
+            const fd = new FormData();
+            fd.append('competition_id', String(cid || ''));
+            if (kind === 'mass_stage_start') {
+                url = '/manual/stage/mass_start';
+                fd.append('heat_id', btn.dataset.heat || '');
+                fd.append('stage_id', btn.dataset.stage || '');
+                fd.append('stage_ord', btn.dataset.stageOrd || '');
+                fd.append('race_id', rid);
+            } else {
+                const paths = {
+                    stage_finish: '/manual/race/' + rid + '/stage/finish',
+                    transit_out: '/manual/race/' + rid + '/transit_out',
+                    stage_start: '/manual/race/' + rid + '/stage_start'
+                };
+                url = paths[kind] || '';
+                fd.append('race_id', rid);
+            }
+            if (!url) return;
+            const resp = await fetchWithTimeout(url, {
+                method: 'POST', body: fd, cache: 'no-store'
+            }, 6000);
+            let data = {};
+            try { data = await resp.json(); } catch (e) {}
+            if (!resp.ok || !data.ok) {
+                await window.uiConfirm(data.message || 'Не удалось выполнить действие', {
+                    okText: 'Понятно', title: 'Хронометраж'
+                });
+            } else {
+                buzz(30);
+            }
+        } catch (err) {
+            showOfflineMessage('Нет связи с сервером');
+        } finally {
+            btn.disabled = false;
+            await refreshActive(true);
+        }
+    }
+
     container.addEventListener('pointerdown', (e) => {
         const info = e.target.closest('.m-active-info');
         if (!info) return;
@@ -1648,11 +1723,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.closest('.m-active-info')) e.preventDefault();
     });
     container.addEventListener('click', async (e) => {
-        const isAction = !!e.target.closest('.m-row-actions [data-action]');
+        const isAction = !!e.target.closest('.m-row-actions [data-action]')
+            || !!e.target.closest('[data-stage-action]');
         if (suppressRowClick && !isAction) {
             suppressRowClick = false;
             e.preventDefault();
             e.stopPropagation();
+            return;
+        }
+        const stageActionBtn = e.target.closest('[data-stage-action]');
+        if (stageActionBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            await runStageAction(stageActionBtn);
             return;
         }
         const undoFinished = e.target.closest('.m-finish-undo');

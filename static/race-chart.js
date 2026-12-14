@@ -77,6 +77,7 @@
         let target = initialTarget == null ? '' : String(initialTarget);
         let mode = 'all';
         let tab = 'gap';
+        let triMode = 'total';       // триатлон: суммарный итог / по этапу
         let robust = initialRobust;
         let robustTouched = false;
         let started = false;          // карточка уже была в зоне видимости
@@ -98,9 +99,27 @@
         function gapLabels(n) {
             return ['Старт', ...Array.from({length:n}, (_,i) => (i === n-1 && mode !== 'all') ? 'Финиш' : 'Круг ' + (i+1))];
         }
-        function lapLabels(n) { return Array.from({length:n}, (_,i) => 'Круг ' + (i+1)); }
+        function triLabels() {
+            return (data && data.triathlon && Array.isArray(data.stage_labels)) ? data.stage_labels : null;
+        }
+        function stageDurations(split) {
+            let prev = 0;
+            const out = [];
+            (split || []).forEach(v => {
+                if (v == null) { out.push(null); return; }
+                out.push(v - prev);
+                prev = v;
+            });
+            return out;
+        }
+        function lapLabels(n) {
+            const tri = triLabels();
+            if (tri) return tri.slice(0, n);
+            return Array.from({length:n}, (_,i) => 'Круг ' + (i+1));
+        }
         function pointDefs(hasMarks) {
-            const cps = hasMarks ? (data.checkpoints || []) : [];
+            const tri = triLabels();
+            const cps = (hasMarks && !tri) ? (data.checkpoints || []) : [];
             const n = maxLaps();
             const defs = [{key:'start', label:'Старт', short:'Старт', x:0}];
             for (let lap = 1; lap <= n; lap++) {
@@ -110,8 +129,11 @@
                     defs.push({key:'l' + lap + 'c' + cp.id, label: cp.name + ' · К' + lap,
                                short: cp.name, x: ((lap - 1) + frac) / n, cp: cp});
                 });
-                defs.push({key:'l' + lap + 'f', label: (lap === n && mode !== 'all') ? 'Финиш' : 'Круг ' + lap,
-                           short: (lap === n && mode !== 'all') ? 'Финиш' : 'К' + lap, x: lap / n});
+                const triLabel = tri ? (tri[lap - 1] || ('Э' + lap)) : null;
+                defs.push({key:'l' + lap + 'f',
+                           label: triLabel || ((lap === n && mode !== 'all') ? 'Финиш' : 'Круг ' + lap),
+                           short: triLabel || ((lap === n && mode !== 'all') ? 'Финиш' : 'К' + lap),
+                           x: lap / n});
             }
             return defs;
         }
@@ -167,7 +189,10 @@
         }
 
         function gapData() {
-            const all = rowsColor(allRows());
+            let all = rowsColor(allRows());
+            if (data.triathlon && triMode === 'stage') {
+                all = all.map(r => Object.assign({}, r, {split: stageDurations(r.split)}));
+            }
             const hasMarks = all.some(r => (r.splits || []).length > 0);
             const defs = pointDefs(hasMarks);
             all.forEach(r => {
@@ -242,6 +267,13 @@
             const rows = rowsColor(allRows());
             rows.forEach(r => {
                 r.vals = [];
+                if (data.triathlon && triMode === 'stage') {
+                    for (let i = 0; i < r.split.length; i++) {
+                        if (r.split[i] == null) break;
+                        r.vals.push(r.split[i]);
+                    }
+                    return;
+                }
                 for (let i = 0; i < r.split.length; i++) {
                     if (r.split[i] == null) break;
                     r.vals.push(i === 0 ? r.split[i] : r.split[i] - r.split[i-1]);
@@ -394,10 +426,13 @@
         function resetViewState() {
             mode = 'all';
             tab = 'gap';
+            triMode = 'total';
             robustTouched = false;
             robust = defaultRobust();
             const chk = root.querySelector('#race-chart-robust');
             if (chk) chk.checked = robust;
+            const triSel = root.querySelector('#race-chart-tri-mode');
+            if (triSel) triSel.value = triMode;
             root.querySelectorAll('.rc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === 'gap'));
         }
 
@@ -549,6 +584,9 @@
                     const chk = root.querySelector('#race-chart-robust');
                     if (chk) chk.checked = robust;
                 }
+                render();
+            } else if (t.id === 'race-chart-tri-mode') {
+                triMode = t.value === 'stage' ? 'stage' : 'total';
                 render();
             } else if (t.id === 'race-chart-robust') {
                 robustTouched = true;

@@ -153,6 +153,7 @@
                 <thead>
                     <tr>
                         <th style="width:44px">Место</th>
+                        {% if b.is_triathlon %}<th style="width:56px">Место общ.</th>{% endif %}
                         <th style="width:44px">№</th>
                         <th>ФИО</th>
                         <th style="width:70px">Год рожд.</th>
@@ -161,6 +162,11 @@
                         {% if format == 'itt' %}
                             <th style="width:74px">Старт</th>
                             <th style="width:74px">Финиш</th>
+                        {% endif %}
+                        {% if b.is_triathlon %}
+                            {% for col in b.triathlon_columns %}
+                                <th style="width:64px">{{ col.label }}</th>
+                            {% endfor %}
                         {% endif %}
                         <th style="width:96px">Общее время</th>
                         {% if has_penalties %}<th style="width:84px">Штраф, с</th>{% endif %}
@@ -172,6 +178,7 @@
                 {% for r in b.races %}
                     <tr class="{{ 'nf' if r.status != 'ok' }}">
                         <td class="c">{{ r.place }}</td>
+                        {% if b.is_triathlon %}<td class="c">{{ r.place_overall or '' }}</td>{% endif %}
                         <td class="c">{{ r.number_display }}</td>
                         <td>{{ r.full_name }}</td>
                         <td class="c">{{ r.birth_year or '' }}</td>
@@ -180,6 +187,11 @@
                         {% if format == 'itt' %}
                             <td class="c mono">{{ r.start_display or '' }}</td>
                             <td class="c mono">{{ r.finish_display or '' }}</td>
+                        {% endif %}
+                        {% if b.is_triathlon %}
+                            {% for cell in r.triathlon_cells %}
+                                <td class="c mono">{{ cell }}</td>
+                            {% endfor %}
                         {% endif %}
                         <td class="c">{{ r.time_display or 'н/ф' }}</td>
                         {% if has_penalties %}<td class="c">{{ r.penalty_display or '—' }}</td>{% endif %}
@@ -207,6 +219,11 @@
                     </div>
                     {% if format == 'itt' and (r.start_display or r.finish_display) %}
                     <div class="pc-times mono">старт {{ r.start_display or '—' }} → финиш {{ r.finish_display or '—' }}</div>
+                    {% endif %}
+                    {% if b.is_triathlon and r.triathlon_cells %}
+                    <div class="pc-times pc-stages mono">
+                        {% for col in b.triathlon_columns %}{{ col.label }} {{ r.triathlon_cells[loop.index0] or '—' }}{% if not loop.last %} · {% endif %}{% endfor %}
+                    </div>
                     {% endif %}
                     <div class="pc-bottom">
                         <span class="pc-result mono">{{ r.time_display or ('н/ф' if r.status == 'running' else r.status_display) }}</span>

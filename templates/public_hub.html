@@ -63,6 +63,7 @@
                     <span class="pub-heat-meta">
                         {{ h.total }} уч. ·
                         {% if h.status == 'running' %}идёт{% elif h.status == 'finished' %}завершён{% else %}готов{% endif %}
+                        {% if h.stage_summary %}<br>{{ h.stage_summary }}{% endif %}
                     </span>
                     <span class="pub-heat-go">протокол →</span>
                 </a>

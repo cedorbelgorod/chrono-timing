@@ -18,6 +18,7 @@ from chrono.timing import (
 from chrono.manual_helpers import (_finished_races, _get_manual_data, _log_timing, _manual_log_total, _push_manual_log)
 from chrono.checkpoints import (allowed_checkpoints, can_use_checkpoint, heat_checkpoint_ids,
                                 lap_for_checkpoint, last_split, user_checkpoint_ids)
+from chrono import triathlon
 
 
 _MARK_LOCK = threading.Lock()
@@ -186,6 +187,19 @@ def manual_start_action():
             return jsonify({'ok': False,
                             'message': 'Старт ещё не запущен — сначала нажмите «Начать старт»'})
 
+        if action == 'mass_stage_start':
+            stage_id = request.form.get('stage_id', type=int)
+            stage_ord = request.form.get('stage_ord', type=int)
+            with conn:
+                result = triathlon.mass_start_stage(conn, heat, stage_id=stage_id,
+                                                    ord_=stage_ord, now_iso=now_iso)
+                if result.get('ok'):
+                    _log_timing(conn, 'manual', 'mass_stage_start', True,
+                                competition_id=cid, heat_id=hid, user_login=judge,
+                                detail=result.get('message'))
+            return jsonify({'ok': bool(result.get('ok')),
+                            'message': result.get('message') or ''})
+
         if action == 'undo':
             last = conn.execute(
                 'SELECT r.*, p.number, p.full_name FROM races r JOIN participants p ON p.id = r.participant_id '
@@ -209,10 +223,14 @@ def manual_start_action():
 
         if action == 'skip':
             with conn:
-                conn.execute(
+                cur = conn.execute(
                     'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, start_time, status) '
                     "VALUES (?, ?, ?, ?, ?, ?, 'dns')",
                     (nxt['participant_id'], cid, hid, nxt['laps_total'] or 1, nxt['laps_total'] or 1, now_iso))
+                if triathlon.heat_kind(conn, hid) == 'triathlon':
+                    race_row = conn.execute('SELECT * FROM races WHERE id = ?',
+                                            (cur.lastrowid,)).fetchone()
+                    triathlon.ensure_race_stages(conn, race_row, heat)
                 conn.execute("UPDATE heat_participants SET status = 'dns' WHERE heat_id = ? AND participant_id = ?",
                              (hid, nxt['participant_id']))
                 _log_timing(conn, 'manual', 'skip', True, competition_id=cid, heat_id=hid,
@@ -225,10 +243,14 @@ def manual_start_action():
             return jsonify({'ok': False, 'message': 'Неизвестное действие'}), 400
 
         with conn:
-            conn.execute(
+            cur = conn.execute(
                 'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, start_time, status) '
                 "VALUES (?, ?, ?, ?, ?, ?, 'running')",
                 (nxt['participant_id'], cid, hid, nxt['laps_total'] or 1, nxt['laps_total'] or 1, now_iso))
+            if triathlon.heat_kind(conn, hid) == 'triathlon':
+                race_row = conn.execute('SELECT * FROM races WHERE id = ?',
+                                        (cur.lastrowid,)).fetchone()
+                triathlon.ensure_race_stages(conn, race_row, heat)
             _log_timing(conn, 'manual', 'start', True, competition_id=cid, heat_id=hid,
                         participant_id=nxt['participant_id'], number=nxt['number'],
                         full_name=nxt['full_name'], user_login=judge, detail='Старт (разделка)')
@@ -305,7 +327,8 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
     now_ts = now.strftime('%H:%M:%S')
     action_ts = now.isoformat()
     race = conn.execute(
-        'SELECT r.*, p.full_name, h.min_lap_time FROM races r '
+        'SELECT r.*, p.full_name, p.category_id, h.min_lap_time, h.kind, h.transit_mode, h.auto_next_start '
+        'FROM races r '
         'JOIN participants p ON p.id = r.participant_id '
         'JOIN heats h ON h.id = r.heat_id '
         'WHERE r.competition_id = ? AND p.number = ? AND r.status = "running" '
@@ -322,6 +345,10 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
         return {'ok': False, 'number': number_int, 'full_name': None,
                 'message': 'не найден среди активных', 'time': now_ts,
                 'action_ts': action_ts, 'is_finish': False}
+
+    if (race['kind'] or 'single') == 'triathlon':
+        return _manual_record_triathlon(conn, cid, race, now, judge, judge_id,
+                                        now_ts, action_ts, number_int)
 
     min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
     merged = _build_merged_laps(conn, race['id'], min_lap)
@@ -385,6 +412,76 @@ def _manual_record(conn, cid, number_int, now, judge, judge_id):
     session['last_action'] = {'type': 'finish', 'id': race['id'], 'time': now.timestamp()}
     return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
             'action': 'ФИНИШ', 'time': now_ts, 'action_ts': action_ts, 'is_finish': True,
+            'race_id': race['id']}
+
+
+def _manual_record_triathlon(conn, cid, race, now, judge, judge_id,
+                             now_ts, action_ts, number_int):
+    """Отметка круга в текущем running-этапе триатлонного заезда.
+
+    Этап не завершается автоматически: границу этапа ставит судья кнопкой
+    «Завершить этап» (stage_finish), чтобы зафиксировать вход в транзит.
+    """
+    with conn:
+        triathlon.ensure_race_stages(conn, race)
+    stage = triathlon.current_race_stage(conn, race['id'])
+    if not stage:
+        msg = 'этап не запущен — сначала старт этапа или выход из транзита'
+        _log_timing(conn, 'manual', 'lap', False, reason=msg,
+                    competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                    participant_id=race['participant_id'], number=number_int,
+                    full_name=race['full_name'], user_login=judge)
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': msg, 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
+    stage_total = triathlon.effective_stage_laps(
+        conn, race['category_id'], stage['heat_stage_id'])
+    stage_done = triathlon.stage_laps_done(conn, race['id'], stage['heat_stage_id'])
+    if stage_done >= stage_total:
+        msg = 'все круги этапа отмечены — нажмите «Завершить этап»'
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': msg, 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
+    last_lap = conn.execute(
+        'SELECT lap_time FROM laps WHERE race_id = ? AND stage_id = ? '
+        'ORDER BY lap_number DESC LIMIT 1',
+        (race['id'], stage['heat_stage_id'])).fetchone()
+    last_iso = last_lap['lap_time'] if last_lap else (stage['start_time'] or race['start_time'])
+    min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
+    try:
+        spent = (now - datetime.fromisoformat(last_iso)).total_seconds()
+    except (TypeError, ValueError):
+        spent = None
+    if min_lap and spent is not None and spent < min_lap:
+        with conn:
+            _log_timing(conn, 'manual', 'lap', False, reason='Слишком быстрый круг',
+                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                        participant_id=race['participant_id'], number=number_int,
+                        full_name=race['full_name'], user_login=judge,
+                        detail=f'{spent:.1f} с < {min_lap} с')
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': f'слишком быстро: менее {min_lap} с. Отметка отменена',
+                'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
+    global_done = conn.execute(
+        'SELECT COUNT(*) AS c FROM laps WHERE race_id = ?', (race['id'],)).fetchone()['c']
+    try:
+        with conn:
+            lap_id = conn.execute(
+                'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login, stage_id) '
+                'VALUES (?, ?, ?, ?, ?, ?)',
+                (race['id'], global_done + 1, now.isoformat(), judge_id, judge,
+                 stage['heat_stage_id'])).lastrowid
+            _log_timing(conn, 'manual', 'lap', True,
+                        competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
+                        participant_id=race['participant_id'], number=number_int,
+                        full_name=race['full_name'], user_login=judge,
+                        detail=f'Этап {stage["ord"]}: круг {stage_done + 1}/{stage_total}')
+    except sqlite3.IntegrityError:
+        return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
+                'message': 'Дубль: отметка уже применена другим судьёй',
+                'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
+    session['last_action'] = {'type': 'lap', 'id': lap_id, 'time': now.timestamp()}
+    return {'ok': True, 'number': number_int, 'full_name': race['full_name'],
+            'action': f'Этап {stage["ord"]} · Круг {stage_done + 1}/{stage_total}',
+            'time': now_ts, 'action_ts': action_ts, 'is_finish': False,
             'race_id': race['id']}
 
 
@@ -692,12 +789,16 @@ def manual_race_undo(rid):
         detail = 'Отменён финиш' if was_finished else 'Отменён последний круг'
         if last:
             detail += f' (К{last["lap_number"]}, {last["lap_time"][11:19]})'
+        is_tri = triathlon.heat_kind(conn, race['heat_id']) == 'triathlon'
         with conn:
             if last:
                 conn.execute('DELETE FROM laps WHERE id = ?', (last['id'],))
             if was_finished:
                 conn.execute("UPDATE races SET finish_time = NULL, status = 'running', laps_behind = 0 WHERE id = ?",
                              (rid,))
+                if is_tri:
+                    triathlon.ensure_race_stages(conn, race)
+                    triathlon.reopen_last_finished_stage(conn, rid)
                 h = conn.execute('SELECT status FROM heats WHERE id = ?', (race['heat_id'],)).fetchone()
                 if h and h['status'] == 'finished':
                     conn.execute("UPDATE heats SET status = 'running', finished_at = NULL WHERE id = ?",
@@ -723,6 +824,9 @@ def _manual_dnf_by_number(conn, cid, number_int, judge):
         return {'ok': False, 'number': number_int, 'message': 'не найден среди активных',
                 'is_finish': False}
     with conn:
+        if triathlon.heat_kind(conn, race['heat_id']) == 'triathlon':
+            triathlon.ensure_race_stages(conn, race)
+            triathlon.mark_race_stage_dnf(conn, race['id'])
         conn.execute("UPDATE races SET status = 'dnf', finish_time = NULL, laps_behind = 0 WHERE id = ?",
                      (race['id'],))
         _log_timing(conn, 'manual', 'dnf', True, competition_id=cid, heat_id=race['heat_id'],
@@ -747,6 +851,9 @@ def manual_race_dnf(rid):
             return jsonify({'ok': False, 'message': 'Участник уже финишировал'})
         person = _race_person(conn, race)
         with conn:
+            if triathlon.heat_kind(conn, race['heat_id']) == 'triathlon':
+                triathlon.ensure_race_stages(conn, race)
+                triathlon.mark_race_stage_dnf(conn, race['id'])
             conn.execute("UPDATE races SET status = 'dnf', finish_time = NULL, laps_behind = 0 WHERE id = ?",
                          (rid,))
             _log_timing(conn, 'manual', 'dnf', True, competition_id=comp['id'],
@@ -785,6 +892,9 @@ def manual_undo():
                     conn.execute('DELETE FROM laps WHERE id = ?', (action['id'],))
                     if race['finish_time']:
                         conn.execute("UPDATE races SET finish_time = NULL, status = 'running', laps_behind = 0 WHERE id = ?", (race['id'],))
+                        if triathlon.heat_kind(conn, race['heat_id']) == 'triathlon':
+                            triathlon.ensure_race_stages(conn, race)
+                            triathlon.reopen_last_finished_stage(conn, race['id'])
                         if conn.execute('SELECT status FROM heats WHERE id = ?', (race['heat_id'],)).fetchone()['status'] == 'finished': conn.execute("UPDATE heats SET status = 'running', finished_at = NULL WHERE id = ?", (race['heat_id'],))
                     _log_timing(conn, 'manual', 'undo', True, competition_id=cid, heat_id=race['heat_id'],
                                 race_id=race['id'], participant_id=race['participant_id'], user_login=judge,
@@ -820,6 +930,138 @@ def manual_undo():
     finally: conn.close()
 
 
+def _stage_race_ctx(conn, rid):
+    """Заезд текущего соревнования + его старт для действий с этапами."""
+    comp, race = _manual_race(conn, rid)
+    if not race:
+        return None, None, None
+    heat = conn.execute('SELECT * FROM heats WHERE id = ?', (race['heat_id'],)).fetchone()
+    if not heat or triathlon.heat_kind(conn, heat['id']) != 'triathlon':
+        return comp, race, None
+    return comp, race, heat
+
+
+def _stage_log(conn, comp, race, judge, action, result, person=None):
+    _log_timing(conn, 'manual', action, bool(result.get('ok')),
+                reason=None if result.get('ok') else result.get('message'),
+                competition_id=comp['id'] if comp else None,
+                heat_id=race['heat_id'] if race else None,
+                race_id=race['id'] if race else None,
+                participant_id=race['participant_id'] if race else None,
+                number=person['number'] if person else None,
+                full_name=person['full_name'] if person else None,
+                user_login=judge, detail=result.get('message'))
+
+
+def stage_finish(rid):
+    """«Завершить этап»: финиш текущего этапа, транзит/следующий этап."""
+    judge = session.get('user')
+    conn = get_db()
+    try:
+        comp, race, heat = _stage_race_ctx(conn, rid)
+        if not race:
+            return jsonify({'ok': False, 'message': 'Участник не найден'}), 404
+        if not heat:
+            return jsonify({'ok': False, 'message': 'Старт не триатлонный'}), 400
+        if race['status'] != 'running':
+            return jsonify({'ok': False, 'message': 'Заезд уже завершён'})
+        person = _race_person(conn, race)
+        now_iso = datetime.now().isoformat()
+        with conn:
+            triathlon.ensure_race_stages(conn, race, heat)
+            result = triathlon.finish_current_stage(conn, race, heat, now_iso)
+            if result.get('ok'):
+                maybe_finish_heat(conn, race['heat_id'])
+            _stage_log(conn, comp, race, judge, 'stage_finish', result, person)
+        return jsonify(result)
+    finally:
+        conn.close()
+
+
+def transit_out(rid):
+    """«Вышел из транзита»: закрывает транзит и запускает следующий этап."""
+    judge = session.get('user')
+    conn = get_db()
+    try:
+        comp, race, heat = _stage_race_ctx(conn, rid)
+        if not race:
+            return jsonify({'ok': False, 'message': 'Участник не найден'}), 404
+        if not heat:
+            return jsonify({'ok': False, 'message': 'Старт не триатлонный'}), 400
+        if race['status'] != 'running':
+            return jsonify({'ok': False, 'message': 'Заезд уже завершён'})
+        person = _race_person(conn, race)
+        now_iso = datetime.now().isoformat()
+        with conn:
+            triathlon.ensure_race_stages(conn, race, heat)
+            result = triathlon.transit_out_stage(conn, race, heat, now_iso)
+            _stage_log(conn, comp, race, judge, 'transit_out', result, person)
+        return jsonify(result)
+    finally:
+        conn.close()
+
+
+def stage_start(rid):
+    """«Старт этапа»: индивидуальный старт ожидающего этапа."""
+    judge = session.get('user')
+    conn = get_db()
+    try:
+        comp, race, heat = _stage_race_ctx(conn, rid)
+        if not race:
+            return jsonify({'ok': False, 'message': 'Участник не найден'}), 404
+        if not heat:
+            return jsonify({'ok': False, 'message': 'Старт не триатлонный'}), 400
+        if race['status'] != 'running':
+            return jsonify({'ok': False, 'message': 'Заезд уже завершён'})
+        person = _race_person(conn, race)
+        now_iso = datetime.now().isoformat()
+        with conn:
+            triathlon.ensure_race_stages(conn, race, heat)
+            result = triathlon.start_pending_stage(conn, race, heat, now_iso)
+            _stage_log(conn, comp, race, judge, 'stage_start', result, person)
+        return jsonify(result)
+    finally:
+        conn.close()
+
+
+def mass_stage_start():
+    """Массовый старт этапа N для всех ожидающих заездов старта."""
+    judge = session.get('user')
+    cid = request.form.get('competition_id', type=int)
+    heat_id = request.form.get('heat_id', type=int)
+    stage_id = request.form.get('stage_id', type=int)
+    stage_ord = request.form.get('stage_ord', type=int)
+    race_id = request.form.get('race_id', type=int)
+    conn = get_db()
+    try:
+        comp = _get_competition(conn)
+        if not comp:
+            return jsonify({'ok': False, 'message': 'Соревнование не найдено'}), 404
+        if cid and comp['id'] != cid:
+            comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
+            if not comp:
+                return jsonify({'ok': False, 'message': 'Соревнование не найдено'}), 404
+        if not heat_id and race_id:
+            r = conn.execute('SELECT heat_id FROM races WHERE id = ? AND competition_id = ?',
+                             (race_id, comp['id'])).fetchone()
+            heat_id = r['heat_id'] if r else None
+        heat = (conn.execute('SELECT * FROM heats WHERE id = ? AND competition_id = ?',
+                             (heat_id, comp['id'])).fetchone() if heat_id else None)
+        if not heat:
+            return jsonify({'ok': False, 'message': 'Старт не найден'}), 404
+        now_iso = datetime.now().isoformat()
+        with conn:
+            result = triathlon.mass_start_stage(conn, heat, stage_id=stage_id,
+                                                ord_=stage_ord, now_iso=now_iso)
+            _log_timing(conn, 'manual', 'mass_stage_start', bool(result.get('ok')),
+                        reason=None if result.get('ok') else result.get('message'),
+                        competition_id=comp['id'], heat_id=heat_id, user_login=judge,
+                        detail=result.get('message'))
+        return jsonify(result)
+    finally:
+        conn.close()
+
+
 RULES = [
     ('/manual', 'manual_page', manual_page, ['GET']),
     ('/manual/start/data', 'manual_start_data', manual_start_data, ['GET']),
@@ -830,4 +1072,11 @@ RULES = [
     ('/manual/undo', 'manual_undo', manual_undo, ['POST']),
     ('/manual/race/<int:rid>/undo', 'manual_race_undo', manual_race_undo, ['POST']),
     ('/manual/race/<int:rid>/dnf', 'manual_race_dnf', manual_race_dnf, ['POST']),
+    ('/manual/race/<int:rid>/stage/finish', 'stage_finish', stage_finish, ['POST']),
+    ('/manual/race/<int:rid>/stage_finish', 'stage_finish_flat', stage_finish, ['POST']),
+    ('/manual/race/<int:rid>/transit_out', 'transit_out', transit_out, ['POST']),
+    ('/manual/race/<int:rid>/stage_start', 'stage_start', stage_start, ['POST']),
+    ('/manual/race/<int:rid>/stage_start', 'stage_start_flat', stage_start, ['POST']),
+    ('/manual/stage/mass_start', 'mass_stage_start', mass_stage_start, ['POST']),
+    ('/manual/mass_stage_start', 'mass_stage_start_flat', mass_stage_start, ['POST']),
 ]

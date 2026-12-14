@@ -35,13 +35,21 @@
         <form method="post" action="{{ url_for('heat_create') }}" id="create-heat-form">
             <input type="hidden" name="competition_id" value="{{ competition.id }}">
 
-            <div class="ch-name-row">
+            <div class="ch-name-row ch-type-row">
                 <label class="ch-name">
                     <span>Название старта</span>
                     <input type="text" name="name" maxlength="120" autocomplete="off"
                            value="Старт №{{ heat_data.next_number }}"
                            placeholder="Старт №{{ heat_data.next_number }}"
                            title="По умолчанию — «Старт №N». Попадает в карточку старта и заголовок протокола">
+                </label>
+                <label class="ch-name ch-kind">
+                    <span>Тип старта</span>
+                    <select name="kind" id="ch-kind"
+                            title="Обычный старт — один отрезок; триатлон — 2–5 этапов с транзитами">
+                        <option value="single">Обычный</option>
+                        <option value="triathlon">Триатлон (2–5 этапов)</option>
+                    </select>
                 </label>
             </div>
 
@@ -70,6 +78,8 @@
                     <div id="ch-people-list" class="ch-people-list"></div>
                 </section>
             </div>
+
+            {% include '_heat_stages.html' %}
 
             <div class="ch-params" id="ch-params" hidden>
                 {% if race_format != 'itt' %}
@@ -296,11 +306,16 @@
 
 .ch-name-row { padding: 14px 16px; border-bottom:1px solid var(--border, #e5e7eb); background:var(--surface, #fff); }
 .ch-name { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color:var(--text-3, #6b7280); }
-.ch-name input {
+.ch-name input, .ch-name select {
     padding: 9px 12px; font-size: 16px; font-weight: 700; font-family: inherit;
     border:1px solid var(--border-strong, #d1d5db); border-radius: 8px; color:var(--text, #111827); max-width: 460px;
+    background:var(--surface, #fff);
 }
-.ch-name input:focus { outline:none; border-color:var(--primary, #2563eb); box-shadow:0 0 0 3px rgba(37,99,235,.15); }
+.ch-name input:focus, .ch-name select:focus { outline:none; border-color:var(--primary, #2563eb); box-shadow:0 0 0 3px rgba(37,99,235,.15); }
+.ch-type-row { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end; }
+.ch-type-row .ch-name { flex:1 1 260px; }
+.ch-type-row .ch-kind { flex:0 1 240px; }
+.ch-type-row .ch-kind select { font-size:14px; font-weight:600; width:100%; }
 
 .ch-body { display: grid; grid-template-columns: 300px 1fr; min-height: 300px; }
 @media (max-width: 900px) { .ch-body { grid-template-columns: 1fr; } }
@@ -405,6 +420,27 @@
     width: 74px; padding: 5px 8px; border:1px solid var(--border-strong, #d1d5db);
     border-radius: 6px; font-family: inherit;
 }
+
+/* Конструктор этапов триатлона */
+.ch-tri { padding: 14px 20px; border-top:1px solid var(--border, #e5e7eb); background:var(--surface-2, #fcfcfd); }
+.ch-tri[hidden] { display:none; }
+.ch-tri-head { display:flex; align-items:center; gap:8px; }
+.ch-tri-head .ch-panel-head { margin:0; flex:1; }
+.ch-tri-actions { margin:8px 0 14px; }
+.ch-tri-matrix { margin: 0 0 14px; }
+.ch-tri-matrix .ch-panel-head small { font-weight:400; text-transform:none; letter-spacing:0; }
+.ch-tri .data-table { background:var(--surface, #fff); border:1px solid var(--border, #e5e7eb); border-radius:8px; }
+.ch-tri .data-table th, .ch-tri .data-table td { padding:6px 8px; }
+.ch-tri .data-table input[type=text], .ch-tri .data-table input[type=number], .ch-tri .data-table select {
+    width:100%; min-width:80px; padding:5px 7px; font-family:inherit; font-size:13px;
+    border:1px solid var(--border-strong, #d1d5db); border-radius:6px; background:var(--surface, #fff);
+}
+.ch-tri .tri-stages input[type=number] { width:72px; min-width:60px; }
+.ch-tri .tri-matrix input[type=number] { width:72px; min-width:60px; text-align:center; }
+.ch-tri-transit { display:flex; gap:16px; flex-wrap:wrap; }
+.ch-tri-transit .ch-name { flex:1 1 260px; }
+.ch-tri-transit select { width:100%; font-size:14px; font-weight:600; }
+.ch-tri-error { color:var(--err-text, #b91c1c); font-size:13px; margin-top:8px; min-height:0; }
 
 .ch-foot {
     position: sticky; bottom: 0; z-index: 5;
@@ -1487,7 +1523,357 @@ function initCreateHeat() {
         });
     }
 
-    function render() { renderCats(); renderPeople(); renderSummary(); }
+    /* ====== Триатлон: конструктор этапов и матрица кругов ====== */
+    const kindSel = el('ch-kind');
+    const triBox = el('ch-tri');
+    const triRows = el('ch-tri-rows');
+    const triMatrixBox = el('ch-tri-matrix');
+    const triAdd = el('ch-tri-add');
+    const triCount = el('ch-tri-count');
+    const triErr = el('ch-tri-error');
+    const stagesInput = el('ch-stages-json');
+    const matrixInput = el('ch-stages-matrix-json');
+    const sports = DATA.triathlon_sports || [];
+    const MIN_STAGES = 2, MAX_STAGES = 5;
+    let triSeq = 0;
+    let triStages = [];
+    let triMatrix = {};
+
+    function newTriStage(extra) {
+        triSeq += 1;
+        return Object.assign({
+            key: 's' + triSeq, sport: 'run', label: '', length_km: '',
+            laps_default: 1, transit_after: 1, start_mode: 'individual'
+        }, extra || {});
+    }
+    function defaultTriStages() {
+        return [
+            newTriStage({ sport: 'swim' }),
+            newTriStage({ sport: 'bike' }),
+            newTriStage({ sport: 'run', transit_after: 0 })
+        ];
+    }
+    function isTri() { return !!(kindSel && kindSel.value === 'triathlon'); }
+    function sportLabel(stage) {
+        const found = sports.find(sp => sp.value === stage.sport);
+        return found ? found.label : stage.sport;
+    }
+    function getMatrixVal(catId, key) {
+        const row = triMatrix[catId];
+        if (!row || row[key] == null) return '';
+        return row[key];
+    }
+    function setMatrixVal(catId, key, value) {
+        if (!triMatrix[catId]) triMatrix[catId] = {};
+        if (value === '' || value == null) delete triMatrix[catId][key];
+        else triMatrix[catId][key] = value;
+    }
+
+    function updateTriPlaceholders(stage) {
+        const box = triBox && triBox.querySelector('#ch-tri-matrix');
+        if (!box) return;
+        box.querySelectorAll('input[data-stage-key]').forEach(inp => {
+            if (inp.dataset.stageKey === stage.key) {
+                inp.placeholder = String(stage.laps_default || 1);
+                inp.title = 'Пусто — ' + (stage.laps_default || 1) + ' кругов по умолчанию';
+            }
+        });
+    }
+
+    function renderTriRows() {
+        if (!triRows) return;
+        triRows.innerHTML = '';
+        triStages.forEach((stage, idx) => {
+            const tr = document.createElement('tr');
+
+            const tdN = document.createElement('td');
+            tdN.className = 'num-cell';
+            tdN.textContent = String(idx + 1);
+            tr.appendChild(tdN);
+
+            const tdSport = document.createElement('td');
+            const sel = document.createElement('select');
+            sports.forEach(sp => {
+                const o = document.createElement('option');
+                o.value = sp.value;
+                o.textContent = sp.label;
+                if (sp.value === stage.sport) o.selected = true;
+                sel.appendChild(o);
+            });
+            sel.addEventListener('change', () => {
+                stage.sport = sel.value;
+                renderTriRows();
+                syncTriHidden();
+            });
+            tdSport.appendChild(sel);
+            tr.appendChild(tdSport);
+
+            const tdLabel = document.createElement('td');
+            const lab = document.createElement('input');
+            lab.type = 'text';
+            lab.placeholder = 'для «Другое»';
+            lab.maxLength = 80;
+            lab.value = stage.label || '';
+            lab.disabled = stage.sport !== 'other';
+            lab.addEventListener('input', () => { stage.label = lab.value; syncTriHidden(); });
+            tdLabel.appendChild(lab);
+            tr.appendChild(tdLabel);
+
+            const tdLen = document.createElement('td');
+            const len = document.createElement('input');
+            len.type = 'text';
+            len.setAttribute('inputmode', 'decimal');
+            len.placeholder = 'напр. 1.5';
+            len.value = stage.length_km || '';
+            len.addEventListener('input', () => { stage.length_km = len.value; syncTriHidden(); });
+            tdLen.appendChild(len);
+            tr.appendChild(tdLen);
+
+            const tdLaps = document.createElement('td');
+            const laps = document.createElement('input');
+            laps.type = 'number';
+            laps.min = '1';
+            laps.step = '1';
+            laps.value = stage.laps_default;
+            laps.addEventListener('input', () => {
+                stage.laps_default = laps.value;
+                syncTriHidden();
+                updateTriPlaceholders(stage);
+            });
+            tdLaps.appendChild(laps);
+            tr.appendChild(tdLaps);
+
+            const tdTransit = document.createElement('td');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = !!stage.transit_after;
+            cb.title = 'Транзитная зона после этапа';
+            cb.addEventListener('change', () => {
+                stage.transit_after = cb.checked ? 1 : 0;
+                syncTriHidden();
+            });
+            tdTransit.appendChild(cb);
+            tr.appendChild(tdTransit);
+
+            const tdMode = document.createElement('td');
+            const mode = document.createElement('select');
+            [['individual', 'Индивидуально'], ['mass', 'Массовый']].forEach(([value, text]) => {
+                const o = document.createElement('option');
+                o.value = value;
+                o.textContent = text;
+                if (value === (stage.start_mode || 'individual')) o.selected = true;
+                mode.appendChild(o);
+            });
+            mode.addEventListener('change', () => {
+                stage.start_mode = mode.value;
+                syncTriHidden();
+            });
+            tdMode.appendChild(mode);
+            tr.appendChild(tdMode);
+
+            const tdAct = document.createElement('td');
+            tdAct.className = 'td-act';
+            const mkBtn = (text, title, handler, disabled) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-ghost btn-sm';
+                b.textContent = text;
+                b.title = title;
+                b.disabled = !!disabled;
+                b.addEventListener('click', handler);
+                return b;
+            };
+            tdAct.appendChild(mkBtn('↑', 'Выше', () => {
+                if (idx === 0) return;
+                const tmp = triStages[idx - 1];
+                triStages[idx - 1] = triStages[idx];
+                triStages[idx] = tmp;
+                renderTriRows();
+                syncTriHidden();
+            }, idx === 0));
+            tdAct.appendChild(mkBtn('↓', 'Ниже', () => {
+                if (idx === triStages.length - 1) return;
+                const tmp = triStages[idx + 1];
+                triStages[idx + 1] = triStages[idx];
+                triStages[idx] = tmp;
+                renderTriRows();
+                syncTriHidden();
+            }, idx === triStages.length - 1));
+            tdAct.appendChild(mkBtn('✕', 'Удалить этап', () => {
+                if (triStages.length <= MIN_STAGES) return;
+                triStages.splice(idx, 1);
+                renderTriRows();
+                syncTriHidden();
+            }, triStages.length <= MIN_STAGES));
+            tr.appendChild(tdAct);
+
+            triRows.appendChild(tr);
+        });
+        if (triAdd) triAdd.disabled = triStages.length >= MAX_STAGES;
+        if (triCount) triCount.textContent = triStages.length + ' из ' + MAX_STAGES;
+        renderTriMatrix();
+    }
+
+    function renderTriMatrix() {
+        if (!triMatrixBox || !isTri()) return;
+        const cats = selectedCats();
+        triMatrixBox.innerHTML = '';
+        if (!cats.length) {
+            const hint = document.createElement('div');
+            hint.className = 'ch-empty';
+            hint.style.padding = '14px';
+            hint.textContent = 'Выберите категории — появится матрица кругов по этапам.';
+            triMatrixBox.appendChild(hint);
+            return;
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'tw';
+        const table = document.createElement('table');
+        table.className = 'data-table tri-matrix';
+        const thead = document.createElement('thead');
+        const hr = document.createElement('tr');
+        const th0 = document.createElement('th');
+        th0.textContent = 'Категория';
+        hr.appendChild(th0);
+        triStages.forEach((stage, idx) => {
+            const th = document.createElement('th');
+            th.textContent = 'Э' + (idx + 1) + ' · ' + sportLabel(stage);
+            th.title = 'Круги по умолчанию: ' + stage.laps_default;
+            hr.appendChild(th);
+        });
+        thead.appendChild(hr);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        cats.forEach(cat => {
+            const tr = document.createElement('tr');
+            const td0 = document.createElement('td');
+            td0.textContent = cat.name;
+            tr.appendChild(td0);
+            triStages.forEach(stage => {
+                const td = document.createElement('td');
+                const inp = document.createElement('input');
+                inp.type = 'number';
+                inp.min = '1';
+                inp.step = '1';
+                inp.dataset.stageKey = stage.key;
+                inp.placeholder = String(stage.laps_default || 1);
+                inp.value = getMatrixVal(cat.id, stage.key);
+                inp.title = 'Пусто — ' + (stage.laps_default || 1) + ' кругов по умолчанию';
+                inp.addEventListener('input', () => {
+                    setMatrixVal(cat.id, stage.key, String(inp.value).trim());
+                    syncTriHidden();
+                });
+                td.appendChild(inp);
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        triMatrixBox.appendChild(wrap);
+    }
+
+    function syncTriHidden() {
+        if (stagesInput) {
+            stagesInput.value = JSON.stringify(triStages.map((stage, idx) => ({
+                ord: idx + 1,
+                sport: stage.sport,
+                label: stage.label || '',
+                length_km: stage.length_km || '',
+                laps_default: parseInt(stage.laps_default, 10) || 1,
+                lap_type_id: null,
+                transit_after: stage.transit_after ? 1 : 0,
+                start_mode: stage.start_mode || 'individual'
+            })));
+        }
+        if (!matrixInput) return;
+        const matrix = {};
+        triStages.forEach((stage, idx) => {
+            const row = {};
+            selectedCats().forEach(cat => {
+                const val = getMatrixVal(cat.id, stage.key);
+                if (val !== '' && val != null) row[cat.id] = val;
+            });
+            if (Object.keys(row).length) matrix[idx + 1] = row;
+        });
+        matrixInput.value = JSON.stringify(matrix);
+    }
+
+    function toggleTriVisibility() {
+        if (!triBox) return;
+        const hide = !isTri();
+        triBox.hidden = hide;
+        // Скрытые поля не должны блокировать отправку обычного старта
+        // нативной валидацией (min/step у числовых полей).
+        triBox.querySelectorAll('input:not([type=hidden]), select, button').forEach(node => {
+            node.disabled = hide;
+        });
+        if (!hide) renderTriRows();
+    }
+
+    function validateTri() {
+        const errors = [];
+        if (triStages.length < MIN_STAGES || triStages.length > MAX_STAGES) {
+            errors.push('Нужно от ' + MIN_STAGES + ' до ' + MAX_STAGES + ' этапов');
+        }
+        triStages.forEach((stage, idx) => {
+            if (stage.sport === 'other' && !String(stage.label || '').trim()) {
+                errors.push('Этап ' + (idx + 1) + ': укажите название для «Другое»');
+            }
+            const n = parseInt(stage.laps_default, 10);
+            if (!(n >= 1)) errors.push('Этап ' + (idx + 1) + ': кругов должно быть не меньше 1');
+        });
+        selectedCats().forEach(cat => {
+            triStages.forEach((stage, idx) => {
+                const val = getMatrixVal(cat.id, stage.key);
+                if (val !== '' && val != null) {
+                    const n = parseInt(val, 10);
+                    if (!(n >= 1)) {
+                        errors.push('Категория «' + cat.name + '», этап ' + (idx + 1) +
+                                    ': кругов должно быть не меньше 1');
+                    }
+                }
+            });
+        });
+        return errors;
+    }
+
+    if (triBox && kindSel) {
+        triStages = defaultTriStages();
+        if (triAdd) {
+            triAdd.addEventListener('click', () => {
+                if (triStages.length >= MAX_STAGES) return;
+                triStages.push(newTriStage());
+                renderTriRows();
+                syncTriHidden();
+            });
+        }
+        kindSel.addEventListener('change', () => {
+            toggleTriVisibility();
+            if (triErr) triErr.textContent = '';
+            syncTriHidden();
+        });
+        form.addEventListener('submit', (e) => {
+            if (!isTri()) return;
+            syncTriHidden();
+            const errors = validateTri();
+            if (errors.length) {
+                e.preventDefault();
+                if (triErr) triErr.textContent = errors.join('; ');
+            }
+        });
+        renderTriRows();
+        toggleTriVisibility();
+        syncTriHidden();
+    }
+
+    function render() {
+        renderCats();
+        renderPeople();
+        renderSummary();
+        renderTriMatrix();
+        syncTriHidden();
+    }
 
     searchInput.addEventListener('input', () => {
         query = norm(searchInput.value.trim());

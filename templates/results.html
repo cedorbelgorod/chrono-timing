@@ -82,6 +82,12 @@
     <section class="card race-chart-card" id="race-chart">
         <div class="card-head">
             <div class="rc-controls">
+                {% if chart_triathlon %}
+                <select id="race-chart-tri-mode" aria-label="График триатлона">
+                    <option value="total" selected>Суммарный</option>
+                    <option value="stage">По этапу</option>
+                </select>
+                {% endif %}
                 {% if details|length > 1 %}
                 <select id="race-chart-mode" aria-label="Просмотр"></select>
                 {% endif %}
@@ -89,7 +95,7 @@
             </div>
             <div class="rc-tabs">
                 <button type="button" class="rc-tab on" data-tab="gap">Отставание</button>
-                <button type="button" class="rc-tab" data-tab="laps">Время кругов</button>
+                <button type="button" class="rc-tab" data-tab="laps">{{ 'Время этапов' if chart_triathlon else 'Время кругов' }}</button>
                 <button type="button" class="rc-tab" data-tab="finish">Финиш</button>
             </div>
         </div>
@@ -337,6 +343,12 @@
                переинициализируем его на месте (E4). Если карточка графика
                появляется впервые, разметку рендерит сервер — перезагружаемся. */
             if (nextChart && !chart) {
+                window.location.assign(url.toString());
+                return;
+            }
+            /* Переключатель «по этапу/суммарный» есть только у триатлона:
+               при смене типа старта перезагружаем страницу, чтобы он появился. */
+            if (Boolean(doc.getElementById('race-chart-tri-mode')) !== Boolean(document.getElementById('race-chart-tri-mode'))) {
                 window.location.assign(url.toString());
                 return;
             }

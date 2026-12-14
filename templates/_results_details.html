@@ -5,13 +5,58 @@
         <div class="result-card">
             <div class="result-cat-header">
                 <b>{{ block.category.name }}</b>
-                {% if block.format == 'itt' %}
+                {% if block.is_triathlon %}
+                    <small>триатлон · {{ block.rows[0].race.stage_count if block.rows else '' }} этапов</small>
+                {% elif block.format == 'itt' %}
                     <small>раздельный старт · {{ block.laps_total }} кр.</small>
                 {% else %}
                     <small>{{ block.laps_total }} кр.</small>
                 {% endif %}
             </div>
-            {% if block.format == 'itt' %}
+            {% if block.is_triathlon %}
+            <div class="results-table-wrap tw">
+                <table class="results-table results-table-tri">
+                    <thead>
+                        <tr>
+                            <th style="width:56px">Место</th>
+                            <th style="width:96px;text-align:center">Место (общ.)</th>
+                            <th style="width:50px">№</th>
+                            <th style="min-width:200px">ФИО</th>
+                            {% for col in block.triathlon_columns %}
+                                <th style="text-align:center;min-width:74px">{{ col.label }}</th>
+                            {% endfor %}
+                            {% if has_penalties %}<th style="width:90px;text-align:right">Штраф, с</th>{% endif %}
+                            <th style="width:120px;text-align:right">Итог</th>
+                            <th style="width:110px;text-align:right">Отставание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in block.rows %}
+                        <tr class="{% if row.race.status == 'dns' %}row-dns{% elif row.race.status == 'dnf' or row.race.status == 'dsq' %}row-dnf{% elif row.race.status == 'ok' %}row-ok{% endif %}">
+                            <td class="mono rt-num">{{ row.place if row.race.status == 'ok' else '' }}</td>
+                            <td class="mono rt-center rt-muted">{{ row.race.place_overall or '—' }}</td>
+                            <td class="mono rt-num">{{ row.race.number or "—" }}</td>
+                            <td>
+                                {{ row.race.full_name }}
+                                {% if row.race.birth_year %}<small>({{ row.race.birth_year }})</small>{% endif %}
+                                {% if row.race.gender %}<small>{{ 'М' if row.race.gender == 'M' else 'Ж' }}</small>{% endif %}
+                            </td>
+                            {% for i in range(block.triathlon_columns|length) %}
+                                <td class="mono rt-center">{{ row.triathlon_cells[i] or '—' }}</td>
+                            {% endfor %}
+                            {% if has_penalties %}<td class="mono rt-gap">{{ row.race.penalty_display or '—' }}</td>{% endif %}
+                            <td class="mono rt-total {{ 'rt-total-ok' if row.race.status == 'ok' else 'rt-total-other' }}">
+                                {{ row.total_display or '—' }}
+                            </td>
+                            <td class="mono rt-gap">
+                                {{ row.gap_display or '' }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% elif block.format == 'itt' %}
             <div class="results-table-wrap tw">
                 <table class="results-table">
                     <thead>
@@ -134,9 +179,25 @@
                         {% endif %}
                     </div>
                     <div class="res-card-meta">
-                        {% if block.format == 'itt' %}место сейчас {{ row.place_now or '—' }} · {% endif %}круги {{ row.laps_done }} / {{ row.laps_total }}
+                        {% if block.is_triathlon %}
+                            этапов {{ row.race.stage_count or '' }} · место общ. {{ row.race.place_overall or '—' }}
+                        {% elif block.format == 'itt' %}
+                            место сейчас {{ row.place_now or '—' }} · круги {{ row.laps_done }} / {{ row.laps_total }}
+                        {% else %}
+                            круги {{ row.laps_done }} / {{ row.laps_total }}
+                        {% endif %}
                     </div>
-                    {% if block.format == 'itt' %}
+                    {% if block.is_triathlon %}
+                        <div class="res-card-laps">
+                            {% for col in block.triathlon_columns %}
+                                {% set val = row.triathlon_cells[loop.index0] if row.triathlon_cells|length > loop.index0 else '' %}
+                                <div class="res-lap">
+                                    <span class="res-lap-label">{{ col.label }}</span>
+                                    <span class="res-lap-val mono">{{ val or '—' }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% elif block.format == 'itt' %}
                         <div class="res-card-times mono">
                             старт {{ row.start_display or '—' }} → финиш {{ row.finish_display or '—' }}
                         </div>

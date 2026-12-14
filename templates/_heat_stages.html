@@ -1,0 +1,56 @@
+{# Конструктор этапов триатлона в форме создания старта (Ф1). #}
+<div class="ch-tri" id="ch-tri" hidden>
+    <div class="ch-tri-head">
+        <span class="ch-panel-head">Этапы триатлона</span>
+        <span class="badge badge--info" id="ch-tri-count"></span>
+    </div>
+    <div class="tw">
+        <table class="data-table tri-stages">
+            <thead>
+                <tr>
+                    <th>№</th>
+                    <th>Вид</th>
+                    <th>Название</th>
+                    <th>Длина, км</th>
+                    <th title="Круги по умолчанию для категорий без индивидуальной настройки">Кругов</th>
+                    <th title="Есть ли транзитная зона после этапа">Транзит</th>
+                    <th title="Как стартует этап">Старт этапа</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="ch-tri-rows"></tbody>
+        </table>
+    </div>
+    <div class="ch-tri-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="ch-tri-add"
+                title="Добавить этап (всего от 2 до 5)">＋ Этап</button>
+    </div>
+    <div class="ch-tri-matrix">
+        <div class="ch-panel-head">
+            Круги по категориям
+            <small>пусто — кругов по умолчанию этапа</small>
+        </div>
+        <div id="ch-tri-matrix"></div>
+    </div>
+    <div class="ch-tri-transit">
+        <label class="ch-name">
+            <span>Транзит</span>
+            <select name="transit_mode" id="ch-transit-mode"
+                    title="Фиксировать время в транзитной зоне или пропускать его">
+                <option value="record">Фиксировать время в транзите</option>
+                <option value="skip">Не фиксировать (не входит в итог)</option>
+            </select>
+        </label>
+        <label class="ch-name">
+            <span>Старт следующего этапа при пропуске транзита</span>
+            <select name="auto_next_start" id="ch-auto-next"
+                    title="Как начинается следующий этап, если транзит не фиксируется">
+                <option value="0">По отметке судьи</option>
+                <option value="1">Автоматически по финишу этапа</option>
+            </select>
+        </label>
+    </div>
+    <div class="ch-tri-error" id="ch-tri-error" role="alert"></div>
+    <input type="hidden" name="stages_json" id="ch-stages-json" value="[]">
+    <input type="hidden" name="stage_laps_json" id="ch-stages-matrix-json" value="{}">
+</div>

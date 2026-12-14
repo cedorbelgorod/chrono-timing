@@ -106,8 +106,16 @@ def _results_export_response(conn, cid, target):
         safe_title = re.sub(r'[\\/*?:\[\]]', '', block['category']['name'])[:31] or "Без категории"
         ws = wb.create_sheet(title=safe_title)
         is_itt = block.get('format') == 'itt'
+        is_tri = bool(block.get('is_triathlon'))
         has_pen = has_penalties(conn, cid)
-        if is_itt:
+        if is_tri:
+            headers = (["Место", "Место (общ.)", "№", "ФИО", "Год рожд.", "Пол"]
+                       + [col['label'] for col in block.get('triathlon_columns') or []]
+                       + ["Итог"])
+            if has_pen:
+                headers.append("Штраф, с")
+            headers.append("Отставание")
+        elif is_itt:
             headers = ["Место", "№", "ФИО", "Год рожд.", "Пол", "Круги", "Старт", "Финиш", "Время"]
             if has_pen:
                 headers.append("Штраф, с")
@@ -119,9 +127,21 @@ def _results_export_response(conn, cid, target):
             headers.append("Отставание")
         ws.append(headers)
         for col in range(1, len(headers) + 1): ws.cell(row=1, column=col).font = Font(bold=True); ws.column_dimensions[get_column_letter(col)].width = 16
-        ws.column_dimensions['B' if not is_itt else 'C'].width = 32
+        ws.column_dimensions['D' if is_tri else ('C' if is_itt else 'B')].width = 32
         for row_data in block['rows']:
             r = row_data['race']
+            if is_tri:
+                row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
+                            r.get('place_overall') or '',
+                            r['number'], r['full_name'], r['birth_year'] or '',
+                            'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
+                row_vals += list(row_data.get('triathlon_cells') or [])
+                row_vals.append(row_data['total_display'] or '')
+                if has_pen:
+                    row_vals.append(row_data.get('race', {}).get('penalty_display') or '—')
+                row_vals.append(row_data['gap_display'] or '')
+                ws.append(row_vals)
+                continue
             if is_itt:
                 row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
                             r['number'], r['full_name'], r['birth_year'] or '',

@@ -83,7 +83,8 @@ def _get_manual_data(conn, cid, checkpoint_id=None):
     active_races = []
     if competition:
         races_rows = conn.execute('''
-            SELECT r.*, p.number, p.full_name, h.heat_number, h.finish_on_leader, h.min_lap_time, c.name AS category_name
+            SELECT r.*, p.number, p.full_name, p.category_id, h.heat_number, h.finish_on_leader, h.min_lap_time,
+                   h.kind, h.transit_mode, h.auto_next_start, c.name AS category_name
             FROM races r JOIN participants p ON p.id = r.participant_id JOIN heats h ON h.id = r.heat_id
             LEFT JOIN categories c ON c.id = p.category_id WHERE r.competition_id = ? AND r.status = 'running' ORDER BY h.heat_number, p.number
         ''', (cid,)).fetchall()

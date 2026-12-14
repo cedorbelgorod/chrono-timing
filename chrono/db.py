@@ -155,6 +155,20 @@ def _create_timing_log(conn):
     conn.execute('CREATE INDEX IF NOT EXISTS idx_timing_log_created ON timing_log (created_at)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_timing_log_comp ON timing_log (competition_id)')
 
+def _add_column_if_missing(conn, table, column, ddl):
+    """Аддитивно добавляет колонку; повторное добавление не считается ошибкой."""
+    cols = {r['name'] for r in conn.execute('PRAGMA table_info(%s)' % table).fetchall()}
+    if column in cols:
+        return False
+    try:
+        conn.execute('ALTER TABLE %s ADD COLUMN %s %s' % (table, column, ddl))
+        return True
+    except sqlite3.OperationalError as exc:
+        if 'duplicate column' in str(exc).lower():
+            return False
+        raise
+
+
 def _migrate_schema(conn):
     """Добавляет колонки, появившиеся в новых версиях схемы."""
     comp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(competitions)').fetchall()}
@@ -168,6 +182,13 @@ def _migrate_schema(conn):
     heat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heats)').fetchall()}
     if 'start_dir' not in heat_cols:
         conn.execute("ALTER TABLE heats ADD COLUMN start_dir TEXT NOT NULL DEFAULT 'asc'")
+    # триатлон: тип старта, режим транзита и авто-старт следующего этапа
+    _add_column_if_missing(conn, 'heats', 'kind', "TEXT NOT NULL DEFAULT 'single'")
+    _add_column_if_missing(conn, 'heats', 'transit_mode', "TEXT NOT NULL DEFAULT 'skip'")
+    _add_column_if_missing(conn, 'heats', 'auto_next_start', 'INTEGER NOT NULL DEFAULT 0')
+    # круг принадлежит этапу; NULL — legacy-одиночный старт
+    _add_column_if_missing(conn, 'laps', 'stage_id',
+                           'INTEGER REFERENCES heat_stages(id) ON DELETE CASCADE')
     hp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heat_participants)').fetchall()}
     if 'rating' not in hp_cols:
         conn.execute('ALTER TABLE heat_participants ADD COLUMN rating REAL NOT NULL DEFAULT 0')
@@ -416,6 +437,9 @@ def init_db(path=None):
                 started_at TEXT, finished_at TEXT, format TEXT NOT NULL DEFAULT 'mass',
                 start_order TEXT NOT NULL DEFAULT 'number',
                 start_at TEXT, startlist_token TEXT,
+                kind TEXT NOT NULL DEFAULT 'single',
+                transit_mode TEXT NOT NULL DEFAULT 'skip',
+                auto_next_start INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
                 UNIQUE (competition_id, heat_number)
             );
@@ -429,6 +453,29 @@ def init_db(path=None):
                 PRIMARY KEY (heat_id, participant_id), FOREIGN KEY (heat_id) REFERENCES heats(id) ON DELETE CASCADE,
                 FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS heat_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                heat_id INTEGER NOT NULL,
+                ord INTEGER NOT NULL,
+                sport TEXT NOT NULL,
+                label TEXT,
+                length_km TEXT,
+                laps_default INTEGER NOT NULL DEFAULT 1,
+                lap_type_id INTEGER,
+                transit_after INTEGER NOT NULL DEFAULT 1,
+                start_mode TEXT NOT NULL DEFAULT 'individual',
+                FOREIGN KEY (heat_id) REFERENCES heats(id) ON DELETE CASCADE,
+                FOREIGN KEY (lap_type_id) REFERENCES lap_types(id) ON DELETE SET NULL,
+                UNIQUE (heat_id, ord)
+            );
+            CREATE TABLE IF NOT EXISTS category_stage_laps (
+                category_id INTEGER NOT NULL,
+                heat_stage_id INTEGER NOT NULL,
+                laps INTEGER NOT NULL,
+                PRIMARY KEY (category_id, heat_stage_id),
+                FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE,
+                FOREIGN KEY (heat_stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE
+            );
             CREATE TABLE IF NOT EXISTS races (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, participant_id INTEGER NOT NULL, competition_id INTEGER NOT NULL,
                 heat_id INTEGER, laps_total INTEGER NOT NULL DEFAULT 1, planned_laps INTEGER,
@@ -440,7 +487,21 @@ def init_db(path=None):
             CREATE TABLE IF NOT EXISTS laps (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, race_id INTEGER NOT NULL, lap_number INTEGER NOT NULL,
                 lap_time TEXT NOT NULL, user_id INTEGER, user_login TEXT,
-                FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE, UNIQUE (race_id, lap_number)
+                stage_id INTEGER,
+                FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
+                FOREIGN KEY (stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE,
+                UNIQUE (race_id, lap_number)
+            );
+            CREATE TABLE IF NOT EXISTS race_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                race_id INTEGER NOT NULL,
+                heat_stage_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                start_time TEXT, finish_time TEXT,
+                transit_in_time TEXT, transit_out_time TEXT,
+                FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
+                FOREIGN KEY (heat_stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE,
+                UNIQUE (race_id, heat_stage_id)
             );
             CREATE TABLE IF NOT EXISTS checkpoints (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -579,6 +640,37 @@ def init_db(path=None):
             CREATE INDEX IF NOT EXISTS idx_race_splits_checkpoint   ON race_splits(checkpoint_id);
             CREATE INDEX IF NOT EXISTS idx_participants_comp_category ON participants(competition_id, category_id);
             CREATE INDEX IF NOT EXISTS idx_heat_participants_participant ON heat_participants(participant_id);
+            CREATE INDEX IF NOT EXISTS idx_heat_stages_heat ON heat_stages(heat_id);
+            CREATE INDEX IF NOT EXISTS idx_race_stages_race ON race_stages(race_id);
+            CREATE INDEX IF NOT EXISTS idx_category_stage_laps_stage ON category_stage_laps(heat_stage_id);
+
+            -- Совместимость: любой путь создания заезда (в т.ч. судейское табло)
+            -- для триатлона сразу получает laps_total = Σ эффективных кругов этапов.
+            CREATE TRIGGER IF NOT EXISTS trg_races_triathlon_laps
+            AFTER INSERT ON races
+            WHEN (SELECT kind FROM heats WHERE id = NEW.heat_id) = 'triathlon'
+            BEGIN
+                UPDATE races
+                   SET laps_total = CASE
+                           WHEN (SELECT COUNT(*) FROM heat_stages WHERE heat_id = NEW.heat_id) > 0
+                           THEN (SELECT COALESCE(SUM(COALESCE(csl.laps, hs.laps_default)), 0)
+                                   FROM heat_stages hs
+                                   LEFT JOIN category_stage_laps csl
+                                     ON csl.heat_stage_id = hs.id
+                                    AND csl.category_id = (SELECT category_id FROM participants WHERE id = NEW.participant_id)
+                                  WHERE hs.heat_id = NEW.heat_id)
+                           ELSE NEW.laps_total END,
+                       planned_laps = CASE
+                           WHEN (SELECT COUNT(*) FROM heat_stages WHERE heat_id = NEW.heat_id) > 0
+                           THEN (SELECT COALESCE(SUM(COALESCE(csl.laps, hs.laps_default)), 0)
+                                   FROM heat_stages hs
+                                   LEFT JOIN category_stage_laps csl
+                                     ON csl.heat_stage_id = hs.id
+                                    AND csl.category_id = (SELECT category_id FROM participants WHERE id = NEW.participant_id)
+                                  WHERE hs.heat_id = NEW.heat_id)
+                           ELSE NEW.planned_laps END
+                 WHERE id = NEW.id;
+            END;
         ''')
 
         conn.commit()

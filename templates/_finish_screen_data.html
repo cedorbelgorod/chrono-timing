@@ -52,13 +52,31 @@
                         </td>
                         <td class="fs-num">{{ r.number_display }}</td>
                         <td class="fs-name">{{ r.full_name }}</td>
-                        <td class="fs-laps">{{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}</td>
+                        <td class="fs-laps">
+                            {% if r.is_triathlon %}
+                                {% if r.stage_label %}<span class="fs-stage-label">{{ r.stage_label }}</span><br>{% endif %}
+                                <small>{{ r.laps|length }} / {{ r.planned_laps or r.laps_total }} кр.</small>
+                            {% else %}
+                                {{ r.laps|length }} / {{ r.planned_laps or r.laps_total }}
+                            {% endif %}
+                        </td>
                         <td class="fs-result">
                             {% if r.status == 'ok' %}
                                 <span class="fs-ok">{{ r.total_display }}</span>
                                 {% if r.penalty_display %}<small class="fs-penalty">{{ r.penalty_display }}</small>{% endif %}
                             {% elif r.status == 'running' %}
-                                {% if r.laps %}
+                                {% if r.is_triathlon and r.stage_label %}
+                                    {% if r.stage_elapsed_ms is defined and r.stage_elapsed_ms is not none %}
+                                        <span class="fs-running fs-stage-timer"
+                                              data-elapsed-ms="{{ r.stage_elapsed_ms }}"
+                                              data-timer-key="{{ r.stage_timer_key or '' }}"
+                                              {% if r.stage_timer_static %}data-timer-static="1"{% endif %}
+                                              title="{{ r.stage_label }}">{{ r.stage_elapsed_display or '00:00:00' }}</span>
+                                    {% else %}
+                                        <span class="fs-running">{{ r.stage_label }}</span>
+                                    {% endif %}
+                                    {% if r.triathlon_partial_display %}<small class="fs-stage-total">итог {{ r.triathlon_partial_display }}</small>{% endif %}
+                                {% elif r.laps %}
                                     <span class="fs-running" title="Последний круг">{{ r.laps[-1].split_display }}</span>
                                 {% else %}
                                     <span class="fs-running">на дистанции</span>

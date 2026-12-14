@@ -30,6 +30,7 @@ from chrono.manual_helpers import (_log_timing)
 from chrono.auth import PUBLIC_ENDPOINTS as _PUBLIC_ENDPOINTS
 from chrono.checkpoints import list_checkpoints, set_heat_checkpoints
 from chrono.results_helpers import (_base_url, _public_competition)
+from chrono import triathlon
 
 # Фрагменты публичного протокола — автообновление без перезагрузки страницы.
 # Они должны открываться без входа, а список публичных эндпоинтов живёт в
@@ -113,6 +114,11 @@ def races_page():
             }
             heats_data = _build_races_heats(conn, selected_cid)
             split_heats = _split_candidates(heats_data)
+            # Справочник видов этапов для конструктора триатлона.
+            heat_data['triathlon_sports'] = [
+                {'value': sport, 'label': triathlon.SPORT_LABELS[sport]}
+                for sport in triathlon.SPORTS
+            ]
         return render_template('races.html', competition=competition,
                                categories_data=categories_data, heat_data=heat_data,
                                next_heat_number=next_heat_number, heat_defaults=heat_defaults,
@@ -216,6 +222,35 @@ def _split_candidates(heats_data):
     return candidates
 
 
+def _triathlon_create_settings():
+    """Разбирает тип старта и настройки этапов из формы создания старта."""
+    kind = (request.form.get('kind') or 'single').strip()
+    if kind not in ('single', 'triathlon'):
+        kind = 'single'
+    transit_mode = (request.form.get('transit_mode') or 'skip').strip()
+    if transit_mode not in triathlon.TRANSIT_MODES:
+        transit_mode = 'skip'
+    auto_next_raw = (request.form.get('auto_next_start') or '0').strip().lower()
+    auto_next_start = 1 if auto_next_raw in ('1', 'true', 'on', 'yes') else 0
+    stages, matrix = [], {}
+    if kind == 'triathlon':
+        try:
+            raw_stages = json.loads(request.form.get('stages_json') or '[]')
+        except (TypeError, ValueError):
+            raise triathlon.TriathlonError('Не удалось разобрать этапы')
+        stages = triathlon.normalize_stages(raw_stages)
+        try:
+            raw_matrix = json.loads(request.form.get('stage_laps_json') or '{}')
+        except (TypeError, ValueError):
+            raise triathlon.TriathlonError('Не удалось разобрать матрицу кругов')
+        matrix = triathlon.normalize_matrix(raw_matrix)
+        ords = {s['ord'] for s in stages}
+        bad_ords = [o for o in matrix if o not in ords]
+        if bad_ords:
+            raise triathlon.TriathlonError('Матрица кругов: нет этапа %d' % bad_ords[0])
+    return kind, transit_mode, auto_next_start, stages, matrix
+
+
 def heat_create():
     cid = request.form.get('competition_id', type=int); participant_ids = request.form.getlist('participant_ids', type=int)
     finish_on_leader = 1 if request.form.get('finish_on_leader') else 0
@@ -225,6 +260,11 @@ def heat_create():
     checkpoint_ids = request.form.getlist('checkpoint_id', type=int)
     start_now = request.form.get('start_now') == '1'
     if not cid or not participant_ids: flash('Выберите хотя бы одного участника', 'error'); return redirect(url_for('races_page', cid=cid))
+    try:
+        kind, transit_mode, auto_next_start, tri_stages, tri_matrix = _triathlon_create_settings()
+    except triathlon.TriathlonError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('races_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
@@ -266,10 +306,12 @@ def heat_create():
         active_count, dns_count, selected_set = 0, 0, set(participant_ids)
         with conn:
             spec = _parse_sort_spec(get_cached_setting('default_start_order', DEFAULT_START_ORDER))
-            hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, format, start_order, start_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, heat_fmt, _format_sort_spec(spec), 'asc')).lastrowid
+            hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, format, start_order, start_dir, kind, transit_mode, auto_next_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, heat_fmt, _format_sort_spec(spec), 'asc', kind, transit_mode, auto_next_start)).lastrowid
             if checkpoint_ids:
                 set_heat_checkpoints(conn, hid, checkpoint_ids)
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
+            if kind == 'triathlon':
+                triathlon.save_heat_stages(conn, hid, tri_stages, tri_matrix)
             group_ids = list(category_ids) + ([0] if has_no_category else [])
             rating_column = _active_rating_column()
             rating_index = _ratings_index() if rating_column else None
@@ -292,6 +334,8 @@ def heat_create():
             if _start_heat(conn, heat_row) is None:
                 flash(f'«{new_label}» создан, но запускать некого', 'error')
             else:
+                if kind == 'triathlon':
+                    with conn: triathlon.apply_race_laps_for_heat(conn, hid)
                 flash(f'«{new_label}» создан и запущен: активных {active_count}, DNS {dns_count}', 'success')
         else:
             flash(f'«{new_label}»: активных {active_count}, DNS {dns_count}', 'success')
@@ -357,15 +401,19 @@ def heat_split():
         new_num = conn.execute(
             'SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?',
             (cid,)).fetchone()[0] + 1
+        src_kind = (src['kind'] if 'kind' in src.keys() else 'single') or 'single'
+        src_transit = (src['transit_mode'] if 'transit_mode' in src.keys() else 'skip') or 'skip'
+        src_auto = (src['auto_next_start'] if 'auto_next_start' in src.keys() else 0) or 0
         with conn:
             new_id = conn.execute(
                 'INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, '
-                'min_lap_time, format, start_order, start_dir) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'min_lap_time, format, start_order, start_dir, kind, transit_mode, auto_next_start) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 (cid, new_num, heat_name, 'pending', src['finish_on_leader'],
                  src['min_lap_time'] if src['min_lap_time'] is not None else 5.0,
                  src['format'] or 'mass',
-                 src['start_order'] or 'number', src['start_dir'] or 'asc')).lastrowid
+                 src['start_order'] or 'number', src['start_dir'] or 'asc',
+                 src_kind, src_transit, src_auto)).lastrowid
             # Категории — по фактическим категориям перенесённых участников:
             # в новый старт не попадают категории, которых в нём нет.
             conn.execute(
@@ -375,6 +423,8 @@ def heat_split():
                 'WHERE hp.heat_id = ? AND hp.participant_id IN (%s) '
                 'AND p.category_id IS NOT NULL' % placeholders,
                 (new_id, hid, *requested))
+            if src_kind == 'triathlon':
+                triathlon.copy_heat_stages(conn, hid, new_id)
             conn.execute(
                 'INSERT OR IGNORE INTO heat_checkpoints (heat_id, checkpoint_id) '
                 'SELECT ?, checkpoint_id FROM heat_checkpoints WHERE heat_id = ?',
@@ -406,6 +456,7 @@ def heat_start(hid):
         h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if not h or h['status'] != 'pending': flash('Старт уже запущен', 'error'); return redirect(url_for('races_page', cid=h['competition_id'] if h else None))
         if _start_heat(conn, h) is None: flash('Нет участников', 'error'); return redirect(url_for('races_page', cid=h['competition_id']))
+        with conn: triathlon.apply_race_laps_for_heat(conn, hid)
         flash(f'«{_heat_label(h)}» запущен', 'success'); return redirect(url_for('races_page', cid=h['competition_id']))
     finally: conn.close()
 
@@ -560,14 +611,15 @@ def heat_undns(hid):
             start_iso = ((race['start_time'] if race else None)
                          or heat['started_at'] or datetime.now().isoformat())
             laps_row = conn.execute(
-                'SELECT COALESCE(c.laps_total, 1) AS laps FROM participants p '
-                'LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?', (pid,)).fetchone()
-            laps_total = (laps_row['laps'] if laps_row else 1) or 1
+                'SELECT p.category_id FROM participants p WHERE p.id = ?', (pid,)).fetchone()
+            laps_total = triathlon.race_laps_total(
+                conn, hid, laps_row['category_id'] if laps_row else None)
             with conn:
                 if race:
                     conn.execute(
                         "UPDATE races SET status = 'running', finish_time = NULL, laps_behind = 0, "
-                        'start_time = ? WHERE id = ?', (start_iso, race['id']))
+                        'start_time = ?, laps_total = ?, planned_laps = ? WHERE id = ?',
+                        (start_iso, laps_total, laps_total, race['id']))
                 else:
                     conn.execute(
                         'INSERT INTO races (participant_id, competition_id, heat_id, laps_total, '
@@ -652,6 +704,7 @@ def heat_add_participant(hid):
         if h['status'] == 'running' and _heat_format(h) == 'itt':
             # В разделке поздний участник стартует с момента добавления.
             start_iso = now_iso
+        race_laps = triathlon.race_laps_total(conn, hid, person['category_id'])
 
         with conn:
             conn.execute(
@@ -677,15 +730,13 @@ def heat_add_participant(hid):
                         "UPDATE races SET status = 'running', start_time = ?, "
                         'laps_total = ?, planned_laps = ?, finish_time = NULL '
                         'WHERE id = ?',
-                        (start_iso, person['category_laps'] or 1,
-                         person['category_laps'] or 1, existing['id']))
+                        (start_iso, race_laps, race_laps, existing['id']))
                 else:
                     conn.execute(
                         'INSERT INTO races (participant_id, competition_id, heat_id, '
                         'laps_total, planned_laps, start_time, status) '
                         'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                        (pid, cid, hid, person['category_laps'] or 1,
-                         person['category_laps'] or 1, start_iso, 'running'))
+                        (pid, cid, hid, race_laps, race_laps, start_iso, 'running'))
             else:
                 conn.execute(
                     "DELETE FROM races WHERE heat_id = ? AND participant_id = ? AND status = 'dns'",
