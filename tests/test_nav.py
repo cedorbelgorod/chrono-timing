@@ -91,3 +91,15 @@ class MissingImportsRegressionTest(ChronoTestCase):
         """Каждая функция в chrono/** ссылается только на доступные имена."""
         from tools.audit_names import find_missing_names
         self.assertEqual(find_missing_names(), {}, 'Пропущенные импорты после рефакторинга')
+
+
+class ManageMenuClipTest(ChronoTestCase):
+    def test_comps_card_not_clipped(self):
+        """Регрессия: меню «⋮» карточек соревнований не обрезается карточкой (.card--open)."""
+        with self.client.session_transaction() as sess:
+            sess['manage'] = True
+        html = self.client.get('/manage').get_data(as_text=True)
+        self.assertIn('id="comps"', html)
+        self.assertIn('card--open', html)
+        css = open('static/chrono-ui.css', encoding='utf-8').read()
+        self.assertIn('.card--open { overflow: visible; }', css)
