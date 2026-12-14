@@ -106,7 +106,8 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('data-action="undo"', html)
         self.assertIn('data-action="dnf"', html)
         self.assertIn('data-menu-race=', html)  # долгий тап/⋮ остаются ускорением
-        self.assertNotIn('.m-row-actions { display: none;', html)
+        # на мобильном действия видимы; на десктопе свёрнуты за ⋮, но открываются
+        self.assertIn('.m-active-row.m-actions-open .m-row-actions { display: flex; }', html)
 
     def test_manual_page_has_placeholder_chip_and_safe_area(self):
         self._setup()

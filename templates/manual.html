@@ -632,7 +632,11 @@ body.embed .m-mininav { display: none !important; }
     .m-active-meta > .m-eta-next,
     .m-active-meta > .m-eta-finish-live { order: -1; flex: 0 0 auto; }
     .m-active-row { flex-wrap: nowrap; }
-    .m-row-actions { flex: 0 0 auto; justify-content: flex-start; }
+    /* На десктопе действия сворачиваем за «⋮»: иначе широкие кнопки этапа/отмены/DNF
+       сжимают блок имени/этапа до нуля (регрессия после B). На мобильном — видимы. */
+    .m-row-actions { display: none; flex: 0 0 auto; justify-content: flex-start; }
+    .m-active-row.m-actions-open .m-row-actions { display: flex; }
+    .m-active-row.m-actions-open .m-tap-form { display: none; }
     .m-row-menu-btn { width: 24px; height: 22px; font-size: 16px; }
     .m-tap { min-height: 28px; min-width: 80px; padding: 0 9px; font-size: 12px; }
 }
