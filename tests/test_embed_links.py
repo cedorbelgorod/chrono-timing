@@ -80,6 +80,28 @@ class EmbedLinksTest(ChronoTestCase):
         self.assertEqual(urlparse(href).path, '/manual')
         self.assertEqual(query, {'mode': ['start']})
 
+    def test_manual_mininav_links_outside_embed(self):
+        self._itt()
+        html = self.client.get('/manual').get_data(as_text=True)
+        races = _anchor(html, '← Старт')
+        summary = _anchor(html, 'Итоги')
+        self.assertIsNotNone(races, 'мини-навигация: нет ссылки «← Старт»')
+        self.assertIsNotNone(summary, 'мини-навигация: нет ссылки «Итоги»')
+        self.assertEqual(urlparse(races[0]).path, '/races')
+        self.assertEqual(races[1], {})
+        self.assertEqual(urlparse(summary[0]).path, '/summary')
+        self.assertEqual(summary[1], {})
+
+    def test_manual_mininav_absent_in_embed(self):
+        self._itt()
+        html = self.client.get('/manual?embed=1').get_data(as_text=True)
+        self.assertNotIn('class="m-mininav"', html)
+        # в embed остаётся только «Сменить» (переход к выбору соревнования)
+        link = _anchor(html, 'Сменить')
+        self.assertIsNotNone(link, 'в embed нет ссылки «Сменить»')
+        self.assertEqual(link[1].get('switch'), ['1'])
+        self.assertEqual(link[1].get('embed'), ['1'])
+
     def test_start_board_keeps_embed_on_finish_link(self):
         self._itt()
         html = self.client.get('/manual?mode=start&embed=1').get_data(as_text=True)

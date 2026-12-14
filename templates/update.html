@@ -1,39 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Обновление — Хронометраж{% endblock %}
 {% block content %}
-<h2>Обновление серверной части</h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Обновление серверной части</h2>
+        <p class="page-intro">Проверка и установка обновлений с выбранного сервера.</p>
+    </div>
+</div>
 
 <div class="card">
-    <p>Установленная версия: <b>{{ current_version }}</b> ({{ build_date }}).</p>
-    <div class="form-row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <label for="update-source"><b>Сервер обновлений:</b></label>
-        <select id="update-source" style="min-width:260px">
-            {% for s in sources %}
-            <option value="{{ s }}" {% if s == selected_source %}selected{% endif %}>{{ s }}</option>
-            {% endfor %}
-        </select>
-        <button type="button" class="btn btn-ghost" id="save-source">Сохранить</button>
+    <div class="card-head"><h3>Версия и источник</h3></div>
+    <div class="card-body">
+        <p>Установленная версия: <b>{{ current_version }}</b> ({{ build_date }}).</p>
+        <div class="form-row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label for="update-source"><b>Сервер обновлений:</b></label>
+            <select id="update-source" style="min-width:260px"
+                    title="Для теста выберите test.hrono.cedor.ru, для production — hrono.cedor.ru">
+                {% for s in sources %}
+                <option value="{{ s }}" {% if s == selected_source %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" class="btn btn-ghost" id="save-source">Сохранить</button>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+            <button type="button" class="btn btn-primary" id="check-update">Проверить обновление</button>
+            <button type="button" class="btn btn-primary" id="apply-update" style="display:none">⬆ Установить обновление</button>
+        </div>
+        <div id="update-result" style="margin-top:12px"></div>
     </div>
-    <p style="color:#6b7280;margin-top:8px">
-        Для теста выберите <code>test.hrono.cedor.ru</code>, для production — <code>hrono.cedor.ru</code>.
-    </p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
-        <button type="button" class="btn btn-primary" id="check-update">Проверить обновление</button>
-        <button type="button" class="btn btn-primary" id="apply-update" style="display:none">⬆ Установить обновление</button>
-    </div>
-    <div id="update-result" style="margin-top:12px"></div>
 </div>
 
 <section class="card">
-    <h3>Как это работает</h3>
-    <p>Кнопка «Установить обновление» скачивает пакет с выбранного сервера, проверяет SHA-256,
-        заменяет код и перезапускает сервис. Базы, соревнования, сертификаты и логи остаются на месте.</p>
-    <p><b>Windows:</b> приложение закроется/перезапустится; после обновления обновите страницу.</p>
-    <p><b>Linux:</b> сервис перезапускается автоматически; данные в <code>/opt/chrono</code>
-        сохраняются.</p>
-    <p><b>Docker:</b> приложение передаёт пакет host-агенту, агент пересобирает compose.
-        Данные в томе <code>/data</code> сохраняются.</p>
-    <p><a href="{{ url_for('downloads_page') }}">Скачать пакеты вручную →</a></p>
+    <div class="card-head"><h3>Как это работает</h3></div>
+    <div class="card-body">
+        <p>Кнопка «Установить обновление» скачивает пакет с выбранного сервера, проверяет SHA-256,
+            заменяет код и перезапускает сервис. Базы, соревнования, сертификаты и логи остаются на месте.</p>
+        <p><b>Windows:</b> приложение закроется/перезапустится; после обновления обновите страницу.</p>
+        <p><b>Linux:</b> сервис перезапускается автоматически; данные в <code>/opt/chrono</code>
+            сохраняются.</p>
+        <p><b>Docker:</b> приложение передаёт пакет host-агенту, агент пересобирает compose.
+            Данные в томе <code>/data</code> сохраняются.</p>
+        <p><a href="{{ url_for('downloads_page') }}">Скачать пакеты вручную →</a></p>
+    </div>
 </section>
 
 <script>
@@ -66,7 +74,7 @@
     saveBtn.addEventListener('click', async function () {
         saveBtn.disabled = true;
         try { await saveSource(); }
-        catch (e) { box.innerHTML = '<span style="color:#b91c1c">' + esc(e.message) + '</span>'; }
+        catch (e) { box.innerHTML = '<span class="badge badge--danger">' + esc(e.message) + '</span>'; }
         finally { saveBtn.disabled = false; }
     });
 
@@ -78,7 +86,7 @@
             const resp = await fetch('/api/update/check?source=' + encodeURIComponent(sourceSel.value), {cache: 'no-store'});
             const data = await resp.json();
             if (!data.ok) {
-                box.innerHTML = '<span style="color:#b91c1c">' + esc(data.error || 'Не удалось проверить обновления') + '</span>';
+                box.innerHTML = '<span class="badge badge--danger">' + esc(data.error || 'Не удалось проверить обновления') + '</span>';
                 return;
             }
             latest = data.latest;
@@ -94,7 +102,7 @@
             box.innerHTML = html;
             applyBtn.style.display = '';
         } catch (e) {
-            box.innerHTML = '<span style="color:#b91c1c">Нет связи с сервером обновлений</span>';
+            box.innerHTML = '<span class="badge badge--danger">Нет связи с сервером обновлений</span>';
         } finally {
             checkBtn.disabled = false;
         }
@@ -113,11 +121,11 @@
                     setTimeout(() => location.reload(), 2000);
                     return;
                 }
-                box.innerHTML = '<span style="color:#b91c1c">' + esc(st.error || st.message || 'Ошибка обновления') + '</span>';
+                box.innerHTML = '<span class="badge badge--danger">' + esc(st.error || st.message || 'Ошибка обновления') + '</span>';
                 return;
             } catch (e) { /* агент ещё перезапускает контейнер */ }
         }
-        box.innerHTML = '<span style="color:#b45309">Обновление ещё выполняется. Проверьте версию позже.</span>';
+        box.innerHTML = '<span class="badge badge--warn">Обновление ещё выполняется. Проверьте версию позже.</span>';
     }
 
     applyBtn.addEventListener('click', async function () {
@@ -133,14 +141,14 @@
             });
             const data = await resp.json();
             if (!data.ok) {
-                box.innerHTML = '<span style="color:#b91c1c">' + esc(data.error || 'Ошибка обновления') + '</span>';
+                box.innerHTML = '<span class="badge badge--danger">' + esc(data.error || 'Ошибка обновления') + '</span>';
                 return;
             }
             box.innerHTML = '<p><b>' + esc(data.message) + '</b></p>' +
                 '<p>Ожидаю завершения обновления…</p>';
             if (data.queued || data.mode === 'source') pollStatus();
         } catch (e) {
-            box.innerHTML = '<span style="color:#b91c1c">Не удалось запустить обновление</span>';
+            box.innerHTML = '<span class="badge badge--danger">Не удалось запустить обновление</span>';
         } finally {
             applyBtn.disabled = false;
             checkBtn.disabled = false;

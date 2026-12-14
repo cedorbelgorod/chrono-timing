@@ -1,0 +1,634 @@
+/* public.css — каркас публичных страниц «Хронометража».
+   Токены, кнопки, карточки, бейджи и пустые состояния берутся из chrono-ui.css;
+   здесь только публичная раскладка, шапка «← Соревнование», safe-area и
+   мобильные карточки результатов. Цвета — только var(--*). */
+
+/* ======================= КАРКАС ======================= */
+body.pub-body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+}
+body.pub-center { justify-content: center; }
+
+.pub-wrap {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding:
+        calc(16px + env(safe-area-inset-top))
+        calc(16px + env(safe-area-inset-right))
+        calc(32px + env(safe-area-inset-bottom))
+        calc(16px + env(safe-area-inset-left));
+}
+.pub-wrap.pub-narrow { max-width: 560px; }
+.pub-wrap.pub-wide { max-width: 1100px; }
+body.pub-center .pub-wrap { flex: 0 0 auto; }
+
+.pub-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 0 0 14px;
+}
+.pub-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 10px 8px 0;
+    color: var(--primary);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.pub-back:hover { text-decoration: underline; }
+.pub-comp {
+    min-width: 0;
+    color: var(--text-3);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.pub-title {
+    margin: 0 0 6px;
+    font-size: 26px;
+    line-height: 1.2;
+    font-weight: 700;
+    color: var(--text);
+}
+.pub-meta {
+    margin: 0 0 18px;
+    color: var(--text-3);
+    font-size: 13px;
+    line-height: 1.5;
+}
+.pub-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+}
+.pub-actions .btn { flex: 1 1 auto; min-height: 44px; }
+.pub-section-title {
+    margin: 0 0 10px;
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+.pub-foot {
+    margin-top: 18px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.pub-foot a { color: var(--primary); font-weight: 600; }
+
+/* Единый статус свежести данных: «обновлено HH:MM» / «нет связи». */
+.pub-upd {
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.pub-upd.is-stale { color: var(--gap-text); font-weight: 600; }
+
+/* индикатор идущего старта (хаб) */
+.live-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+.live-dot.on {
+    background: var(--ok);
+    box-shadow: 0 0 0 3px var(--ok-soft);
+    animation: pub-live-pulse 1.6s ease-in-out infinite;
+}
+.live-dot.off {
+    background: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-soft);
+}
+@keyframes pub-live-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .45; }
+}
+
+/* ======================= ХАБ ======================= */
+.pub-heats {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pub-heat-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    min-height: 44px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+    text-decoration: none;
+}
+.pub-heat-link:hover { background: var(--surface-2); }
+.pub-heat-num { font-weight: 600; }
+.pub-heat-meta { color: var(--text-3); font-size: 13px; }
+.pub-heat-go {
+    margin-left: auto;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* ======================= РЕГИСТРАЦИЯ ======================= */
+.card.pub-pad { padding: 18px; }
+.card.pub-reg-hero { padding: 20px 18px; }
+.pub-kicker {
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+.pub-reg-hero h1 {
+    margin: 6px 0 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+}
+.pub-deadline {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 5px 10px;
+    border-radius: var(--radius-full);
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-size: 13px;
+}
+.pub-info { white-space: pre-line; font-size: 15px; line-height: 1.6; }
+.pub-info:empty::after {
+    content: "Информация о соревновании появится позже.";
+    color: var(--text-3);
+}
+.pub-note {
+    margin-top: 10px;
+    color: var(--text-3);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+}
+.pub-org {
+    margin-top: 4px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 12px;
+}
+.pub-btn-block {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+}
+.pub-alert {
+    padding: 14px 16px;
+    border-radius: var(--radius-lg);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.pub-alert--warn { background: var(--warn-soft); color: var(--run-text); }
+.pub-alert--danger { background: var(--danger-soft); color: var(--err-text); }
+.pub-alert--info { background: var(--info-bg); color: var(--info-text); }
+
+/* завершение / закрытая регистрация */
+.pub-result-card {
+    padding: 30px 24px;
+    text-align: center;
+}
+.pub-result-icon { font-size: 52px; line-height: 1; }
+.pub-result-card h1 { margin: 14px 0 6px; font-size: 22px; }
+.pub-result-sub { color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.pub-result-num {
+    display: inline-block;
+    margin: 18px 0 4px;
+    padding: 10px 18px;
+    border-radius: var(--radius-lg);
+    background: var(--ok-soft);
+    color: var(--ok-text);
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+.pub-result-num-label {
+    color: var(--text-3);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.pub-result-cat { margin-top: 12px; color: var(--text-2); font-size: 14px; }
+.pub-result-actions {
+    margin-top: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* шаг мастера регистрации */
+body.pub-step {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+.pub-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--primary);
+    color: var(--on-primary);
+    padding:
+        calc(8px + env(safe-area-inset-top))
+        calc(14px + env(safe-area-inset-right))
+        8px
+        calc(14px + env(safe-area-inset-left));
+}
+.pub-bar-top { display: flex; align-items: center; gap: 10px; }
+.pub-bar .back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    color: var(--on-primary);
+    font-size: 22px;
+    line-height: 1;
+    text-decoration: none;
+    border-radius: var(--radius);
+    background: transparent;
+}
+.pub-bar .back:hover { background: var(--primary-hover); }
+.pub-bar .title {
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pub-bar .stepno {
+    margin-left: auto;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: .85;
+}
+.pub-bar-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 2px;
+}
+.pub-bar-hub {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--on-primary);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: .9;
+}
+.pub-bar-hub:hover { text-decoration: underline; opacity: 1; }
+.pub-bar-date { font-size: 12px; opacity: .85; white-space: nowrap; }
+.pub-progress {
+    height: 4px;
+    margin-top: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--primary-hover);
+}
+.pub-progress > i {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-full);
+    background: var(--ok-bright);
+    transition: width .25s;
+}
+
+.pub-q-title { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+.pub-q-title .req { color: var(--danger); }
+.pub-q-hint { margin-bottom: 16px; color: var(--text-3); font-size: 13px; line-height: 1.45; }
+
+.pub-field,
+input[type=text].pub-field,
+input[type=tel].pub-field,
+input[type=number].pub-field,
+select.pub-field {
+    width: 100%;
+    padding: 16px;
+    font-size: 18px;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--input-bg);
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+}
+.pub-field:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+}
+select.pub-field {
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+        linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 24px, calc(100% - 14px) 24px;
+    background-size: 6px 6px, 6px 6px;
+    background-repeat: no-repeat;
+}
+.pub-errors {
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-lg);
+    background: var(--danger-soft);
+    color: var(--err-text);
+    font-size: 14px;
+}
+.pub-errors ul { margin: 0; padding-left: 18px; }
+.pub-summary { margin: 0 0 16px; }
+.pub-summary-row {
+    display: flex;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--row-border);
+    font-size: 14px;
+}
+.pub-summary-row:last-child { border-bottom: none; }
+.pub-summary-row .k { flex: 0 0 42%; color: var(--text-3); }
+.pub-summary-row .v { font-weight: 600; }
+.pub-consent { display: flex; gap: 12px; align-items: flex-start; margin-top: 4px; }
+.pub-consent input {
+    width: 24px;
+    height: 24px;
+    margin-top: 2px;
+    flex: 0 0 auto;
+    accent-color: var(--ok);
+}
+.pub-consent-text { color: var(--text-2); font-size: 13px; line-height: 1.55; }
+
+.pub-actions-fixed {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--kb-inset, 0px);
+    z-index: 6;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding:
+        10px
+        calc(14px + env(safe-area-inset-right))
+        calc(10px + env(safe-area-inset-bottom))
+        calc(14px + env(safe-area-inset-left));
+}
+.pub-actions-fixed .inner {
+    display: flex;
+    gap: 10px;
+    max-width: 560px;
+    margin: 0 auto;
+}
+.pub-actions-fixed .btn { flex: 1; min-height: 48px; font-size: 16px; }
+.pub-actions-fixed .btn-back { flex: 0 0 38%; }
+.pub-hint-consent {
+    margin-top: 6px;
+    text-align: center;
+    color: var(--gap-text);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* ======================= СПИСОК ЗАРЕГИСТРИРОВАННЫХ ======================= */
+.pub-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+.pub-head h1 { margin: 2px 0 0; font-size: 20px; line-height: 1.25; }
+.reg-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.reg-table th {
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--text-3);
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+.reg-table td {
+    padding: 10px 12px;
+    vertical-align: top;
+    border-bottom: 1px solid var(--row-border);
+}
+.reg-table tr:last-child td { border-bottom: none; }
+.reg-table .num {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+.reg-table .fio { font-weight: 600; }
+.reg-table .muted { color: var(--text-3); font-size: 12px; }
+@media (max-width: 640px) {
+    .reg-table, .reg-table thead, .reg-table tbody, .reg-table tr, .reg-table td { display: block; width: 100%; }
+    .reg-table thead { display: none; }
+    .reg-table tr { padding: 10px 12px; border-bottom: 1px solid var(--row-border); }
+    .reg-table tr:last-child { border-bottom: none; }
+    .reg-table td { border: none; padding: 1px 0; }
+    .reg-table td.num { font-size: 12px; color: var(--primary); }
+    .reg-table td.fio-cell { margin-bottom: 2px; font-size: 16px; }
+    .reg-table td.cat-cell { color: var(--text-2); font-size: 13px; }
+}
+
+/* ======================= СТАРТОВЫЙ ПРОТОКОЛ ======================= */
+.pub-slt .head { margin-bottom: 12px; }
+.pub-slt .head h1 { margin: 0 0 4px; font-size: 20px; line-height: 1.25; }
+.pub-slt .head .meta { color: var(--text-3); font-size: 13px; line-height: 1.5; }
+.pub-slt .slt-upd { color: var(--text-3); font-size: 12px; }
+.pub-slt .slt-upd.is-stale { color: var(--gap-text); font-weight: 600; }
+.pub-slt .card { padding: 4px 0 8px; }
+.pub-slt .slt { width: 100%; border-collapse: collapse; }
+.pub-slt .slt th {
+    position: sticky;
+    top: 0;
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--text-3);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+.pub-slt .slt td {
+    padding: 8px 10px;
+    vertical-align: top;
+    font-size: 14px;
+    border-bottom: 1px solid var(--row-border);
+}
+.pub-slt .slt tbody tr:nth-child(even) { background: var(--row-even); }
+.pub-slt .slt tr.slt-dns { opacity: .55; }
+.pub-slt .slt tr.slt-running { background: var(--run-row-bg); }
+.pub-slt .slt tr.slt-finished { background: var(--ok-row-bg); }
+.pub-slt .slt-note { color: var(--text-3); font-size: 12px; }
+/* C6: подписи мобильных карточек из общего _startlist_table.html —
+   служебный текст не мельче 12px и на --text-3. */
+.pub-slt .slt-card-tlabel { color: var(--text-3); font-size: 12px; }
+.pub-slt .slt-card-sub { font-size: 12px; }
+.pub-slt .cat-head { margin: 14px 0 6px; font-size: 15px; }
+.pub-slt .cat-head small { color: var(--text-3); font-weight: 400; }
+.pub-slt .card.slt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 760px) {
+    .pub-slt .slt .c-year, .pub-slt .slt .c-city, .pub-slt .slt .c-team { display: none; }
+    .pub-slt .slt td { padding: 6px 8px; font-size: 13px; }
+    .pub-slt .slt th { padding: 6px 8px; font-size: 12px; }
+}
+
+/* ======================= РЕЗУЛЬТАТЫ ======================= */
+/* карточки участников — только экран ≤700px; десктопная таблица и печать остаются */
+.res-cards { display: none; }
+@media (max-width: 700px) {
+    .results-table-wrap { display: none; }
+    .res-cards { display: block; padding: 8px; }
+    .res-card {
+        margin-bottom: 8px;
+        padding: 10px 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+    }
+    .res-card:last-child { margin-bottom: 0; }
+    .res-card-dns { opacity: .6; }
+    .res-card-ok { border-left: 4px solid var(--ok); }
+    .res-card-lapped { border-left: 4px solid var(--warn); }
+    .res-card-dnf, .res-card-dsq { border-left: 4px solid var(--danger); }
+    .res-card-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .res-place {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 26px;
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--text);
+    }
+    .res-num { font-size: 15px; font-weight: 700; color: var(--text-2); }
+    .res-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+    .res-card-meta { margin-top: 3px; color: var(--text-3); font-size: 12px; line-height: 1.4; }
+    .res-card-times { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+    .res-card-laps { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+    .res-lap {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-top: 3px;
+        border-top: 1px dashed var(--border);
+        font-size: 13px;
+    }
+    .res-lap-label { min-width: 52px; color: var(--text-3); font-size: 12px; }
+    .res-lap-val { font-weight: 600; }
+    .res-lap small { font-size: 12px; }
+    .res-card-bottom {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 7px;
+        padding-top: 7px;
+        border-top: 1px dashed var(--border);
+    }
+    .res-total { font-size: 18px; font-weight: 800; color: var(--text-2); }
+    .res-total-ok { color: var(--ok-hover); }
+    .res-gap { margin-left: auto; color: var(--gap-text); font-size: 14px; font-weight: 600; }
+    .res-pen { color: var(--gap-text); font-size: 12px; }
+}
+@media print {
+    .res-cards { display: none !important; }
+    .results-table-wrap { display: block !important; overflow: visible !important; }
+}
+
+/* сворачиваемый график (ленивая загрузка сохраняется: #race-chart внутри details) */
+.race-chart-fold { margin-bottom: 16px; }
+.race-chart-fold > summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 10px 16px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+}
+.race-chart-fold > summary::-webkit-details-marker { display: none; }
+.race-chart-fold > summary::before { content: '▸'; margin-right: 8px; color: var(--text-3); }
+.race-chart-fold[open] > summary::before { content: '▾'; }
+.race-chart-fold[open] > summary { border-radius: var(--radius) var(--radius) 0 0; }
+.race-chart-fold > .race-chart-card {
+    margin-bottom: 0;
+    border-top: 0;
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* ======================= АДАПТИВ ======================= */
+@media (max-width: 520px) {
+    .pub-title { font-size: 22px; }
+    .pub-actions .btn { flex: 1 1 100%; }
+    .pub-heat-meta { display: none; }
+    .pub-wrap { padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
+}
+
+@media (pointer: coarse) {
+    .pub-back, .pub-heat-link, .pub-bar-hub { min-height: 44px; }
+}
+
+@media print {
+    body.pub-body { background: var(--surface); }
+    .pub-top, .pub-back, .pub-actions, .pub-foot, .pub-upd,
+    .pub-actions-fixed, .pub-bar-hub { display: none !important; }
+    .pub-wrap { padding: 0; max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .live-dot.on { animation: none; }
+}

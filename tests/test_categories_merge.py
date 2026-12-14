@@ -174,5 +174,7 @@ class CategoriesMergeTest(ChronoTestCase):
         self._participant(1, 'Первый', b)
         self._merge(a, [a, b], delete_sources=True)
         html = self.client.get(f'/competitions/{self.comp["id"]}/categories').get_data(as_text=True)
-        self.assertIn('class="cat-cnt', html)
+        # счётчики теперь .td-cnt .badge (cat-cnt удалён)
+        self.assertIn('td-cnt', html)
+        self.assertIn('badge--', html)
         self.assertNotIn('Источник', html)

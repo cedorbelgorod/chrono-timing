@@ -6,103 +6,108 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#15803d">
     <style>
-        body { background: var(--bg, #eef2f7); }
+        body { background: var(--bg); }
         .board { max-width: 720px; margin: 0 auto; padding: 12px 12px 20px; }
         .board-top {
             display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-            margin-bottom: 10px; color: var(--text-2, #374151); font-size: 13px;
+            margin-bottom: 10px; color: var(--text-2); font-size: 13px;
         }
-        .board-top .link { color: var(--primary, #2563eb); text-decoration: none; font-weight: 600; }
+        .board-top .link {
+            display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+            color: var(--primary); text-decoration: none; font-weight: 600;
+        }
         .board-top .spacer { margin-left: auto; }
         .sound-btn {
-            border: 1px solid var(--border-strong, #d1d5db); background: var(--surface, #fff); border-radius: 8px;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 44px; min-height: 44px;
+            border: 1px solid var(--border-strong); background: var(--surface); border-radius: 8px;
             padding: 6px 10px; font-size: 13px; cursor: pointer; font-family: inherit;
         }
-        .sound-btn.off { color: var(--text-3, #9ca3af); }
+        .sound-btn.off { color: var(--text-3); }
 
         .now-card {
-            background: var(--surface, #fff); border-radius: 16px; padding: 18px 18px 16px;
+            background: var(--surface); border-radius: 16px; padding: 18px 18px 16px;
             box-shadow: 0 3px 14px rgba(0,0,0,.08); text-align: center; margin-bottom: 12px;
         }
-        .now-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3, #9ca3af); font-weight: 700; }
-        .now-number { font-size: 64px; line-height: 1.05; font-weight: 900; color: var(--text, #111827); font-variant-numeric: tabular-nums; }
-        .now-name { font-size: 18px; font-weight: 700; color: var(--text-2, #374151); margin-top: 2px; }
-        .now-laps { font-size: 15px; color: var(--text-3, #6b7280); margin-top: 2px; }
-        .now-cat { font-size: 13px; color: var(--text-3, #6b7280); margin-top: 2px; }
+        .now-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); font-weight: 700; }
+        .now-number { font-size: 64px; line-height: 1.05; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
+        .now-name { font-size: 18px; font-weight: 700; color: var(--text-2); margin-top: 2px; }
+        .now-laps { font-size: 15px; color: var(--text-3); margin-top: 2px; }
+        .now-cat { font-size: 13px; color: var(--text-3); margin-top: 2px; }
         .countdown {
             margin-top: 10px; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums;
-            color: var(--ok-text, #15803d); letter-spacing: .02em;
+            color: var(--ok-text); letter-spacing: .02em;
         }
-        .countdown.soon { color: var(--gap-text, #b45309); }
-        .countdown.go { color: #dc2626; }
-        .countdown.idle { font-size: 22px; color: var(--text-3, #6b7280); font-weight: 700; }
+        .countdown.soon { color: var(--gap-text); }
+        .countdown.go { color: var(--danger); }
+        .countdown.idle { font-size: 22px; color: var(--text-3); font-weight: 700; }
 
         .start-btn {
             width: 100%; margin-top: 12px; padding: 20px; border: none; border-radius: 14px;
-            background: #16a34a; color: #fff; font-size: 22px; font-weight: 900; font-family: inherit;
+            background: var(--success-btn-bg); color: var(--on-primary); font-size: 22px; font-weight: 900; font-family: inherit;
             cursor: pointer; letter-spacing: .04em;
         }
-        .start-btn:active { background: #15803d; }
-        .start-btn:disabled { background: var(--border-strong, #cbd5e1); cursor: not-allowed; }
+        .start-btn:active { background: var(--success-btn-hover); }
+        .start-btn:disabled { background: var(--border-strong); cursor: not-allowed; }
         .sub-actions { display: flex; gap: 8px; margin-top: 10px; }
         .sub-actions button {
-            flex: 1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 700;
-            font-family: inherit; cursor: pointer; border: 1px solid var(--border-strong, #d1d5db); background: var(--surface, #fff); color: var(--text-2, #374151);
+            flex: 1; min-height: 44px; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 700;
+            font-family: inherit; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2);
         }
-        .sub-actions button:active { background: var(--surface-2, #f3f4f6); }
-        .begin-btn { background: #2563eb; margin-top: 8px; }
-        .begin-btn:hover { background: #1d4ed8; }
+        .sub-actions button:active { background: var(--surface-2); }
+        .begin-btn { background: var(--primary); margin-top: 8px; }
+        .begin-btn:hover { background: var(--primary-hover); }
         .preview-note {
-            background: var(--primary-soft, #eff6ff); color: var(--primary-deep, #1e3a8a); border: 1px solid var(--info-border, #bfdbfe); border-radius: 10px;
+            background: var(--primary-soft); color: var(--primary-deep); border: 1px solid var(--info-border); border-radius: 10px;
             padding: 8px 12px; font-size: 13px; margin-bottom: 10px; text-align: left; line-height: 1.45;
         }
-        .q-pos { color: var(--text-3, #9ca3af); font-size: 12px; width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-        .q-cat { font-size: 12px; color: var(--text-3, #6b7280); margin-left: 6px; }
-        .order-mode { font-weight: 600; color: var(--text-3, #9ca3af); font-size: 11px; text-transform: none; letter-spacing: 0; }
+        .q-pos { color: var(--text-3); font-size: 12px; width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+        .q-cat { font-size: 12px; color: var(--text-3); margin-left: 6px; }
+        .order-mode { font-weight: 600; color: var(--text-3); font-size: 11px; text-transform: none; letter-spacing: 0; }
         .q-move { display: inline-flex; gap: 4px; margin-left: auto; }
         .q-move button {
-            width: 30px; height: 30px; padding: 0; font-size: 15px; line-height: 1;
-            border: 1px solid var(--border-strong, #d1d5db); border-radius: 8px; background: var(--surface, #fff); color: var(--text-2, #374151);
+            width: 44px; height: 44px; padding: 0; font-size: 18px; line-height: 1;
+            border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2);
             cursor: pointer; font-family: inherit;
         }
-        .q-move button:active { background: var(--surface-2, #e5e7eb); }
+        .q-move button:active { background: var(--surface-2); }
 
         .panel {
-            background: var(--surface, #fff); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+            background: var(--surface); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
             box-shadow: 0 1px 6px rgba(0,0,0,.05);
         }
-        .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3, #9ca3af); }
+        .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
         .queue-row, .last-row {
             display: flex; align-items: baseline; gap: 10px; padding: 6px 0;
-            border-bottom: 1px solid var(--row-border, #f1f5f9); font-size: 14px;
+            border-bottom: 1px solid var(--row-border); font-size: 14px;
         }
         .queue-row:last-child, .last-row:last-child { border-bottom: none; }
-        .q-num { font-weight: 800; font-variant-numeric: tabular-nums; width: 52px; color: var(--text, #111827); }
-        .q-name { flex: 1; color: var(--text-2, #374151); }
-        .q-time { font-variant-numeric: tabular-nums; color: var(--ok, #16a34a); font-weight: 700; font-size: 13px; }
-        .q-done { color: var(--ok, #16a34a); }
-        .queue-row.next-row { background: var(--ok-row-bg, #f0fdf4); border-radius: 8px; margin: 0 -6px; padding: 8px 6px; }
-        .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3, #6b7280); }
-        .stats b { color: var(--text, #111827); }
-        .empty { color: var(--text-3, #9ca3af); font-size: 13px; text-align: center; padding: 10px; }
+        .q-num { font-weight: 800; font-variant-numeric: tabular-nums; width: 52px; color: var(--text); }
+        .q-name { flex: 1; color: var(--text-2); }
+        .q-time { font-variant-numeric: tabular-nums; color: var(--ok); font-weight: 700; font-size: 13px; }
+        .q-done { color: var(--ok); }
+        .queue-row.next-row { background: var(--ok-row-bg); border-radius: 8px; margin: 0 -6px; padding: 8px 6px; }
+        .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); }
+        .stats b { color: var(--text); }
+        .empty { color: var(--text-3); font-size: 13px; text-align: center; padding: 10px; }
         .toast {
             position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-            background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px;
+            background: var(--header-bg); color: var(--on-primary); padding: 10px 16px; border-radius: 10px;
             font-size: 14px; z-index: 50; opacity: 0; pointer-events: none; transition: opacity .2s;
             max-width: 90vw; text-align: center;
         }
         .toast.show { opacity: 1; }
-        .toast.err { background: #b91c1c; }
+        .toast.err { background: var(--danger); }
 
         /* B9: связь и свежесть данных (цвета — только из токенов base.html) */
         .conn-status {
             font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
-            color: var(--ok, #16a34a); white-space: nowrap; cursor: pointer;
+            color: var(--ok); white-space: nowrap; cursor: pointer;
         }
-        .conn-status.warn { color: var(--warn, #d97706); }
+        .conn-status.warn { color: var(--warn); }
         .stale-note {
-            background: var(--warn-soft, #fef3c7); color: var(--run-text, #92400e);
-            border: 1px solid var(--run-border, #fcd34d); border-radius: 10px;
+            background: var(--warn-soft); color: var(--run-text);
+            border: 1px solid var(--run-border); border-radius: 10px;
             padding: 8px 12px; font-size: 13px; margin-bottom: 10px;
             text-align: left; line-height: 1.45;
         }
@@ -120,12 +125,12 @@
            Ссылка на протокол на телефоне скрыта: мобильный вид не меняется. */
         .board-protocol-panel { display: none; }
         .board-protocol-link {
-            display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px;
-            border-radius: 8px; border: 1px solid var(--border-strong, #d1d5db);
-            background: var(--surface, #fff); color: var(--primary, #2563eb);
+            display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px;
+            border-radius: 8px; border: 1px solid var(--border-strong);
+            background: var(--surface); color: var(--primary);
             font-size: 14px; font-weight: 700; text-decoration: none;
         }
-        .board-protocol-link:hover { background: var(--primary-soft, #eff6ff); }
+        .board-protocol-link:hover { background: var(--primary-soft); }
         @media (min-width: 1100px) {
             .board { max-width: 1120px; padding: 16px 16px 24px; }
             .board-layout {
@@ -558,18 +563,34 @@
     }
 
     el.start.addEventListener('click', function () { act('start'); });
-    if (el.beginBtn) el.beginBtn.addEventListener('click', function () {
-        if (confirm('Запустить старт?')) act('begin');
+    if (el.beginBtn) el.beginBtn.addEventListener('click', async function () {
+        if (typeof window.uiConfirm === 'function') {
+            var okBegin = await window.uiConfirm('Запустить старт?',
+                { okText: 'Запустить' });
+            if (!okBegin) return;
+        }
+        act('begin');
     });
-    el.skip.addEventListener('click', function () {
-        if (confirm('Пропустить участника (DNS)? Он не поедет.')) act('skip');
+    el.skip.addEventListener('click', async function () {
+        if (typeof window.uiConfirm === 'function') {
+            var okSkip = await window.uiConfirm(
+                'Пропустить участника (DNS)? Он не поедет.',
+                { okText: 'DNS', danger: true });
+            if (!okSkip) return;
+        }
+        act('skip');
     });
-    el.undo.addEventListener('click', function () {
+    el.undo.addEventListener('click', async function () {
         var target = state && state.undo_target;
         var msg = target
             ? 'Отменить старт №' + target.number + ' (' + target.name + ')?\nУчастник вернётся в очередь.'
             : 'Отменить последний старт?\nУчастник вернётся в очередь.';
-        if (confirm(msg)) act('undo');
+        if (typeof window.uiConfirm === 'function') {
+            var okUndo = await window.uiConfirm(msg,
+                { okText: 'Отменить', danger: true });
+            if (!okUndo) return;
+        }
+        act('undo');
     });
 
     // ---- перестановка очереди ----

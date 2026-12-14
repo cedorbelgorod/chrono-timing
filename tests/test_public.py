@@ -2,7 +2,7 @@
 """Публичный хаб: страницы, изоляция соревнований, 404 для скрытых и архивных."""
 import os
 
-from tests.support import ChronoTestCase, chrono
+from tests.support import BASE, ChronoTestCase, chrono
 
 
 class CompetitionsApiTest(ChronoTestCase):
@@ -212,3 +212,122 @@ class PublicHubTest(ChronoTestCase):
         self.itt_heat(laps=(2, 3))
         html = self.public_client().get(f"/p/{self.comp['slug']}/live").get_data(as_text=True)
         self.assertIn(f"/p/{self.comp['slug']}/live/data", html)
+
+
+class PublicShellTest(ChronoTestCase):
+    """Спринт C: единый каркас, тема, safe-area, шапка и статус свежести."""
+
+    def _enable_reg(self):
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('reg_enabled', '1')")
+        with chrono._settings_lock:
+            chrono._settings_cache.clear()
+
+    def _read(self, *parts):
+        with open(os.path.join(BASE, *parts), encoding='utf-8') as fh:
+            return fh.read()
+
+    def _get(self, url):
+        resp = self.public_client().get(url)
+        self.assertEqual(resp.status_code, 200, url)
+        return resp.get_data(as_text=True)
+
+    def test_public_pages_share_shell_theme_and_safe_area(self):
+        hid, _p1, _p2 = self.itt_heat(laps=(2, 2))
+        slug = self.comp['slug']
+        self._enable_reg()
+        urls = [
+            f'/p/{slug}', f'/p/{slug}/results', f'/p/{slug}/sl/{hid}',
+            f'/reg/{slug}', f'/reg/{slug}/list', f'/reg/{slug}/step/1',
+        ]
+        for url in urls:
+            html = self._get(url)
+            self.assertIn('public.css', html, url)
+            self.assertIn('chrono-ui.css', html, url)
+            self.assertIn('viewport-fit=cover', html, url)
+            self.assertIn("localStorage.getItem('chrono_theme')", html, url)
+
+    def test_public_results_has_hub_header_cards_and_collapsible_chart(self):
+        hid, _p1, _p2 = self.itt_heat(laps=(2, 2))
+        self.board('begin')
+        self.board('start')
+        self.lap(1)
+        slug = self.comp['slug']
+        html = self._get(f'/p/{slug}/results?target=heat:{hid}')
+        # C2: не тупик — возврат к хабу и название соревнования
+        self.assertIn('← Соревнование', html)
+        self.assertIn(f'href="/p/{slug}"', html)
+        self.assertIn(self.comp['entry']['name'], html)
+        # C3: карточки на мобиле, таблица для десктопа и печати
+        self.assertIn('res-cards', html)
+        self.assertIn('res-card', html)
+        self.assertIn('results-table-wrap', html)
+        self.assertIn('results-table', html)
+        # C3: график в сворачиваемом details
+        self.assertIn('id="race-chart-fold"', html)
+        self.assertIn('<summary>График гонки</summary>', html)
+        self.assertIn('window.RACE_CHART_DATA = null', html)
+
+    def test_public_results_mass_renders_lap_cards(self):
+        self.login_admin()
+        self.set_format('mass')
+        cat = self.add_category('Массовая', 2, 1)
+        p1 = self.add_participant(1, 'Гонщик Один', cat)
+        p2 = self.add_participant(2, 'Гонщик Два', cat)
+        hid = self.add_heat(1, 'mass')
+        self.add_to_heat(hid, [p1, p2])
+        self.assertIsNotNone(chrono._start_heat(self.conn, self.heat(hid)))
+        self.lap(1)
+        slug = self.comp['slug']
+        html = self._get(f'/p/{slug}/results?target=heat:{hid}')
+        self.assertIn('res-cards', html)
+        self.assertIn('Гонщик Один', html)
+        self.assertIn('Круг 1', html)
+        self.assertIn('id="race-chart-fold"', html)
+
+    def test_public_hub_results_and_live_show_freshness_status(self):
+        hid, _p1, _p2 = self.itt_heat(laps=(2, 2))
+        slug = self.comp['slug']
+        hub = self._get(f'/p/{slug}')
+        self.assertIn('id="hub-updated"', hub)
+        self.assertIn('pub-upd', hub)
+        self.assertIn('setInterval(refresh, 10000)', hub)
+        live = self._get(f'/p/{slug}/live')
+        self.assertIn('id="fs-live"', live)
+        self.assertIn('← Соревнование', live)
+        self.assertIn(f'href="/p/{slug}"', live)
+        self.assertIn("setStatus('обновлено ' + clock(lastOk), false)", live)
+        self.assertIn("нет связи", live)
+        self.assertIn('setInterval(refresh, 2000)', live)
+
+    def test_finish_screen_is_dark_token_board_with_mobile_header(self):
+        self.itt_heat(laps=(2, 2))
+        slug = self.comp['slug']
+        html = self._get(f'/p/{slug}/live')
+        self.assertIn('data-theme="dark"', html)
+        self.assertIn('var(--bg)', html)
+        self.assertIn('var(--surface)', html)
+        self.assertIn('var(--ok)', html)
+        self.assertIn('var(--danger)', html)
+        self.assertIn('.fs-comp { display: none; }', html)
+        self.assertIn('content: "Кр."', html)
+        self.assertNotIn('min-width: 170px', html)
+        self.assertNotIn('#111827', html)
+
+    def test_registration_uses_visual_viewport_and_44px_back(self):
+        self._enable_reg()
+        slug = self.comp['slug']
+        intro = self._get(f'/reg/{slug}')
+        self.assertIn('← Соревнование', intro)
+        self.assertIn(f'href="/p/{slug}"', intro)
+        step = self._get(f'/reg/{slug}/step/1')
+        self.assertIn('visualViewport', step)
+        self.assertIn('--kb-inset', step)
+        self.assertIn('class="pub-bar"', step)
+        self.assertIn('class="back"', step)
+        css = self._read('static', 'public.css')
+        self.assertIn('.pub-bar .back {', css)
+        self.assertIn('width: 44px;', css)
+        self.assertIn('height: 44px;', css)
+        self.assertIn('bottom: var(--kb-inset, 0px);', css)

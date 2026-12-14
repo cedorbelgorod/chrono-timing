@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Интеграция — {{ competition.name }}{% endblock %}
 {% block content %}
+{% set status_labels = {'accepted': 'принято', 'duplicate': 'дубликат', 'rejected': 'отклонено'} %}
 <div class="page-head">
     <div class="page-head-text">
         <h2>Интеграция с Атохронометражем <small>— {{ competition.name }}</small></h2>
@@ -11,18 +12,18 @@
 {% include '_competition_nav.html' %}
 
 {% if new_key %}
-<section class="card" style="border-color:var(--ok-border, #86efac);background:var(--ok-bg, #f0fdf4)">
+<section class="card" style="border-color:var(--ok-border);background:var(--ok-bg)">
     <div class="card-head"><h3>Ключ выпущен — скопируйте сейчас</h3></div>
     <div class="card-body">
         <p>После обновления страницы секрет больше не показывается.</p>
         <p><b>Серийный номер:</b> <code>{{ new_key.serial_number }}</code></p>
         <p><b>URL:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">{{ endpoint }}</pre>
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);padding:10px;border-radius:8px">{{ endpoint }}</pre>
         <p><b>Заголовки:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">Authorization: Bearer {{ new_key.token }}
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);padding:10px;border-radius:8px">Authorization: Bearer {{ new_key.token }}
 Content-Type: application/json</pre>
         <p><b>Пример тела:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">{
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);padding:10px;border-radius:8px">{
   "device_id": "{{ new_key.serial_number }}",
   "sent_at": "2026-12-04T12:40:00+03:00",
   "events": [
@@ -55,8 +56,11 @@ Content-Type: application/json</pre>
             </select>
             <button class="btn btn-primary btn-sm" type="submit">Добавить</button>
         </form>
-        <p class="hint" style="margin:8px 0 0">Серийный номер — произвольная строка до 64 символов.
-            На одной отметке может быть несколько устройств.</p>
+        <details class="page-help">
+            <summary>Как добавить устройство</summary>
+            <div class="page-help-body">Серийный номер — произвольная строка до 64 символов.
+                На одной отметке может быть несколько устройств.</div>
+        </details>
     </div>
 </section>
 
@@ -65,7 +69,7 @@ Content-Type: application/json</pre>
     <div class="card-body">
         {% if devices %}
         <div class="tw">
-        <table class="data-table" style="width:100%">
+        <table class="data-table data-table--cards" style="width:100%">
             <thead>
                 <tr>
                     <th>Серийный номер</th>
@@ -79,24 +83,24 @@ Content-Type: application/json</pre>
             <tbody>
             {% for d in devices %}
                 <tr data-device-row>
-                    <td class="mono"><b>{{ d.serial_number }}</b><br>
+                    <td class="mono" data-label="Серийный номер"><b>{{ d.serial_number }}</b><br>
                         <small class="hint">последнее: {{ (d.last_event_at or '—')[:16].replace('T', ' ') }}</small>
                     </td>
-                    <td><input form="dev-form-{{ d.id }}" class="row-input" name="name" value="{{ d.name or '' }}" maxlength="120" style="width:100%"></td>
-                    <td>
+                    <td data-label="Название"><input form="dev-form-{{ d.id }}" class="row-input" name="name" value="{{ d.name or '' }}" maxlength="120" style="width:100%"></td>
+                    <td data-label="Привязка">
                         <select form="dev-form-{{ d.id }}" name="target_type" class="target-select row-input" style="width:100%">
                             <option value="finish" {% if d.target_type == 'finish' %}selected{% endif %}>Финиш</option>
                             <option value="checkpoint" {% if d.target_type == 'checkpoint' %}selected{% endif %}>Отсечка</option>
                         </select>
                     </td>
-                    <td class="checkpoint-cell" {% if d.target_type != 'checkpoint' %}style="display:none"{% endif %}>
+                    <td class="checkpoint-cell" data-label="Отсечка" {% if d.target_type != 'checkpoint' %}style="display:none"{% endif %}>
                         <select form="dev-form-{{ d.id }}" name="checkpoint_id" class="row-input" style="width:100%">
                             <option value="">—</option>
                             {% for c in checkpoints %}<option value="{{ c.id }}" {% if d.checkpoint_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
                         </select>
                     </td>
-                    <td style="text-align:center"><input form="dev-form-{{ d.id }}" type="checkbox" name="active" value="1" {% if d.active %}checked{% endif %}></td>
-                    <td class="td-act" style="white-space:nowrap">
+                    <td data-label="Активно" style="text-align:center"><input form="dev-form-{{ d.id }}" type="checkbox" name="active" value="1" {% if d.active %}checked{% endif %}></td>
+                    <td class="td-act" data-label="Действия" style="white-space:nowrap">
                         <button form="dev-form-{{ d.id }}" class="btn btn-ghost btn-sm" type="submit">Сохранить</button>
                         <form method="post" action="{{ url_for('integration_key_issue', cid=competition.id) }}" style="display:inline">
                             <input type="hidden" name="device_id" value="{{ d.id }}">
@@ -105,10 +109,10 @@ Content-Type: application/json</pre>
                     </td>
                 </tr>
                 <tr data-device-hint-row>
-                    <td colspan="6" style="padding-top:0">
+                    <td colspan="6" data-label="" style="padding-top:0">
                         <details>
-                            <summary style="cursor:pointer;color:var(--primary, #2563eb);font-size:13px">URL и заголовки для устройства</summary>
-                            <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #f9fafb);padding:10px;border-radius:8px;margin-top:8px">POST {{ endpoint }}
+                            <summary style="cursor:pointer;color:var(--primary);font-size:13px">URL и заголовки для устройства</summary>
+                            <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);padding:10px;border-radius:8px;margin-top:8px">POST {{ endpoint }}
 Authorization: Bearer &lt;ключ устройства&gt;
 Content-Type: application/json
 
@@ -141,18 +145,18 @@ Content-Type: application/json
     <div class="card-body">
         {% if keys %}
         <div class="tw">
-        <table class="data-table" style="width:100%">
+        <table class="data-table data-table--cards" style="width:100%">
             <thead><tr>
                 <th>Серийный номер</th><th>Выпущен</th><th>Действует до</th><th>Статус</th><th style="width:100px"></th>
             </tr></thead>
             <tbody>
             {% for k in keys %}
                 <tr>
-                    <td class="mono">{{ k.serial_number }}</td>
-                    <td>{{ (k.created_at or '')[:16].replace('T', ' ') }}</td>
-                    <td>{{ (k.expires_at or '')[:16].replace('T', ' ') }} UTC</td>
-                    <td>{% if k.revoked_at %}отозван{% elif k.expires_at < now_iso %}истёк{% else %}активен{% endif %}</td>
-                    <td class="td-act">
+                    <td class="mono" data-label="Серийный номер">{{ k.serial_number }}</td>
+                    <td data-label="Выпущен">{{ (k.created_at or '')[:16].replace('T', ' ') }}</td>
+                    <td data-label="Действует до">{{ (k.expires_at or '')[:16].replace('T', ' ') }} UTC</td>
+                    <td data-label="Статус">{% if k.revoked_at %}<span class="badge badge--neutral">отозван</span>{% elif k.expires_at < now_iso %}<span class="badge badge--warn">истёк</span>{% else %}<span class="badge badge--ok">активен</span>{% endif %}</td>
+                    <td class="td-act" data-label="">
                         {% if not k.revoked_at %}
                         <form method="post" action="{{ url_for('integration_key_revoke', cid=competition.id, kid=k.id) }}">
                             <button class="btn btn-ghost btn-sm" type="submit">Отозвать</button>
@@ -183,25 +187,25 @@ Content-Type: application/json
             </select>
             <select name="status">
                 <option value="">Все статусы</option>
-                {% for s in ('accepted','duplicate','rejected') %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+                {% for s in ('accepted','duplicate','rejected') %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ status_labels.get(s, s) }}</option>{% endfor %}
             </select>
             <button class="btn btn-ghost btn-sm" type="submit">Фильтр</button>
         </form>
         {% if events %}
         <div class="tw">
-        <table class="data-table" style="width:100%">
+        <table class="data-table data-table--cards" style="width:100%">
             <thead><tr>
                 <th>Время</th><th>Устройство</th><th>Номер</th><th>Отметка</th><th>Статус</th><th>Причина</th>
             </tr></thead>
             <tbody>
             {% for e in events %}
                 <tr>
-                    <td class="mono">{{ (e.detected_at or '')[:19].replace('T', ' ') }}</td>
-                    <td class="mono">{{ e.serial_number }}</td>
-                    <td class="mono">{{ e.number }}</td>
-                    <td>{{ 'финиш' if e.target_type == 'finish' else (e.checkpoint_name or 'отсечка') }}</td>
-                    <td>{{ e.status }}</td>
-                    <td>{{ e.reason or '' }}</td>
+                    <td class="mono" data-label="Время">{{ (e.detected_at or '')[:19].replace('T', ' ') }}</td>
+                    <td class="mono" data-label="Устройство">{{ e.serial_number }}</td>
+                    <td class="mono" data-label="Номер">{{ e.number }}</td>
+                    <td data-label="Отметка">{{ 'финиш' if e.target_type == 'finish' else (e.checkpoint_name or 'отсечка') }}</td>
+                    <td data-label="Статус"><span class="badge {{ 'badge--ok' if e.status == 'accepted' else ('badge--danger' if e.status == 'rejected' else 'badge--neutral') }}">{{ status_labels.get(e.status, e.status) }}</span></td>
+                    <td data-label="Причина">{{ e.reason or '' }}</td>
                 </tr>
             {% endfor %}
             </tbody>

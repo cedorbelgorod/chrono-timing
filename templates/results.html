@@ -2,19 +2,29 @@
 {% block title %}Результаты — Хронометраж{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='race-chart.css') }}?v={{ ui_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}?v={{ ui_version }}">
 {% endblock %}
 {% block content %}
-<h2>
-    Результаты стартов
-    <span id="live-indicator" style="font-size:13px;color:var(--ok, #16a34a);font-weight:normal;margin-left:10px;display:none;">
-        ● автообновление
-    </span>
-</h2>
+{% if public_view %}
+<div class="pub-top">
+    <a class="pub-back" href="{{ url_for('public_hub', slug=public_slug) }}">← Соревнование</a>
+    <span class="pub-comp">{{ competition.name if competition else '' }}</span>
+</div>
+{% endif %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Результаты стартов</h2>
+        <p class="page-intro">Выберите старт или категорию — таблица, график и экспорт в Excel.</p>
+    </div>
+    <div class="page-actions">
+        <span id="live-indicator" class="pub-upd" role="status" aria-live="polite" hidden>обновление…</span>
+    </div>
+</div>
 
 <form method="get" class="toolbar" id="results-filter-form" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
     {% if competition %}
         <select name="target" id="results-target-filter" aria-label="Старт или категория"
-                style="padding:8px;font-size:14px;border:1px solid var(--border-strong, #d1d5db);border-radius:6px;min-width:280px">
+                style="padding:8px;font-size:14px;border:1px solid var(--border-strong);border-radius:6px;min-width:280px">
             <option value="">— старт или категория —</option>
             {% if heats %}
                 <optgroup label="Старты">
@@ -43,13 +53,11 @@
 
         {% if target %}
             {% if public_view %}
-            <a href="{{ url_for('public_results_export', slug=public_slug, target=target) }}"
-               style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+            <a class="btn btn-success" href="{{ url_for('public_results_export', slug=public_slug, target=target) }}">
                 📥 Экспорт в Excel
             </a>
             {% else %}
-            <a href="{{ url_for('results_export', cid=competition.id, target=target) }}"
-               style="display:inline-flex;align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
+            <a class="btn btn-success" href="{{ url_for('results_export', cid=competition.id, target=target) }}">
                 📥 Экспорт в Excel
             </a>
             {% endif %}
@@ -58,15 +66,21 @@
 </form>
 
 {% if not competition %}
-    <div class="empty">Выберите соревнование.</div>
+    <div class="empty">Выберите соревнование.
+        {% if not public_view %}<div style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="{{ url_for('index') }}">Выбрать соревнование</a></div>{% endif %}
+    </div>
 {% elif not target %}
-    <div class="empty">Выберите старт или категорию для детализации.</div>
+    <div class="empty">Выберите старт или категорию для детализации.
+        {% if public_view %}<div style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="{{ url_for('public_hub', slug=public_slug) }}">К соревнованию</a></div>
+        {% else %}<div style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="{{ url_for('races_page') }}">К стартам</a></div>{% endif %}
+    </div>
 {% else %}
 
     {% if chart_available %}
+    <details class="race-chart-fold" id="race-chart-fold" open>
+    <summary>График гонки</summary>
     <section class="card race-chart-card" id="race-chart">
         <div class="card-head">
-            <h3>График гонки</h3>
             <div class="rc-controls">
                 {% if details|length > 1 %}
                 <select id="race-chart-mode" aria-label="Просмотр"></select>
@@ -88,7 +102,16 @@
             <div class="rc-outliers" id="race-chart-outliers"></div>
         </div>
     </section>
+    </details>
     <script>
+    /* На узком экране график по умолчанию свёрнут: данные грузятся лениво
+       только после раскрытия (IntersectionObserver в race-chart.js). */
+    (function () {
+        var fold = document.getElementById('race-chart-fold');
+        if (fold && window.matchMedia && window.matchMedia('(max-width: 700px)').matches) {
+            fold.removeAttribute('open');
+        }
+    })();
     window.RACE_CHART_API = {{ (url_for('public_results_chart', slug=public_slug) if public_view else url_for('results_chart'))|tojson }};
     window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target}|tojson }};
     /* Данные и отрисовку график грузит сам — лениво, при появлении карточки
@@ -103,14 +126,14 @@
     {% if info.mode == 'heat' %}
         <h3>
             {{ info.heat.name or ('Старт №' ~ info.heat.heat_number) }}
-            <small style="color:var(--text-3, #6b7280);font-weight:400">
+            <small style="color:var(--text-3);font-weight:400">
                 ({% if info.heat.status == 'running' %}идёт{% else %}завершён{% endif %})
             </small>
         </h3>
     {% elif info.mode == 'category' and info.category %}
         <h3>
             Категория: {{ info.category.name }}
-            <small style="color:var(--text-3, #6b7280);font-weight:400">
+            <small style="color:var(--text-3);font-weight:400">
                 (старт: {{ info.heat.name or ('№' ~ info.heat.heat_number) }})
             </small>
         </h3>
@@ -119,17 +142,17 @@
 
     {% if pagination and pagination.total > pagination.per_page %}
     <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-        <span style="color:var(--text-3, #6b7280);font-size:13px">Показано {{ pagination.start }}–{{ pagination.end }} из {{ pagination.total }}</span>
-        {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
+        <span style="color:var(--text-3);font-size:13px">Показано {{ pagination.start }}–{{ pagination.end }} из {{ pagination.total }}</span>
+        {% if pagination.prev_url %}<a class="btn btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
         {% for p in pagination.links %}
-            {% if p.current %}<b style="padding:4px 8px">{{ p.n }}</b>{% else %}<a class="btn-ghost" href="{{ p.url }}">{{ p.n }}</a>{% endif %}
+            {% if p.current %}<b style="padding:4px 8px">{{ p.n }}</b>{% else %}<a class="btn btn-ghost" href="{{ p.url }}">{{ p.n }}</a>{% endif %}
         {% endfor %}
-        {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
-        <span style="color:var(--text-4, #9ca3af);font-size:12px">на странице:</span>
+        {% if pagination.next_url %}<a class="btn btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
+        <span style="color:var(--text-3);font-size:12px">на странице:</span>
         {% for z in pagination.size_links %}
-            {% if z.current %}<b style="font-size:12px">{{ z.label }}</b>{% else %}<a class="btn-ghost" style="padding:3px 7px" href="{{ z.url }}">{{ z.label }}</a>{% endif %}
+            {% if z.current %}<b style="font-size:12px">{{ z.label }}</b>{% else %}<a class="btn btn-ghost" style="padding:3px 7px" href="{{ z.url }}">{{ z.label }}</a>{% endif %}
         {% endfor %}
-        {% if pagination.all_url %}<a class="btn-ghost" href="{{ pagination.all_url }}">Все</a>{% endif %}
+        {% if pagination.all_url %}<a class="btn btn-ghost" href="{{ pagination.all_url }}">Все</a>{% endif %}
     </div>
     {% endif %}
     <div id="results-container">
@@ -137,9 +160,9 @@
     </div>
     {% if pagination and pagination.total > pagination.per_page %}
     <div class="results-pagination no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-        <span style="color:var(--text-3, #6b7280);font-size:13px">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
-        {% if pagination.prev_url %}<a class="btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
-        {% if pagination.next_url %}<a class="btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
+        <span style="color:var(--text-3);font-size:13px">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
+        {% if pagination.prev_url %}<a class="btn btn-ghost" href="{{ pagination.prev_url }}">← Назад</a>{% endif %}
+        {% if pagination.next_url %}<a class="btn btn-ghost" href="{{ pagination.next_url }}">Вперёд →</a>{% endif %}
     </div>
     {% endif %}
 
@@ -147,23 +170,23 @@
 
 <style>
 .result-card {
-    background:var(--surface, #fff);
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
     margin-bottom: 20px;
     overflow: hidden;
-    border-left:4px solid var(--primary, #2563eb);
+    border-left: 4px solid var(--primary);
 }
 .result-cat-header {
     padding: 10px 16px;
-    background:var(--surface-2, #f9fafb);
-    border-bottom:1px solid var(--border, #e5e7eb);
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
     display: flex;
     align-items: baseline;
     gap: 10px;
 }
 .result-cat-header b { font-size: 15px; }
-.result-cat-header small { color:var(--text-3, #6b7280); }
+.result-cat-header small { color: var(--text-3); }
 .results-table {
     width: 100%;
     border-collapse: collapse;
@@ -171,34 +194,33 @@
 }
 .results-table th, .results-table td {
     padding: 8px 10px;
-    border-bottom:1px solid var(--border, #e5e7eb);
+    border-bottom: 1px solid var(--border);
 }
 .results-table th {
-    background:var(--surface-2, #f9fafb);
-    color:var(--text-3, #6b7280);
+    background: var(--surface-2);
+    color: var(--text-3);
     text-transform: uppercase;
     font-size: 12px;
     font-weight: 600;
 }
-.results-table tr:last-child td { border-bottom:none; }
-.row-ok     { background:var(--ok-row-bg, #f0fdf4); }
-.row-dnf    { background:var(--err-row-bg, #fef2f2); }
-.row-lapped { background:var(--run-row-bg, #fffbeb); }
-.row-dns    { background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-3, #6b7280); }
-
+.results-table tr:last-child td { border-bottom: none; }
+.row-ok     { background: var(--ok-row-bg); }
+.row-dnf    { background: var(--err-row-bg); }
+.row-lapped { background: var(--run-row-bg); }
+.row-dns    { background: var(--badge-neutral-bg); color: var(--text-3); }
 
 .rt-num { font-weight: 700; }
 .rt-center { text-align: center; }
-.rt-muted { color:var(--text-3, #6b7280); }
-.rt-muted-small { color:var(--text-3, #6b7280); font-size: 12px; }
-.rt-gap { text-align: right; color:var(--gap-text, #b45309); }
+.rt-muted { color: var(--text-3); }
+.rt-muted-small { color: var(--text-3); font-size: 12px; }
+.rt-gap { text-align: right; color: var(--gap-text); }
 .rt-total { text-align: right; font-weight: 700; }
-.rt-total-ok { color:var(--ok, #16a34a); }
-.rt-total-other { color:var(--text-2, #4b5563); }
-.rt-source { font-size: 11px; font-weight: 700; color:var(--gap-text, #b45309); }
-.rt-source-auto { color:var(--auto-text, #0e7490); }
-.rt-split { color:var(--text-3, #6b7280); font-size: 12px; }
-.rt-dash { color:var(--border-strong, #d1d5db); }
+.rt-total-ok { color: var(--ok); }
+.rt-total-other { color: var(--text-2); }
+.rt-source { font-size: 12px; font-weight: 700; color: var(--gap-text); }
+.rt-source-auto { color: var(--auto-text); }
+.rt-split { color: var(--text-3); font-size: 12px; }
+.rt-dash { color: var(--border-strong); }
 </style>
 
 {% if competition %}
@@ -215,16 +237,31 @@
     const initial = document.getElementById('results-container');
     let lastHtml = initial ? initial.innerHTML.trim() : '';
 
-    if (indicator) indicator.style.display = TARGET ? 'inline' : 'none';
+    let lastOk = new Date();
+
+    function clock(d) {
+        function p(n) { return (n < 10 ? '0' : '') + n; }
+        return p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+
+    function setStatus(text, stale) {
+        if (!indicator) return;
+        indicator.textContent = text;
+        indicator.className = stale ? 'pub-upd is-stale' : 'pub-upd';
+    }
+
+    if (indicator) {
+        indicator.hidden = !TARGET;
+        if (TARGET) setStatus('обновлено ' + clock(lastOk), false);
+    }
 
     /* C8: live-фильтр меняет цель без перезагрузки; опрос подхватывает её. */
     window.__resultsSetTarget = function (value) {
         TARGET = value || '';
         PAGE = 1;
         if (indicator) {
-            indicator.style.display = TARGET ? 'inline' : 'none';
-            indicator.textContent = '● автообновление';
-            indicator.style.color = '#16a34a';
+            indicator.hidden = !TARGET;
+            if (TARGET) setStatus('обновление…', false);
         }
     };
 
@@ -238,36 +275,26 @@
             const resp = await fetch(
                 `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&page=${PAGE}&per_page=${PER_PAGE}`,
                 { cache: 'no-store' });
-            if (resp.ok) {
-                const heatStatus = resp.headers.get('X-Heat-Status');
-                const headSmall = document.querySelector('#results-head small');
-                if (heatStatus && headSmall) {
-                    const label = heatStatus === 'running' ? 'идёт' : 'завершён';
-                    if (/^\((идёт|завершён)\)$/.test(headSmall.textContent.trim())) {
-                        if (headSmall.textContent.trim() !== '(' + label + ')') {
-                            headSmall.textContent = '(' + label + ')';
-                        }
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const heatStatus = resp.headers.get('X-Heat-Status');
+            const headSmall = document.querySelector('#results-head small');
+            if (heatStatus && headSmall) {
+                const label = heatStatus === 'running' ? 'идёт' : 'завершён';
+                if (/^\((идёт|завершён)\)$/.test(headSmall.textContent.trim())) {
+                    if (headSmall.textContent.trim() !== '(' + label + ')') {
+                        headSmall.textContent = '(' + label + ')';
                     }
                 }
-                const html = (await resp.text()).trim();
-                if (html === lastHtml) return;   // ничего не изменилось — не перерисовываем
+            }
+            const html = (await resp.text()).trim();
+            lastOk = new Date();
+            if (html !== lastHtml) {   // изменилось — перерисовываем
                 lastHtml = html;
                 container.innerHTML = html;
-
-                if (indicator) {
-                    indicator.textContent = '● обновлено только что';
-                    indicator.style.color = '#16a34a';
-                    setTimeout(() => {
-                        indicator.textContent = '● автообновление';
-                        indicator.style.color = '#16a34a';
-                    }, 2000);
-                }
             }
+            setStatus('обновлено ' + clock(lastOk), false);
         } catch (e) {
-            if (indicator) {
-                indicator.textContent = '⚠ ошибка обновления';
-                indicator.style.color = '#dc2626';
-            }
+            setStatus('нет связи' + (lastOk ? ' · данные от ' + clock(lastOk) : ''), true);
         } finally {
             isFetching = false;
         }
@@ -316,6 +343,8 @@
             if (!nextChart && chart) {
                 if (window.RaceChart) window.RaceChart.destroy();
                 chart.remove();
+                const fold = document.getElementById('race-chart-fold');
+                if (fold) fold.remove();
             }
             if (nextHead && head) head.innerHTML = nextHead.innerHTML;
             box.innerHTML = nextBox.innerHTML;

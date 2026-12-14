@@ -145,6 +145,8 @@ class PenaltyTest(ChronoTestCase):
         self._add(rid, 'time', 10)
         html = self.client.get(f'/penalties?heat={hid}').get_data(as_text=True)
         self.assertIn('+10', html)
+        self.assertIn('data-table--cards', html)
+        self.assertIn('data-label="Штрафы"', html)
         self.assertIn('Штрафной Спортсмен', html)
         pid = self.conn.execute('SELECT MAX(id) FROM penalties').fetchone()[0]
         edit_html = self.client.get(f'/penalties?heat={hid}&edit={pid}').get_data(as_text=True)
@@ -157,6 +159,7 @@ class PenaltyTest(ChronoTestCase):
         self.assertIn('Причины штрафов', html)
         reasons = self.client.get('/penalties/reasons').get_data(as_text=True)
         self.assertIn('Нарушение разметки трассы', reasons)
+        self.assertIn('class="data-table"', reasons)
         self.client.post('/penalties/reasons/add', data={'name': 'Новая причина'})
         self.assertIn('Новая причина', self.client.get('/penalties/reasons').get_data(as_text=True))
 

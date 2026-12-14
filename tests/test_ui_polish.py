@@ -11,6 +11,7 @@
   registration/registrations подключают _competition_nav.
 """
 import re
+from pathlib import Path
 
 from tests.support import ChronoTestCase
 from tests.ui_assets import ui_css, ui_js
@@ -175,6 +176,15 @@ class E4AccessibilityTest(ChronoTestCase):
         self.assertIn("setAttribute('aria-expanded'", ui_js())
         self.assertGreaterEqual(self.html.count('aria-haspopup="true"'), 3)
 
+    def test_mobile_nav_toggle_aria(self):
+        """B1: кнопка-меню связана с nav и сообщает своё состояние."""
+        header = self.html[self.html.find('<header>'):self.html.find('</header>')]
+        self.assertIn('id="nav-toggle"', header)
+        self.assertIn('aria-controls="main-nav"', header)
+        self.assertIn('aria-expanded="false"', header)
+        self.assertIn('aria-label="Меню разделов"', header)
+        self.assertIn("classList.toggle('nav-open'", ui_js())
+
     def test_live_regions(self):
         js = ui_js()
         self.assertIn("'.save-status, #offline-msg'", js)
@@ -189,7 +199,8 @@ class E4RoleNavTest(ChronoTestCase):
         self.login_admin()
 
     def _nav(self, html):
-        start = html.find('<nav>')
+        # B1: nav получил id (aria-controls у кнопки-меню)
+        start = html.find('<nav')
         self.assertGreaterEqual(start, 0)
         end = html.find('</nav>', start)
         return html[start:end]
@@ -215,6 +226,44 @@ class E4RoleNavTest(ChronoTestCase):
         self.assertIn('Сейчас идёт', nav)
         self.assertIn('Итоги', nav)
         self.assertIn('Соревнование', nav)
+
+
+class B2CompNavHintTest(ChronoTestCase):
+    """B2: горизонтальные вкладки соревнования — snap и fade у краёв."""
+
+    def setUp(self):
+        super().setUp()
+        self.css = ui_css()
+        self.js = ui_js()
+
+    def test_compnav_scroll_snap(self):
+        block = _media_block(self.css, '@media (max-width: 900px)')
+        rules = _rules(block)
+        self.assertIn('.comp-nav', rules)
+        nav = _norm(rules['.comp-nav'])
+        self.assertIn('overflow-x: auto', nav)
+        self.assertIn('scroll-snap-type: x proximity', nav)
+        self.assertIn('.comp-nav a', rules)
+        self.assertIn('scroll-snap-align: center', _norm(rules['.comp-nav a']))
+
+    def test_compnav_edge_fade_mask(self):
+        block = _media_block(self.css, '@media (max-width: 900px)')
+        rules = _rules(block)
+        for selector in ('.comp-nav.has-fade-left', '.comp-nav.has-fade-right',
+                         '.comp-nav.has-fade-left.has-fade-right'):
+            self.assertIn(selector, rules, selector)
+            body = _norm(rules[selector])
+            self.assertIn('mask-image', body, selector)
+            self.assertIn('linear-gradient', body, selector)
+            self.assertIn('var(--text)', body, selector)
+
+    def test_compnav_fade_classes_and_center_in_js(self):
+        self.assertIn('centerActiveNav', self.js)
+        self.assertIn('has-fade-left', self.js)
+        self.assertIn('has-fade-right', self.js)
+        self.assertIn('scrollWidth - nav.clientWidth', self.js)
+        # реагирует на ручную прокрутку вкладок
+        self.assertIn("addEventListener('scroll'", self.js)
 
 
 class E4LoginFontsTest(ChronoTestCase):
@@ -268,3 +317,74 @@ class C10CompetitionNavTest(ChronoTestCase):
             self.assertIn('class="comp-nav"', html, url)
             self.assertIn('Категории', html, url)
             self.assertIn('Участники', html, url)
+
+class D4MobileTablesTest(ChronoTestCase):
+    """D4: penalties и integration — .data-table и карточки на телефоне."""
+
+    def test_penalties_table_uses_data_table_and_cards(self):
+        self.login_admin()
+        hid, _, _ = self.itt_heat()
+        self.board('begin')
+        self.board('start')
+        with self.conn:
+            self.conn.execute("UPDATE heats SET status = 'running' WHERE id = ?", (hid,))
+        html = self.client.get('/penalties').get_data(as_text=True)
+        self.assertIn('class="tw"', html)
+        self.assertIn('class="data-table data-table--cards"', html)
+        self.assertIn('data-label="Штрафы"', html)
+        self.assertIn('data-label="Категория"', html)
+
+    def test_integration_tables_have_data_labels(self):
+        self.login_admin()
+        cid = self.comp['id']
+        from chrono.integration import create_device, issue_key
+        did = create_device(self.conn, cid, 'ATC-CARDS', 'Карточки', 'finish', None)
+        issue_key(self.conn, cid, did, 'admin')
+        html = self.client.get(f'/competitions/{cid}/integration').get_data(as_text=True)
+        self.assertIn('data-table--cards', html)
+        self.assertIn('data-label="Серийный номер"', html)
+        self.assertIn('data-label="Название"', html)
+
+    def test_penalty_reasons_table_uses_data_table(self):
+        self.login_admin()
+        html = self.client.get('/penalties/reasons').get_data(as_text=True)
+        self.assertIn('class="data-table"', html)
+        self.assertIn('class="tw"', html)
+
+
+class D5EmptyCtaTest(ChronoTestCase):
+    """D5: пустые состояния с действием, результаты сами выбирают старт."""
+
+    def test_dashboard_empty_has_races_cta(self):
+        self.login_admin()
+        html = self.client.get('/dashboard').get_data(as_text=True)
+        self.assertIn('Нет активных стартов', html)
+        self.assertIn('К стартам', html)
+        self.assertIn('href="/races"', html)
+
+    def test_results_without_target_selects_last_finished_heat(self):
+        self.login_admin()
+        cat = self.add_category('Финишная', 1)
+        pid = self.add_participant(1, 'Финишёр', cat)
+        h_done = self.add_heat(1, 'itt')
+        self.add_to_heat(h_done, [pid])
+        with self.conn:
+            self.conn.execute(
+                "UPDATE heats SET status = 'finished', finished_at = '2026-12-14T12:00:00' WHERE id = ?",
+                (h_done,))
+        h_run = self.add_heat(2, 'itt')
+        with self.conn:
+            self.conn.execute("UPDATE heats SET status = 'running' WHERE id = ?", (h_run,))
+        html = self.client.get('/results').get_data(as_text=True)
+        self.assertRegex(html, r'value="heat:%d"\s+selected' % h_done)
+
+    def test_results_empty_has_cta_when_no_heats(self):
+        self.login_admin()
+        html = self.client.get('/results').get_data(as_text=True)
+        self.assertIn('К стартам', html)
+        self.assertIn('href="/races"', html)
+
+    def test_manual_empty_has_choose_competition_link(self):
+        text = (Path(__file__).resolve().parents[1] / 'templates' / 'manual.html').read_text(encoding='utf-8')
+        self.assertIn('Выбрать соревнование', text)
+        self.assertIn("url_for('index'", text)

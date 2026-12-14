@@ -4,7 +4,7 @@
 <h2>Синхронизация соревнования</h2>
 
 {% if remote_status %}
-<div class="card" style="border-left:4px solid #0e7490">
+<div class="card" style="border-left:4px solid var(--auto-text)">
     <h3>Статус на сервере</h3>
     <p>Состояние: <b>{{ remote_status.state }}</b> · версия {{ remote_status.version }}
        {% if remote_status.exported_at %} · выгружено {{ remote_status.exported_at }}{% endif %}
@@ -30,7 +30,7 @@
 {% endif %}
 
 {% if manifest %}
-<div class="card" style="border-left:4px solid #16a34a">
+<div class="card" style="border-left:4px solid var(--ok)">
     <h3>Локальная копия</h3>
     <p><b>{{ manifest.name }}</b> · версия {{ manifest.version }} · приложение {{ manifest.app_version }}</p>
     <p class="hint">Выгружено: {{ manifest.exported_at }}. Работайте локально; когда появится интернет — «Отдать на сервер».</p>
@@ -58,7 +58,7 @@
     </form>
 </section>
 
-<section class="card" style="border-left:4px solid #2563eb">
+<section class="card" style="border-left:4px solid var(--primary)">
     <h3>Вернуть на сервер</h3>
     <p class="hint">Кнопка работает только при доступном сервере. Сервер проверит версию и пароль.</p>
     <form method="post" action="{{ url_for('sync_preview') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">

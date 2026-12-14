@@ -9,7 +9,7 @@
 import re
 
 from tests.support import ChronoTestCase
-from tests.ui_assets import ui_css
+from tests.ui_assets import ui_css, ui_js
 
 
 def _media_block(html, query):
@@ -82,6 +82,70 @@ class BaseMobileCssTest(ChronoTestCase):
         meta = re.search(r'<meta[^>]*name="viewport"[^>]*>', self.html)
         self.assertIsNotNone(meta, 'нет meta viewport')
         self.assertIn('viewport-fit=cover', meta.group(0))
+
+    # ---------- B1: мобильная шапка ----------
+    def test_mobile_burger_markup(self):
+        header = self.html[self.html.find('<header>'):self.html.find('</header>')]
+        self.assertIn('id="nav-toggle"', header)
+        self.assertIn('class="nav-burger"', header)
+        self.assertIn('aria-controls="main-nav"', header)
+        self.assertIn('aria-expanded="false"', header)
+        self.assertIn('aria-haspopup="true"', header)
+        self.assertIn('☰', header)
+        self.assertIn('<nav id="main-nav"', header)
+
+    def test_narrow_hides_nav_until_toggle(self):
+        rules = _rules(_media_block(self.css, '@media (max-width: 600px)'))
+        self.assertIn('header nav', rules)
+        self.assertIn('display: none', _norm(rules['header nav']))
+        self.assertIn('header.nav-open nav', rules)
+        self.assertIn('display: flex', _norm(rules['header.nav-open nav']))
+        # на телефоне заголовок-логотип скрыт, строка держится на названии и роли
+        self.assertIn('header h1', rules)
+        self.assertIn('display: none', _norm(rules['header h1']))
+
+    def test_mobile_header_has_single_row(self):
+        narrow = _norm(_media_block(self.css, '@media (max-width: 600px)'))
+        # .brand больше не занимает всю строку — он делит её с ☰ и бейджем роли
+        rules = _rules(_media_block(self.css, '@media (max-width: 600px)'))
+        self.assertIn('.brand', rules)
+        self.assertIn('flex-wrap: nowrap', _norm(rules['.brand']))
+        self.assertIn('flex: 1 1 auto', _norm(rules['.brand']))
+        self.assertIn('.brand-comp', rules)
+        self.assertIn('text-overflow: ellipsis', _norm(rules['.brand-comp']))
+        self.assertIn('flex: 1 1 auto', _norm(rules['.brand-comp']))
+        # меню-кнопка видна только в мобильном блоке
+        self.assertIn('.nav-burger', rules)
+        self.assertIn('display: inline-flex', _norm(rules['.nav-burger']))
+        # сменить соревнование (⇄) и роль остаются в строке
+        self.assertEqual(rules.get('.brand-switch', '').count('min-width: 44px'), 1)
+        self.assertIn('min-height: 44px', _norm(rules['.brand-role'] + rules['.brand-switch']))
+
+    def test_mobile_burger_js_toggle(self):
+        js = ui_js()
+        self.assertIn("getElementById('nav-toggle')", js)
+        self.assertIn("classList.toggle('nav-open'", js)
+        self.assertIn("setAttribute('aria-expanded'", js)
+        self.assertIn("e.key === 'Escape'", js)
+
+    def test_embed_hides_mobile_burger(self):
+        self.assertIn('body.embed .nav-burger', self.css)
+
+    # ---------- B3: coarse date/time и кнопки шапки ----------
+    def test_coarse_covers_date_time_inputs(self):
+        rules = _rules(_media_block(self.css, '@media (pointer: coarse)'))
+        for selector in ('input[type=date]', 'input[type=time]'):
+            self.assertIn(selector, rules, selector)
+            body = _norm(rules[selector])
+            self.assertIn('min-height: 44px', body, selector)
+            self.assertIn('font-size: 16px', body, selector)
+
+    def test_coarse_covers_header_buttons_and_menu_items(self):
+        rules = _rules(_media_block(self.css, '@media (pointer: coarse)'))
+        for selector in ('.nav-burger', '.brand-switch', '.nav-menu a', '.nav-menu button'):
+            self.assertIn(selector, rules, selector)
+            self.assertIn('min-height: 44px', _norm(rules[selector]), selector)
+        self.assertIn('min-width: 44px', _norm(rules['.brand-switch']))
 
     # ---------- coarse: кнопки ----------
     def test_coarse_covers_action_buttons(self):

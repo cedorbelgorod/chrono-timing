@@ -2,269 +2,175 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Управление соревнованиями</title>
+    <script>
+    /* Анти-мигание темы: как в base.html/public_hub — до загрузки стилей. */
+    (function () {
+        try {
+            var t = localStorage.getItem('chrono_theme');
+            if (t !== 'dark' && t !== 'light') {
+                t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='chrono-ui.css') }}?v={{ ui_version }}">
     <style>
-        * { box-sizing: border-box; }
         [hidden] { display: none !important; }
+
+        /* Уникальная раскладка страницы управления.
+           Токены, карточки, кнопки, бейджи, flash, fold и hint — из chrono-ui.css. */
         body {
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            margin: 0; background: #f4f6f8; color: #111827; padding: 26px 16px;
+            padding:
+                calc(20px + env(safe-area-inset-top))
+                calc(16px + env(safe-area-inset-right))
+                calc(26px + env(safe-area-inset-bottom))
+                calc(16px + env(safe-area-inset-left));
         }
         .wrap { max-width: 1100px; margin: 0 auto; }
-        h1 { font-size: 21px; font-weight: 600; margin: 0 0 4px; }
-        .sub { color: #6b7280; font-size: 13px; margin-bottom: 20px; }
-        .sub a { color: #2563eb; }
-        .card {
-            background: #fff; border-radius: 12px; padding: 18px 20px;
-            box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 18px;
-        }
-        .card h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #374151; }
+        .topbar { padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .topbar-main { flex: 1; min-width: 220px; }
+        .topbar h1 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); }
+        .topbar .sub { margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
+        .sub a { color: var(--primary); }
+        .role-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+        .role-switch .role-label { font-size: 12px; color: var(--text-3); font-weight: 600; margin-right: 2px; }
+
+        .m-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+        .m-main { min-width: 0; }
+        .m-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
+        .m-side .card { margin-bottom: 0; }
+        .m-side .card-body { padding: 14px 16px; }
+        .m-side h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+        .m-card-title { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+
         .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
         .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 160px; }
-        .field label { font-size: 12px; color: #6b7280; font-weight: 600; }
-        input[type=text], input[type=file], input[type=password], select {
-            padding: 9px 11px; font-size: 14px; border: 1px solid #d1d5db;
-            border-radius: 8px; font-family: inherit; width: 100%; background: #fff;
+        .field label { font-size: 12px; color: var(--text-3); font-weight: 600; }
+        .field input, .field select { width: 100%; }
+        input[type=file], input[type=url] {
+            padding: 7px 10px; font-size: 14px; border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm); font-family: inherit; width: 100%;
+            background: var(--input-bg); color: var(--text);
         }
-        input:focus, select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
-        button {
-            padding: 10px 16px; font-size: 14px; font-weight: 600; border: none;
-            border-radius: 8px; cursor: pointer; font-family: inherit;
-            background: #16a34a; color: #fff; white-space: nowrap;
+        input[type=file]:focus, input[type=url]:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37,99,235,.15);
         }
-        button:hover { background: #15803d; }
-        .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
-        .badge-ro { background: #fef3c7; color: #92400e; }
-        .badge-arch { background: #e5e7eb; color: #374151; }
-        .badge-hidden { background: #ede9fe; color: #5b21b6; }
-        .badge-itt { background: #ede9fe; color: #5b21b6; }
-        .badge-mass { background: #e0f2fe; color: #075985; }
-        .flash { padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 14px; }
-        .flash-error { background: #fee2e2; color: #991b1b; }
-        .flash-success { background: #dcfce7; color: #166534; }
-        .hint { color: #6b7280; font-size: 12px; margin-top: 10px; line-height: 1.5; }
-        .top-actions { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; }
-        .top-actions form { margin: 0; }
         .people-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-        .people-row code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+        .people-row code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 
-        /* ---------- вкладки создания/импорта ---------- */
-        .tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid #eef2f6; }
+        /* вкладки создания/импорта */
+        .tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
         .tab {
             padding: 9px 14px; font-size: 14px; font-weight: 600; font-family: inherit;
-            background: none; color: #6b7280; border: none; border-bottom: 2px solid transparent;
-            border-radius: 8px 8px 0 0; cursor: pointer;
+            background: none; color: var(--text-3); border: none; border-bottom: 2px solid transparent;
+            border-radius: var(--radius) var(--radius) 0 0; cursor: pointer;
         }
-        .tab:hover { background: #f9fafb; color: #374151; }
-        .tab.on { color: #1d4ed8; border-bottom-color: #2563eb; background: #f5f8ff; }
+        .tab:hover { background: var(--surface-2); color: var(--text-2); }
+        .tab.on { color: var(--primary); border-bottom-color: var(--primary); background: var(--primary-soft); }
 
-        /* ---------- сводка-шапка ---------- */
-        .summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-        .chip {
-            display: inline-flex; align-items: center; gap: 6px;
-            padding: 7px 13px; font-size: 13px; font-weight: 600; font-family: inherit;
-            border: 1px solid #d1d5db; border-radius: 999px; background: #fff; color: #374151;
-            cursor: pointer;
-        }
+        /* фильтры: база .status-chip из chrono-ui.css, здесь только состояния */
+        .chip { cursor: pointer; font-family: inherit; }
         .chip b { font-weight: 800; }
-        .chip:hover { background: #f3f4f6; }
-        .chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .chip.on:hover { background: #1d4ed8; }
-        .chip.warn { border-color: #fcd34d; color: #92400e; background: #fffbeb; }
-        .chip.warn.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+        .chip.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+        .chip.on b { color: inherit; }
+        .chip.on:hover { background: var(--primary-hover); }
+        .chip.warn { border-color: var(--run-border); color: var(--run-text); background: var(--run-row-bg); }
+        .chip.warn.on { background: var(--warn); border-color: var(--warn); color: var(--on-primary); }
         .chip.zero { opacity: .45; }
 
-        /* ---------- карточки ---------- */
         .comp-list { display: flex; flex-direction: column; gap: 12px; }
-        .comp {
-            border: 1px solid #e5e7eb; border-radius: 10px; padding: 11px 14px;
-            position: relative; background: #fff;
-        }
-        .comp:hover { border-color: #c7d2fe; }
-        .comp.is-archived { background: #fafafa; }
-        .comp.is-hidden { background: #fbfaff; }
+        .comp { margin-bottom: 0; padding: 11px 14px; position: relative; overflow: visible; }
+        .comp:hover { border-color: var(--border-strong); }
+        .comp.is-archived { background: var(--surface-2); }
+        .comp.is-hidden { background: var(--primary-soft-2); }
         .comp[hidden] { display: none; }
         .comp-top { display: flex; gap: 12px; align-items: flex-start; }
         .comp-main { flex: 1; min-width: 0; }
-
-        .comp-name { font-size: 16px; font-weight: 700; color: #111827; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+        .comp-name { font-size: 16px; font-weight: 700; color: var(--text); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
         .name-text { cursor: text; }
-        .name-text:hover { text-decoration: underline dotted #9ca3af; text-underline-offset: 3px; }
-        .name-edit {
-            padding: 2px 5px; font-size: 12px; background: none; color: #9ca3af;
-            border-radius: 6px; line-height: 1;
-        }
-        .name-edit:hover { background: #f3f4f6; color: #374151; }
+        .name-text:hover { text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
+        .name-edit { padding: 2px 5px; font-size: 12px; background: none; color: var(--text-3); border: 0; border-radius: var(--radius-sm); line-height: 1; }
+        .name-edit:hover { background: var(--surface-2); color: var(--text-2); }
         .name-form { display: flex; gap: 6px; align-items: center; width: 100%; margin: 4px 0 0; }
         .name-form input[type=text] { font-size: 15px; font-weight: 700; }
-        .name-form button {
-            padding: 8px 11px; font-size: 14px; border-radius: 8px;
-        }
-        .mini-ok { background: #16a34a; }
-        .mini-cancel { background: #fff; color: #374151; border: 1px solid #d1d5db; }
-        .mini-cancel:hover { background: #f3f4f6; }
+        .comp-sub { font-size: 12px; color: var(--text-3); margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .comp-sub a { color: var(--primary); text-decoration: none; }
+        .comp-stats { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 
-        .comp-sub { font-size: 12px; color: #6b7280; margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .comp-sub a { color: #2563eb; text-decoration: none; }
-        .link-copy {
-            padding: 0 5px; font-size: 12px; line-height: 1.6; background: #fff; color: #6b7280;
-            border: 1px solid #e5e7eb; border-radius: 6px;
-        }
-        .link-copy:hover { background: #f3f4f6; color: #374151; }
-        .comp-stats { font-size: 12px; color: #6b7280; margin-top: 4px; }
-        .db-name { font-size: 12px; color: #9ca3af; font-style: italic; }
-
-        /* ---------- меню «⋮» ---------- */
+        /* меню «⋮» */
         .menu { position: relative; flex: 0 0 auto; }
         .menu > summary {
             list-style: none; cursor: pointer; user-select: none;
             width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
-            font-size: 20px; line-height: 1; color: #374151; border: 1px solid #d1d5db;
-            border-radius: 9px; background: #fff;
+            font-size: 20px; line-height: 1; color: var(--text-2);
+            border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
         }
         .menu > summary::-webkit-details-marker { display: none; }
-        .menu[open] > summary { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+        .menu[open] > summary { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
         .menu-panel {
-            position: absolute; right: 0; top: 40px; z-index: 30; min-width: 240px;
-            background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
-            box-shadow: 0 12px 28px rgba(0,0,0,.14); padding: 6px; min-width: 260px;
+            position: absolute; right: 0; top: 40px; z-index: 30; min-width: 260px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow-lg); padding: 6px;
         }
         .menu-panel form { margin: 0; }
         .mi {
             display: flex; align-items: center; gap: 8px; width: 100%;
             padding: 8px 10px; font-size: 13px; font-weight: 600; font-family: inherit;
-            border: none; border-radius: 7px; background: none; color: #374151;
+            border: none; border-radius: var(--radius-sm); background: none; color: var(--text-2);
             text-align: left; cursor: pointer; text-decoration: none; white-space: nowrap;
         }
-        .mi:hover { background: #f3f4f6; }
+        .mi:hover { background: var(--surface-2); }
         .mi:disabled { opacity: .45; cursor: not-allowed; }
-        .mi-danger { color: #b91c1c; }
-        .mi-danger:hover { background: #fee2e2; }
-        .mi-sep { height: 1px; background: #eef2f6; margin: 5px 4px; }
+        .mi-danger { color: var(--danger-text); }
+        .mi-danger:hover { background: var(--danger-soft); }
+        .mi-sep { height: 1px; background: var(--border); margin: 5px 4px; }
 
-        /* ---------- встроенные панели ---------- */
-        .panel-form {
-            margin-top: 12px; padding: 12px; background: #f9fafb;
-            border: 1px solid #e5e7eb; border-radius: 10px;
-        }
+        /* встроенные панели */
+        .panel-form { margin-top: 12px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
         .panel-form form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
         .panel-form input[type=text], .panel-form select { width: auto; min-width: 180px; flex: 1; }
-        .panel-form label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; }
-        .panel-form label.check input { width: 16px; height: 16px; accent-color: #2563eb; }
-        .panel-title { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: #9ca3af; width: 100%; }
-        .btn-cancel { background: #fff; color: #374151; border: 1px solid #d1d5db; }
-        .btn-cancel:hover { background: #f3f4f6; }
-        .btn-danger { background: #dc2626; }
-        .btn-danger:hover { background: #b91c1c; }
-        .btn-danger:disabled { background: #f3b4b4; cursor: not-allowed; }
-        .danger-note { color: #b91c1c; font-size: 13px; line-height: 1.5; width: 100%; }
+        .panel-form label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+        .panel-form label.check input { width: 16px; height: 16px; accent-color: var(--primary); }
+        .panel-title { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-3); width: 100%; }
+        .danger-note { color: var(--err-text); font-size: 13px; line-height: 1.5; width: 100%; }
 
-        /* ---------- архив ---------- */
+        /* архив */
         .archive { margin-top: 14px; }
         .archive > summary {
-            cursor: pointer; font-size: 14px; font-weight: 700; color: #6b7280;
+            cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-3);
             padding: 10px 2px; list-style: none; user-select: none;
         }
         .archive > summary::-webkit-details-marker { display: none; }
         .archive > summary::before { content: '▸ '; }
         .archive[open] > summary::before { content: '▾ '; }
-        .archive > summary:hover { color: #374151; }
+        .archive > summary:hover { color: var(--text-2); }
         .archive .comp-list { margin-top: 6px; }
-        .empty-note { text-align: center; color: #9ca3af; font-size: 13px; padding: 18px; }
-        .remote-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
-        .remote-field {
-            display: flex; flex-direction: column; gap: 4px;
-            flex: 1 1 200px; min-width: 180px;
-            font-size: 12px; font-weight: 600; color: #4b5563;
-        }
-        .remote-field input {
-            width: 100%; box-sizing: border-box; height: 38px;
-            padding: 7px 10px; font-size: 14px;
-            border: 1px solid #d1d5db; border-radius: 6px; background: #fff;
-        }
-        .remote-form .btn { height: 38px; flex: 0 0 auto; }
-        .remote-action-row { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; flex-wrap: wrap; }
-        .remote-pull-row {
-            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-            gap: 10px; align-items: end; margin-top: 10px;
-        }
-        .remote-pull-row .remote-field { min-width: 0; }
-        .remote-pull-row .btn { height: 38px; }
-        .remote-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-        .remote-table th:nth-child(3), .remote-table td:nth-child(3) {
-            width: 220px; text-align: center; padding-left: 12px; padding-right: 12px;
-        }
-        .remote-table td { padding-top: 6px; padding-bottom: 6px; }
-        @media (max-width: 700px) {
-            .remote-pull-row { grid-template-columns: 1fr; }
-            .remote-pull-row .btn { width: 100%; }
-        }
 
-        /* ---------- двухколоночный layout D ---------- */
-        .topbar {
-            background: #fff; border-radius: 12px; padding: 14px 18px;
-            box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 16px;
-            display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-        }
-        .topbar-main { flex: 1; min-width: 220px; }
-        .topbar h1 { margin: 0; font-size: 18px; }
-        .topbar .sub { margin: 4px 0 0; font-size: 12px; }
-        .role-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .role-switch .role-label { font-size: 12px; color: #6b7280; font-weight: 600; margin-right: 2px; }
-        .role-switch button {
-            border: 1px solid #d1d5db; background: #fff; color: #6b7280;
-            padding: 7px 12px; font-size: 13px; font-weight: 600; border-radius: 8px;
-            cursor: pointer; font-family: inherit;
-        }
-        .role-switch button:hover { background: #f3f4f6; }
-        .role-switch button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .role-switch button.on:hover { background: #1d4ed8; }
-        .m-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-        .m-main { min-width: 0; }
-        .m-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
-        .m-side .card { margin-bottom: 0; padding: 14px 16px; }
-        .m-side h2 { margin-bottom: 10px; }
         .side-actions a {
             display: flex; align-items: center; gap: 8px; padding: 9px 10px;
-            border-radius: 8px; font-size: 13px; font-weight: 600; color: #374151;
-            text-decoration: none;
+            border-radius: var(--radius); font-size: 13px; font-weight: 600;
+            color: var(--text-2); text-decoration: none;
         }
-        .side-actions a:hover { background: #f3f4f6; }
-        .side-actions a.side-new { background: #2563eb; color: #fff; justify-content: center; margin-bottom: 6px; }
-        .side-actions a.side-new:hover { background: #1d4ed8; }
-        .side-role b { color: #111827; }
-        .fold { margin-bottom: 14px; }
-        .fold > summary {
-            list-style: none; cursor: pointer; user-select: none;
-            background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
-            padding: 12px 16px; font-size: 14px; font-weight: 600; color: #374151;
-            display: flex; align-items: center; gap: 8px;
-        }
-        .fold > summary::-webkit-details-marker { display: none; }
-        .fold > summary::before { content: '▸'; color: #9ca3af; }
-        .fold[open] > summary::before { content: '▾'; }
-        .fold > summary:hover { border-color: #c7d2fe; }
-        .fold > summary small { margin-left: auto; color: #9ca3af; font-weight: 500; font-size: 12px; }
-        .fold-body {
-            background: #fff; border: 1px solid #e5e7eb; border-top: 0;
-            border-radius: 0 0 10px 10px; padding: 16px;
-        }
+        .side-actions a:hover { background: var(--surface-2); }
+        .side-actions a.side-new { color: var(--on-primary); justify-content: center; margin-bottom: 6px; }
+        .side-actions a.side-new:hover { background: var(--primary-hover); }
         .side-logout { text-align: center; }
+        .side-logout form { margin: 0; }
         .side-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-        .side-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #6b7280; font-weight: 600; }
-        .side-form input, .side-form select {
-            width: 100%; height: 34px; padding: 6px 8px; font-size: 13px;
-            border: 1px solid #d1d5db; border-radius: 7px; background: #fff; font-family: inherit;
-        }
-        .side-form .btn { width: 100%; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 7px; }
-        .side-note { font-size: 12px; color: #6b7280; margin-top: 10px; line-height: 1.45; }
-        .side-note b { color: #111827; }
-        .side-time .time-row { display:flex; justify-content:space-between; gap:10px; font-size:12px; padding:4px 0; color:#6b7280; }
-        .side-time .time-row b { color:#111827; font-variant-numeric: tabular-nums; white-space:nowrap; }
-        .side-time .time-row b.warn { color:#b45309; }
-        .side-time .time-row b.ok { color:#047857; }
-        .side-preview { margin-top: 10px; padding: 9px 10px; border: 1px solid #fde68a; border-radius: 8px; background: #fffbeb; font-size: 12px; color: #4b5563; }
+        .side-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-3); font-weight: 600; }
+        .side-form input, .side-form select { width: 100%; }
+        .side-form .btn { width: 100%; }
+        .side-note { font-size: 12px; color: var(--text-3); margin-top: 10px; line-height: 1.45; }
+        .side-note b { color: var(--text); }
+        .side-time .time-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 4px 0; color: var(--text-3); }
+        .side-time .time-row b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .side-time .time-row b.warn { color: var(--gap-text); }
+        .side-time .time-row b.ok { color: var(--ok-hover); }
+        .side-preview { margin-top: 10px; padding: 9px 10px; border: 1px solid var(--run-border); border-radius: var(--radius); background: var(--run-row-bg); font-size: 12px; color: var(--text-2); }
         .side-preview form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
         @media (max-width: 900px) {
             .m-layout { grid-template-columns: 1fr; }
@@ -274,7 +180,7 @@
 </head>
 <body>
 <div class="wrap">
-    <div class="topbar">
+    <div class="card topbar">
         <div class="topbar-main">
             <h1>Управление соревнованиями</h1>
             <div class="sub">
@@ -286,15 +192,15 @@
         <form class="role-switch" method="post" action="{{ url_for('manage_sync_role_save') }}">
             <span class="role-label">Роль экземпляра</span>
             <button type="submit" name="sync_role" value="local"
-                    class="{{ 'on' if sync_role == 'local' }}">Локальная копия</button>
+                    class="btn btn-sm {{ 'btn-primary' if sync_role == 'local' }}">Локальная копия</button>
             <button type="submit" name="sync_role" value="server"
-                    class="{{ 'on' if sync_role == 'server' }}">Сервер</button>
+                    class="btn btn-sm {{ 'btn-primary' if sync_role == 'server' }}">Сервер</button>
         </form>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-            <div class="flash flash-{{ 'error' if category == 'error' else 'success' }}">{{ message }}</div>
+            <div class="flash {{ category }}">{{ message }}</div>
         {% endfor %}
     {% endwith %}
 
@@ -302,7 +208,7 @@
     <div class="m-main">
 
     {% macro comp_card(c) %}
-    <div class="comp {{ 'is-archived' if c.archived }} {{ 'is-hidden' if c.hidden }}"
+    <div class="comp card {{ 'is-archived' if c.archived }} {{ 'is-hidden' if c.hidden }}"
          data-comp-card
          data-archived="{{ 1 if c.archived else 0 }}"
          data-hidden="{{ 1 if c.hidden else 0 }}"
@@ -315,27 +221,27 @@
                     <span class="name-text" title="Двойной клик — переименовать">{{ c.name }}</span>
                     <button type="button" class="name-edit" data-rename title="Переименовать">✏️</button>
                     {% if c.format == 'itt' %}
-                        <span class="badge badge-itt">разделка</span>
+                        <span class="badge badge-info">разделка</span>
                     {% else %}
-                        <span class="badge badge-mass">массовый</span>
+                        <span class="badge badge-neutral">массовый</span>
                     {% endif %}
-                    {% if c.archived %}<span class="badge badge-arch">архив</span>{% endif %}
-                    {% if c.hidden %}<span class="badge badge-hidden">скрыто</span>{% endif %}
-                    {% if c.read_only %}<span class="badge badge-ro">только чтение</span>{% endif %}
-                    {% if c.sync_state == 'exported' %}<span class="badge badge-ro">выгружено локально</span>{% endif %}
-                    {% if c.sync_state == 'archived' %}<span class="badge badge-arch">синхронизировано</span>{% endif %}
+                    {% if c.archived %}<span class="badge badge-neutral">архив</span>{% endif %}
+                    {% if c.hidden %}<span class="badge badge-info">скрыто</span>{% endif %}
+                    {% if c.read_only %}<span class="badge badge-warn">только чтение</span>{% endif %}
+                    {% if c.sync_state == 'exported' %}<span class="badge badge-warn">выгружено локально</span>{% endif %}
+                    {% if c.sync_state == 'archived' %}<span class="badge badge-neutral">синхронизировано</span>{% endif %}
                     <form class="name-form" method="post" action="{{ url_for('manage_rename') }}" hidden>
                         <input type="hidden" name="slug" value="{{ c.slug }}">
                         <input type="text" name="name" value="{{ c.name }}" required maxlength="120">
-                        <button type="submit" class="mini-ok" title="Сохранить">✓</button>
-                        <button type="button" class="mini-cancel" data-rename-cancel title="Отмена">✕</button>
+                        <button type="submit" class="btn btn-sm btn-primary" title="Сохранить">✓</button>
+                        <button type="button" class="btn btn-sm" data-rename-cancel title="Отмена">✕</button>
                     </form>
                 </div>
 
                 <div class="comp-sub">
                     <a href="{{ url_for('select_competition', slug=c.slug) }}">/c/{{ c.slug }}</a>
-                    <button type="button" class="link-copy" data-copy="{{ url_for('select_competition', slug=c.slug, _external=True) }}"
-                            title="Скопировать ссылку">⧉</button>
+                    <button type="button" class="icon-btn" data-copy="{{ url_for('select_competition', slug=c.slug, _external=True) }}"
+                            title="Скопировать ссылку" aria-label="Скопировать ссылку">⧉</button>
                 </div>
 
                 <div class="comp-stats">
@@ -407,8 +313,8 @@
                        maxlength="40" autocomplete="off">
                 <input type="text" name="password" placeholder="Новый пароль (необязательно)" minlength="4"
                        autocomplete="new-password">
-                <button type="submit" {% if not c.users %}disabled{% endif %}>Сохранить</button>
-                <button type="button" class="btn-cancel" data-cancel>Отмена</button>
+                <button type="submit" class="btn btn-primary" {% if not c.users %}disabled{% endif %}>Сохранить</button>
+                <button type="button" class="btn" data-cancel>Отмена</button>
                 <div class="hint" style="margin:2px 0 0; width:100%">
                     Заполните одно поле или оба. Пустое поле не меняется.
                 </div>
@@ -428,8 +334,8 @@
                 <label class="check"><input type="checkbox" name="clear" value="journal"> Журнал заявок</label>
                 <label class="check"><input type="checkbox" name="clear" value="protocol"> Данные протокола</label>
                 <div class="hint" style="margin:2px 0 0; width:100%">Пользователи и пароли копируются всегда.</div>
-                <button type="submit">Создать копию</button>
-                <button type="button" class="btn-cancel" data-cancel>Отмена</button>
+                <button type="submit" class="btn btn-primary">Создать копию</button>
+                <button type="button" class="btn" data-cancel>Отмена</button>
             </form>
         </div>
 
@@ -442,34 +348,35 @@
                 </div>
                 <input type="text" name="confirm" placeholder="Введите: {{ c.name }}"
                        data-confirm="{{ c.name }}" autocomplete="off" required>
-                <button type="submit" class="btn-danger" disabled data-confirm-submit>Удалить навсегда</button>
-                <button type="button" class="btn-cancel" data-cancel>Отмена</button>
+                <button type="submit" class="btn btn-danger" disabled data-confirm-submit>Удалить навсегда</button>
+                <button type="button" class="btn" data-cancel>Отмена</button>
             </form>
         </div>
     </div>
     {% endmacro %}
 
     <div class="card" id="comps">
-        <h2>Соревнования ({{ counts.all }})</h2>
+        <div class="card-body">
+        <h2 class="m-card-title">Соревнования ({{ counts.all }})</h2>
 
         <div class="summary">
-            <button type="button" class="chip on" data-filter="all">Все <b>{{ counts.all }}</b></button>
-            <button type="button" class="chip" data-filter="active">Активные <b>{{ counts.active }}</b></button>
-            <button type="button" class="chip {{ 'zero' if not counts.archived }}" data-filter="archived">🗄 В архиве <b>{{ counts.archived }}</b></button>
-            <button type="button" class="chip {{ 'zero' if not counts.hidden }}" data-filter="hidden">🙈 Скрытые <b>{{ counts.hidden }}</b></button>
-            <button type="button" class="chip {{ 'zero' if not counts.readonly }}" data-filter="readonly">🔒 Только чтение <b>{{ counts.readonly }}</b></button>
-            <button type="button" class="chip warn {{ 'zero' if not counts.unfinished }}" data-filter="unfinished">⚠ С незавершёнными <b>{{ counts.unfinished }}</b></button>
+            <button type="button" class="status-chip chip on" data-filter="all">Все <b>{{ counts.all }}</b></button>
+            <button type="button" class="status-chip chip" data-filter="active">Активные <b>{{ counts.active }}</b></button>
+            <button type="button" class="status-chip chip {{ 'zero' if not counts.archived }}" data-filter="archived">🗄 В архиве <b>{{ counts.archived }}</b></button>
+            <button type="button" class="status-chip chip {{ 'zero' if not counts.hidden }}" data-filter="hidden">🙈 Скрытые <b>{{ counts.hidden }}</b></button>
+            <button type="button" class="status-chip chip {{ 'zero' if not counts.readonly }}" data-filter="readonly">🔒 Только чтение <b>{{ counts.readonly }}</b></button>
+            <button type="button" class="status-chip chip warn {{ 'zero' if not counts.unfinished }}" data-filter="unfinished">⚠ С незавершёнными <b>{{ counts.unfinished }}</b></button>
         </div>
 
         <div class="comp-list" id="list-active">
             {% for c in active_items %}{{ comp_card(c) }}{% endfor %}
         </div>
 
-        <div class="empty-note" id="empty-note" hidden>Ничего не найдено по выбранному фильтру</div>
+        <div class="empty empty--sm" id="empty-note" hidden>Ничего не найдено по выбранному фильтру</div>
 
         {% if archived_items %}
         <details class="archive" id="archive">
-            <summary>Архив <span class="badge badge-arch">{{ archived_items|length }}</span></summary>
+            <summary>Архив <span class="badge badge-neutral">{{ archived_items|length }}</span></summary>
             <div class="comp-list">
                 {% for c in archived_items %}{{ comp_card(c) }}{% endfor %}
             </div>
@@ -477,6 +384,7 @@
         {% endif %}
 
         <div class="hint">«Архив» и «Скрыто» убирают со страницы входа; удаление необратимо.</div>
+        </div>
     </div>
 
     <details class="fold" id="new-comp">
@@ -509,7 +417,7 @@
                             <option value="itt">Раздельный (разделка)</option>
                         </select>
                     </div>
-                    <button type="submit">Создать</button>
+                    <button type="submit" class="btn btn-primary">Создать</button>
                 </div>
             </form>
             <div class="hint">Логин и пароль — администратор нового соревнования.</div>
@@ -526,7 +434,7 @@
                         <label for="imp-name">Название (необязательно)</label>
                         <input type="text" id="imp-name" name="name" placeholder="Возьмём из базы">
                     </div>
-                    <button type="submit">Загрузить</button>
+                    <button type="submit" class="btn btn-primary">Загрузить</button>
                 </div>
             </form>
             <div class="hint">Создаётся отдельное соревнование с копией базы.</div>
@@ -541,9 +449,9 @@
         <div class="fold-body">
             <div class="hint" style="margin:0 0 10px">Общий список участников: подсказывает ФИО, город, клуб и год рождения.</div>
             <div class="people-row">
-                <span class="badge {{ 'badge-edit' if people_count else 'badge-ro' }}" style="margin:0">{{ people_count }} участников</span>
+                <span class="badge {{ 'badge-ok' if people_count else 'badge-warn' }}" style="margin:0">{{ people_count }} участников</span>
                 <form method="post" action="{{ url_for('manage_people_refresh') }}" style="margin:0">
-                    <button type="submit">🔄 Обновить список</button>
+                    <button type="submit" class="btn">🔄 Обновить список</button>
                 </form>
             </div>
         </div>
@@ -567,7 +475,7 @@
                         <label for="new-pass">Новый пароль</label>
                         <input type="password" id="new-pass" name="new_password" minlength="4" placeholder="необязательно" autocomplete="new-password">
                     </div>
-                    <button type="submit">Сохранить</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
                 </div>
             </form>
         </div>
@@ -576,8 +484,9 @@
 
     <aside class="m-side">
         <div class="card side-actions">
+            <div class="card-body">
             <h2>Быстрые действия</h2>
-            <a class="side-new" href="#new-comp">＋ Новое соревнование</a>
+            <a class="btn btn-primary side-new" href="#new-comp">＋ Новое соревнование</a>
             {% if sync_role == 'local' %}
             <a href="#sync">🔄 Импорт/экспорт с сервера</a>
             {% endif %}
@@ -586,8 +495,10 @@
             {% if session.get('manage') %}
             <a href="{{ url_for('update_page') }}">⬆ Обновление сервера</a>
             {% endif %}
+            </div>
         </div>
         <div class="card side-sync" id="sync">
+            <div class="card-body">
             {% if sync_role == 'local' %}
             <h2>Быстрый обмен</h2>
             <div class="hint" style="margin:-6px 0 6px">Импорт/экспорт с сервера</div>
@@ -686,24 +597,29 @@
             </div>
             {% endif %}
             {% else %}
-            <h2>🖥 Сервер синхронизации</h2>
+            <h2>Сервер синхронизации</h2>
             <div class="hint" style="margin-top:0">Этот экземпляр отдаёт соревнования локальным копиям и принимает их обратно.</div>
             {% endif %}
+            </div>
         </div>
 
         <div class="card side-time" id="time-sync">
-            <h2>🕒 Время</h2>
+            <div class="card-body">
+            <h2>Время</h2>
             <div class="time-row"><span>Сервер</span><b id="time-server">—</b></div>
             <div class="time-row"><span>Это устройство</span><b id="time-device">—</b></div>
             <div class="time-row"><span>Расхождение</span><b id="time-delta">—</b></div>
             <div class="hint" id="time-note" style="margin:8px 0 10px"></div>
             <button type="button" class="btn btn-primary" id="time-set" hidden>Установить время с этого устройства</button>
+            </div>
         </div>
 
         <div class="card side-logout">
+            <div class="card-body">
             <form method="post" action="{{ url_for('manage_logout') }}">
-                <button type="submit" class="btn-cancel">Выйти</button>
+                <button type="submit" class="btn">Выйти</button>
             </form>
+            </div>
         </div>
     </aside>
     </div>

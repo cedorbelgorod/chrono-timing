@@ -94,6 +94,23 @@ class ConnectionIndicatorTest(ChronoTestCase):
         self.assertIn("indicator.className = 'live warn'", html)
 
 
+class StartBoardConfirmTest(ChronoTestCase):
+    def test_start_board_uses_ui_confirm(self):
+        html = _start_board(self)
+        self.assertIn('window.uiConfirm', html)
+        self.assertNotIn('confirm(', html)
+        self.assertIn("okText: 'DNS', danger: true", html)
+        self.assertIn("okText: 'Отменить', danger: true", html)
+
+    def test_start_board_touch_targets(self):
+        html = _start_board(self)
+        # стрелки очереди, звук и «Финиш →» — не меньше 44px
+        self.assertIn('width: 44px; height: 44px; padding: 0; font-size: 18px;', html)
+        self.assertIn('min-width: 44px; min-height: 44px;', html)
+        self.assertIn('display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;', html)
+        self.assertIn('flex: 1; min-height: 44px; padding: 12px;', html)
+
+
 class PollingTest(ChronoTestCase):
     def test_start_board_backoff_and_background_pause(self):
         html = _start_board(self)

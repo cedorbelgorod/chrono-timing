@@ -23,7 +23,8 @@
         {% if not reasons %}
             <div class="empty">Справочник пуст.</div>
         {% else %}
-        <table class="reason-table">
+        <div class="tw">
+        <table class="data-table">
             <thead>
                 <tr><th>Причина</th>{% if can_edit %}<th style="width:200px">Действия</th>{% endif %}</tr>
             </thead>
@@ -50,14 +51,12 @@
             {% endfor %}
             </tbody>
         </table>
+        </div>
         {% endif %}
     </div>
 </section>
 
 <style>
 .reason-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.reason-table { width: 100%; border-collapse: collapse; }
-.reason-table th, .reason-table td { padding: 8px 10px; border-bottom: 1px solid var(--row-border, #f1f5f9); font-size: 14px; }
-.reason-table th { background: var(--surface-2, #f9fafb); color: var(--text-3, #6b7280); font-size: 12px; text-transform: uppercase; }
 </style>
 {% endblock %}

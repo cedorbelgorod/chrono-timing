@@ -94,6 +94,12 @@ class UiAssetsCssTest(unittest.TestCase):
         for selector in ('.net-strip', '.ui-confirm-overlay', '.nav-menu', '.card'):
             self.assertIn(selector, CSS, selector)
 
+    def test_mobile_header_and_compnav_rules_present(self):
+        for selector in ('.nav-burger', 'header.nav-open nav',
+                         '.comp-nav.has-fade-left', '.comp-nav.has-fade-right'):
+            self.assertIn(selector, CSS, selector)
+        self.assertIn('scroll-snap-type', CSS)
+
 
 class UiAssetsJsTest(unittest.TestCase):
     """Перенесённый JS сохраняет глобальные точки входа и порядок блоков."""
@@ -107,6 +113,11 @@ class UiAssetsJsTest(unittest.TestCase):
                        'visualViewport', 'theme-toggle',
                        "navigator.serviceWorker.register('/sw.js')",
                        'aria-live'):
+            self.assertIn(marker, JS, marker)
+
+    def test_mobile_header_and_compnav_markers(self):
+        for marker in ("getElementById('nav-toggle')", "classList.toggle('nav-open'",
+                       'has-fade-left', 'has-fade-right'):
             self.assertIn(marker, JS, marker)
 
     def test_no_inline_handlers_expected(self):

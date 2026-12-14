@@ -9,13 +9,13 @@
 </p>
 
 <div class="imp-summary">
-    <span class="pill ok">К импорту: <b>{{ ok }}</b></span>
-    <span class="pill">Всего строк: <b>{{ rows|length }}</b></span>
+    <span class="badge badge--ok">К импорту: <b>{{ ok }}</b></span>
+    <span class="badge">Всего строк: <b>{{ rows|length }}</b></span>
 </div>
 
 <form method="post" action="{{ url_for('categories_import_confirm', cid=competition.id) }}">
 <div class="tw">
-<table class="imp-table">
+<table class="data-table">
     <thead>
         <tr>
             <th style="width:44px">Стр.</th>
@@ -92,16 +92,8 @@
 
 <style>
 .imp-summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.pill {
-    font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
-    background: var(--surface-2); color: var(--text-2);
-}
-.pill.ok { background: var(--primary-soft); color: var(--primary-deep); }
-.imp-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border-radius: 10px; overflow: hidden; }
-.imp-table th, .imp-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-.imp-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-3); }
-.imp-table tr.is-dup { background: var(--surface-2); color: var(--text-3); }
-.imp-table tr.is-error { background: var(--danger-soft); }
+.data-table tr.is-dup { background: var(--surface-2); color: var(--text-3); }
+.data-table tr.is-error { background: var(--danger-soft); }
 .name-cell { font-weight: 600; }
 .center { text-align: center; }
 .st { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }

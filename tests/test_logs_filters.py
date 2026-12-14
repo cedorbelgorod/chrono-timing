@@ -63,5 +63,8 @@ class LogsSourceFilterTest(ChronoTestCase):
     def test_source_badge_labels(self):
         self._seed_logs()
         html = self.client.get('/logs').get_data(as_text=True)
-        self.assertIn('src-races', html)
+        # источники теперь единый .badge с модификаторами (src-* удалены)
+        self.assertIn('badge--warn', html)
         self.assertIn('старты', html)
+        self.assertIn('badge--info', html)
+        self.assertIn('ручной', html)

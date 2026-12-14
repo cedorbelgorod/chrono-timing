@@ -8,7 +8,12 @@
 </style>
 {% endblock %}
 {% block content %}
-<h2>Пакеты установки</h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Пакеты установки</h2>
+        <p class="page-intro">Архивы серверной части для Windows и Linux/Docker.</p>
+    </div>
+</div>
 
 <div class="card">
     <p>Текущая версия серверной части: <b>{{ current_version }}</b> ({{ build_date }}).</p>
@@ -37,25 +42,29 @@
     {% endif %}
 </div>
 
-<section class="card">
-    <h3>Windows</h3>
-    <ol class="steps">
-        <li>Распакуйте архив в отдельную папку (например, <code>C:\chrono</code>).</li>
-        <li>Запустите <code>start.bat</code> — он создаст окружение и поставит зависимости.</li>
-        <li>Откройте <code>http://127.0.0.1:5000</code>, войдите и смените пароль администратора.</li>
-        <li>Обновление: закройте приложение и запустите <code>update.ps1</code>
-            (<code>powershell -ExecutionPolicy Bypass -File update.ps1</code>).
-            Данные (<code>chrono.db</code>, <code>comps</code>, логи) не затрагиваются.</li>
-    </ol>
-</section>
+<details class="page-help">
+    <summary>Установка на Windows</summary>
+    <div class="page-help-body">
+        <ol class="steps">
+            <li>Распакуйте архив в отдельную папку (например, <code>C:\chrono</code>).</li>
+            <li>Запустите <code>start.bat</code> — он создаст окружение и поставит зависимости.</li>
+            <li>Откройте <code>http://127.0.0.1:5000</code>, войдите и смените пароль администратора.</li>
+            <li>Обновление: закройте приложение и запустите <code>update.ps1</code>
+                (<code>powershell -ExecutionPolicy Bypass -File update.ps1</code>).
+                Данные (<code>chrono.db</code>, <code>comps</code>, логи) не затрагиваются.</li>
+        </ol>
+    </div>
+</details>
 
-<section class="card">
-    <h3>Linux / Docker</h3>
-    <ol class="steps">
-        <li>Распакуйте архив, например в <code>/opt/chrono</code>, данные — в <code>/opt/chrono-data</code>.</li>
-        <li>Запустите <code>bash install.sh</code> (или <code>docker compose up -d --build</code>).</li>
-        <li>Обновление: <code>bash update.sh</code> — скачает свежий архив с hrono.cedor.ru,
-            пересоберёт контейнер; данные в <code>/opt/chrono-data</code> сохраняются.</li>
-    </ol>
-</section>
+<details class="page-help">
+    <summary>Установка на Linux / Docker</summary>
+    <div class="page-help-body">
+        <ol class="steps">
+            <li>Распакуйте архив, например в <code>/opt/chrono</code>, данные — в <code>/opt/chrono-data</code>.</li>
+            <li>Запустите <code>bash install.sh</code> (или <code>docker compose up -d --build</code>).</li>
+            <li>Обновление: <code>bash update.sh</code> — скачает свежий архив с hrono.cedor.ru,
+                пересоберёт контейнер; данные в <code>/opt/chrono-data</code> сохраняются.</li>
+        </ol>
+    </div>
+</details>
 {% endblock %}

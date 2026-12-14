@@ -64,18 +64,16 @@
                 <input type="number" name="number" value="" min="1"
                        placeholder="не выдан"
                        title="Можно оставить пустым — номер выдаётся на старте">
-                <small>пусто — выдадим на старте</small>
             </label>
             <label class="wide">
                 <span>ФИО <b class="req">*</b></span>
-                <input type="text" name="full_name" required autocomplete="off" placeholder="Фамилия Имя">
-                <small>начните вводить — подскажем из базы</small>
+                <input type="text" name="full_name" required autocomplete="off" placeholder="Фамилия Имя"
+                       title="Начните вводить — подскажем из базы">
             </label>
             <label>
                 <span>Год рождения</span>
                 <input type="number" name="birth_year" min="1900" max="2100" placeholder="2016"
                        title="Год рождения четырьмя цифрами: 2016">
-                <small>четыре цифры: 2016</small>
             </label>
             <label>
                 <span>Город</span>
@@ -103,13 +101,12 @@
                 </select>
             </label>
         </div>
-        <div class="add-actions">
+        <div class="add-actions" title="Enter — следующее поле, Ctrl+Enter — сохранить и продолжить">
             <button type="submit" name="add_mode" value="more" class="btn btn-primary"
                     title="Сохранить и сразу ввести следующего (Ctrl+Enter)">Добавить и ещё</button>
-            <button type="submit" name="add_mode" value="close" class="btn-ghost"
+            <button type="submit" name="add_mode" value="close" class="btn btn-ghost"
                     title="Сохранить и закрыть панель">Добавить и закрыть</button>
-            <button type="button" class="btn-ghost" id="cancel-add">Отмена</button>
-            <small class="add-hint">Enter — следующее поле, Ctrl+Enter — сохранить и продолжить</small>
+            <button type="button" class="btn btn-ghost" id="cancel-add">Отмена</button>
         </div>
     </form>
 </section>
@@ -390,7 +387,6 @@
     </div>
 
     <div class="save-bar">
-        <span class="autosave-note">💾 Изменения сохраняются автоматически</span>
         <span id="save-status" class="cats-status"></span>
     </div>
 </form>
@@ -528,20 +524,10 @@
 
 <style>
 /* шапка страницы */
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-.page-head h2 { margin: 0 0 2px; }
 .page-summary { font-size: 13px; color:var(--text-3, #6b7280); }
 .page-summary b { color:var(--text, #111827); }
 .summary-warn { color:var(--danger-hover, #b91c1c); font-weight: 600; }
         .summary-warn[hidden] { display: none; }
-.page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.btn {
-    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-    border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 600;
-    font-family: inherit; cursor: pointer; border:1px solid transparent;
-}
-.btn-ghost { background:var(--surface, #fff); color:var(--text-2, #374151); border-color:var(--border-strong, #d1d5db); }
-.btn-ghost:hover { background:var(--badge-neutral-bg, #f3f4f6); }
 
 /* панель добавления */
 .add-panel {
@@ -827,8 +813,8 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 .m-paid { color:var(--ok-hover, #047857); background:var(--ok-row-bg, #ecfdf5); }
 .m-unpaid { color:var(--gap-text, #b45309); background:var(--run-row-bg, #fff7ed); }
 .m-row-more {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     flex: 0 0 auto;
     margin: -2px -2px 0 0;
     border:0;
@@ -870,7 +856,7 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 }
 .m-sheet-head b { font-size: 17px; }
 .m-sheet-close {
-    width: 34px; height: 34px;
+    width: 44px; height: 44px;
     border:0; border-radius: 9px;
     background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #4b5563);
     font-size: 17px;
@@ -908,6 +894,7 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 .m-sheet-foot {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 9px;
     padding: 12px 16px 16px;
     border-top:1px solid var(--row-border, #eef0f3);
@@ -916,13 +903,13 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 }
 .m-btn-primary,
 .m-btn-danger {
-    height: 42px;
+    height: 44px;
     border-radius: 9px;
     font-size: 13.5px;
     font-weight: 650;
 }
-.m-btn-primary { flex: 1; border:0; background:var(--primary, #2563eb); color:#fff; }
-.m-btn-danger { border:1px solid var(--err-border, #fecaca); background:var(--surface, #fff); color:var(--danger-hover, #b91c1c); padding: 0 12px; }
+.m-btn-primary { flex: 0 1 auto; margin-left: auto; border:0; background:var(--primary, #2563eb); color:#fff; }
+.m-btn-danger { flex: 0 0 auto; border:1px solid var(--err-border, #fecaca); background:var(--surface, #fff); color:var(--danger-hover, #b91c1c); padding: 0 12px; }
 
 @media (max-width: 900px) {
     .page-head { gap: 8px; margin-bottom: 9px; }
@@ -941,8 +928,8 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
     .page-actions.mobile-open .btn,
     .page-actions.mobile-open button { font-size: 12px; padding: 7px 9px; }
     .mobile-toolbar { display: flex; gap: 7px; align-items: center; margin-top: 9px; }
-    .mobile-toolbar .btn { padding: 8px 12px; font-size: 13px; }
-    #mobile-actions { width: 40px; padding: 0; }
+    .mobile-toolbar .btn { padding: 8px 12px; font-size: 13px; min-height: 44px; }
+    #mobile-actions { width: 44px; min-width: 44px; padding: 0; }
 
     .comp-nav {
         display: flex;
@@ -990,7 +977,7 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
     .mobile-filter-btn {
         display: inline-flex;
         align-items: center;
-        height: 34px;
+        min-height: 44px;
         padding: 0 9px;
         border:1px solid var(--border-strong, #d1d5db);
         border-radius: 8px;

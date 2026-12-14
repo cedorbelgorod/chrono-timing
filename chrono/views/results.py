@@ -27,9 +27,16 @@ def results_page():
     conn = get_db()
     try:
         comp = _get_competition(conn)
-        return _results_response(conn, comp['id'],
-                                 request.args.get('target', '').strip(),
-                                 competition=comp)
+        target = request.args.get('target', '').strip()
+        # D5: без явного выбора показываем последний завершённый старт,
+        # чтобы страница результатов не была пустым тупиком.
+        if not target:
+            last = conn.execute(
+                "SELECT id FROM heats WHERE competition_id = ? AND status = 'finished' "
+                "ORDER BY finished_at DESC, id DESC LIMIT 1", (comp['id'],)).fetchone()
+            if last:
+                target = f'heat:{last["id"]}'
+        return _results_response(conn, comp['id'], target, competition=comp)
     finally:
         conn.close()
 

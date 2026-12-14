@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Пользователи — Хронометраж<style>
-.cp-note { margin: 0 0 10px; font-size: 13px; color: var(--text-3, #6b7280); }
-.cp-check { display: inline-flex; align-items: center; gap: 4px; margin: 2px 12px 2px 0; font-size: 13px; }
-</style>
-{% endblock %}
+{% block title %}Пользователи — Хронометраж{% endblock %}
 {% block content %}
-<h2>Пользователи</h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Пользователи</h2>
+        <p class="page-intro">Учётные записи, роли и доступ судей к отсечкам.</p>
+    </div>
+</div>
 
 <form method="post" action="{{ url_for('user_add') }}" class="toolbar">
     <input type="text" name="username" placeholder="Логин" required
@@ -43,11 +44,11 @@
             </td>
             <td>
                 {% if u.role == 'admin' %}
-                    <span style="background:var(--info-bg, #dbeafe);color:var(--info-text, #1e40af);padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">админ</span>
+                    <span class="badge badge--info">админ</span>
                 {% elif u.role == 'timekeeper' %}
-                    <span style="background:var(--run-bg, #fef3c7);color:var(--run-text, #92400e);padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">хронометрист</span>
+                    <span class="badge badge--warn">хронометрист</span>
                 {% else %}
-                    <span style="background:var(--surface-2, #f3f4f6);color:var(--text-2, #374151);padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">судья</span>
+                    <span class="badge badge--neutral">судья</span>
                 {% endif %}
             </td>
             <td class="mono" style="font-size:13px">{{ u.created_at[:19].replace('T', ' ') }}</td>
@@ -90,7 +91,7 @@
 <section class="card" style="margin-top:20px">
     <div class="card-head"><h3>Доступ к отсечкам</h3></div>
     <div class="card-body">
-        <p class="cp-note">Если у судьи не отмечено ни одной отсечки — он видит все. Администратор видит все всегда.</p>
+        <p class="hint">Если у судьи не отмечено ни одной отсечки — он видит все. Администратор видит все всегда.</p>
         <form method="post" action="{{ url_for('users_checkpoints_save') }}">
             <div class="tw">
             <table class="data-table">
@@ -98,10 +99,14 @@
                 <tbody>
                 {% for u in users %}
                 <tr>
-                    <td><b>{{ u.username }}</b> <small>{{ u.role }}</small></td>
+                    <td><b>{{ u.username }}</b>
+                        {% if u.role == 'admin' %}<span class="badge badge--info">админ</span>
+                        {% elif u.role == 'timekeeper' %}<span class="badge badge--warn">хронометрист</span>
+                        {% else %}<span class="badge badge--neutral">судья</span>{% endif %}
+                    </td>
                     <td>
                         {% for cp in checkpoints %}
-                        <label class="cp-check">
+                        <label class="inline">
                             <input type="checkbox" name="cp_{{ u.id }}" value="{{ cp.id }}"
                                    {% if cp.id in assignments.get(u.id, []) %}checked{% endif %}>
                             {{ cp.name }}
@@ -119,11 +124,14 @@
 </section>
 {% endif %}
 
-<p style="color:var(--text-3, #6b7280);font-size:13px;margin-top:16px">
-    <b>Администратор</b> — полный доступ, включая эту страницу.<br>
-    <b>Судья</b> — доступ ко всем разделам, кроме управления пользователями.<br>
-    <b>Хронометрист</b> — доступ только к странице ручного хронометража (<code>/manual</code>).<br><br>
-    При ручной фиксации круга сохраняется логин судьи, выполнившего действие.
-    В итоговых результатах и в экспорте Excel на месте отметки <code>M</code> будет показан логин.
-</p>
+<details class="page-help">
+    <summary>Роли и доступ</summary>
+    <div class="page-help-body">
+        <b>Администратор</b> — полный доступ, включая эту страницу.<br>
+        <b>Судья</b> — доступ ко всем разделам, кроме управления пользователями.<br>
+        <b>Хронометрист</b> — доступ только к странице ручного хронометража (<code>/manual</code>).<br><br>
+        При ручной фиксации круга сохраняется логин судьи, выполнившего действие.
+        В итоговых результатах и в экспорте Excel на месте отметки <code>M</code> будет показан логин.
+    </div>
+</details>
 {% endblock %}

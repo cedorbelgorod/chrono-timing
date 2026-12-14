@@ -67,7 +67,8 @@
             </div>
         {% endif %}
 
-        <table>
+        <div class="tw">
+        <table class="data-table">
             <thead>
                 <tr>
                     <th style="width:60px" title="Снимите галочку, чтобы не импортировать строку">Импорт</th>
@@ -150,6 +151,7 @@
             {% endfor %}
             </tbody>
         </table>
+        </div>
 
         <div class="toolbar" style="margin-top:16px">
             <button type="submit" class="btn btn-primary">
@@ -163,11 +165,11 @@
 
 {% elif step == 'report' %}
     <div class="imp-summary">
-        <span class="pill ok">Импортировано: <b>{{ report.created }}</b></span>
-        {% if report.excluded %}<span class="pill">Исключено строк: <b>{{ report.excluded }}</b></span>{% endif %}
-        {% if report.dup_skipped %}<span class="pill">Дубликатов: <b>{{ report.dup_skipped }}</b></span>{% endif %}
-        {% if report.skipped %}<span class="pill">Пропущено: <b>{{ report.skipped }}</b></span>{% endif %}
-        {% if report.errors %}<span class="pill err">Ошибок: <b>{{ report.errors|length }}</b></span>{% endif %}
+        <span class="badge badge--ok">Импортировано: <b>{{ report.created }}</b></span>
+        {% if report.excluded %}<span class="badge">Исключено строк: <b>{{ report.excluded }}</b></span>{% endif %}
+        {% if report.dup_skipped %}<span class="badge">Дубликатов: <b>{{ report.dup_skipped }}</b></span>{% endif %}
+        {% if report.skipped %}<span class="badge">Пропущено: <b>{{ report.skipped }}</b></span>{% endif %}
+        {% if report.errors %}<span class="badge badge--danger">Ошибок: <b>{{ report.errors|length }}</b></span>{% endif %}
     </div>
 
     <div class="imp-actions" style="margin-bottom:14px">
@@ -193,7 +195,7 @@
     {% endif %}
 
     <div class="tw">
-    <table class="imp-report">
+    <table class="data-table">
         <thead>
             <tr>
                 <th style="width:70px">Стр.</th>
@@ -278,20 +280,11 @@
     padding: 12px 16px; margin-bottom: 16px;
 }
 .imp-summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.pill {
-    font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
-    background: var(--surface-2); color: var(--text-2);
-}
-.pill.ok { background: var(--primary-soft); color: var(--primary-deep); }
-.pill.err { background: var(--danger-soft); color: var(--danger-text); }
 .imp-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .report-errors {
     background: var(--danger-soft); color: var(--danger-text); border-radius: 8px;
     padding: 12px 16px; margin-bottom: 14px; font-size: 14px;
 }
 .report-errors ol { margin: 8px 0 0 20px; padding: 0; }
-.imp-report { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); }
-.imp-report th, .imp-report td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-.imp-report th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-3); }
 </style>
 {% endblock %}

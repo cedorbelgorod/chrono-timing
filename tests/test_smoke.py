@@ -23,6 +23,13 @@ class SmokeTest(ChronoTestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.public_client().get(path).status_code, 200, path)
 
+    def test_standalone_pages(self):
+        """D1: standalone-страницы (выбор, вход, служебный вход) открываются."""
+        self.client.get('/c/' + self.comp['slug'])
+        for path in ('/', '/login', '/manage'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200, path)
+
     def test_protocol_pdf(self):
         self.login_admin()
         resp = self.client.get('/protocol.pdf')

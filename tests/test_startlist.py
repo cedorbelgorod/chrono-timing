@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Стартовый протокол: страница, PDF, Excel и публичная короткая ссылка."""
 import io
+from pathlib import Path
 
 from openpyxl import load_workbook
 
@@ -132,3 +133,9 @@ class StartlistMobileCardsTest(ChronoTestCase):
         html = self.client.get(f'/heats/{hid}/startlist').get_data(as_text=True)
         self.assertIn('slt-card-dns', html)
         self.assertIn('slt-badge-dns', html)
+
+    def test_shared_startlist_table_uses_tokens(self):
+        text = (Path(__file__).resolve().parents[1] / 'templates' / '_startlist_table.html').read_text(encoding='utf-8')
+        self.assertNotIn('var(--surface, #', text)
+        self.assertIn('var(--warn-bright)', text)
+        self.assertIn('var(--ok)', text)

@@ -51,31 +51,26 @@
 
 <style>
 .app-hero {
-    background: linear-gradient(135deg, #1f2937, #374151);
-    color: #f9fafb; border-radius: 12px; padding: 20px 22px; margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--hero-bg-from), var(--hero-bg-to));
+    color: var(--hero-text); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px;
 }
 .app-hero p { margin: 0 0 10px; line-height: 1.55; }
-.app-hero .hint { color: #9ca3af; }
-.btn-download {
-    display: inline-block; background: #16a34a; color: #fff; text-decoration: none;
-    padding: 12px 26px; border-radius: 10px; font-weight: 700; font-size: 16px;
-}
-.btn-download:hover { background: #15803d; }
-.card { background: var(--surface, #fff); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-.card h3 { margin: 0 0 10px; font-size: 15px; color: var(--text-2, #374151); }
-.steps { margin: 0 0 0 18px; padding: 0; font-size: 14px; line-height: 1.8; color: var(--text-2, #374151); }
+.app-hero .hint { color: var(--hero-muted); }
+.card { background: var(--surface); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.card h3 { margin: 0 0 10px; font-size: 15px; color: var(--text-2); }
+.steps { margin: 0 0 0 18px; padding: 0; font-size: 14px; line-height: 1.8; color: var(--text-2); }
 /* На странице приложения ссылки на разделы хронометража не нужны. */
 header nav { display: none !important; }
 .app-hero .app-server-pack {
     background: rgba(255,255,255,.10);
     border-color: rgba(255,255,255,.55);
-    color: #fff;
+    color: var(--on-primary);
     font-weight: 600;
 }
 .app-hero .app-server-pack:hover {
     background: rgba(255,255,255,.18);
-    border-color: #fff;
-    color: #fff;
+    border-color: var(--on-primary);
+    color: var(--on-primary);
 }
 </style>
 {% endblock %}

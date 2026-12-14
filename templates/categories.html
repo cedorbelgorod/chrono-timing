@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Категории — {{ competition.name }}{% endblock %}
 {% block content %}
 {% set comp_nav_active = 'categories' %}
@@ -56,7 +56,7 @@
 {% endif %}
 
 <div class="cat-import">
-    <span class="cat-import-label">Массово:</span>
+    <span class="cat-import-label" title="Колонки: Название · Кругов · Пол · Возраст">Массово:</span>
     <form method="post" action="{{ url_for('categories_import', cid=competition.id) }}"
           enctype="multipart/form-data" style="margin:0">
         <label class="btn-imp">
@@ -67,15 +67,13 @@
     <a class="btn btn-sm btn-ghost" href="{{ url_for('categories_template', cid=competition.id) }}">⬇ Шаблон</a>
     <a class="btn btn-sm btn-ghost" href="{{ url_for('categories_export', cid=competition.id) }}"
        title="Скачать категории в Excel — файл подходит для импорта в другое соревнование">⬆ Экспорт</a>
-    <span class="cat-import-hint">колонки: Название · Кругов · Пол · Возраст</span>
 </div>
 
 {% if categories %}
 <form method="post" action="{{ url_for('categories_save_all', cid=competition.id) }}" id="cats-form"
       data-autosave-url="{{ url_for('categories_row_save', cid=competition.id) }}"
       data-start-year="{{ start_year }}">
-    <div class="cats-tools">
-        <span class="cats-tools-hint">перетащите строку за ⋮⋮, чтобы изменить порядок — он сохраняется сразу</span>
+    <div class="cats-tools" title="Перетащите строку за ⋮⋮, чтобы изменить порядок — он сохраняется сразу">
         <button type="button" class="btn btn-sm btn-secondary" id="merge-open" disabled
                 title="Выберите две или больше категорий">Объединить</button>
         <span id="sort-status" class="cats-status"></span>
@@ -154,7 +152,7 @@
                     </span>
                 </td>
                 <td class="td-cnt" data-label="Участники">
-                    <a class="cat-cnt {{ 'cat-cnt-empty' if not cnt }} {{ 'cat-cnt-few' if cnt and cnt < 3 }}"
+                    <a class="badge {{ 'badge--danger' if not cnt else ('badge--warn' if cnt < 3 else 'badge--neutral') }}"
                        href="{{ url_for('participants_list', cid=competition.id, cat=cat.id) }}"
                        style="text-decoration:none"
                        title="{{ 'Ни одного участника' if not cnt else ('Участников: ' ~ cnt) if cnt >= 3 else ('Мало участников: ' ~ cnt) }} — открыть список">
@@ -226,8 +224,8 @@
     </div>
 
     <div class="cats-legend">
-        <span><span class="cat-cnt cat-cnt-empty">0</span> нет участников</span>
-        <span><span class="cat-cnt cat-cnt-few">1–2</span> мало участников</span>
+        <span><span class="badge badge--danger">0</span> нет участников</span>
+        <span><span class="badge badge--warn">1–2</span> мало участников</span>
         
     </div>
 
@@ -338,7 +336,6 @@
     </div>
 
     <div class="save-bar">
-        <span class="autosave-note">💾 Изменения сохраняются автоматически</span>
         <span id="save-status" class="cats-status"></span>
     </div>
 </form>
@@ -419,18 +416,11 @@
 #cats-table tbody tr.cat-few:not(.row-error):not(.row-overlap) { background:var(--run-row-bg, #fffbeb); }
 #cats-table tbody tr.cat-few:not(.row-error):not(.row-overlap):hover { background:var(--run-bg, #fef3c7); }
 
-.cat-cnt {
-    display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 999px;
-    background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #374151); font-size: 12px; font-weight: 700;
-    text-align: center; font-variant-numeric: tabular-nums;
-}
-.cat-cnt-empty { background:var(--err-bg, #fee2e2); color:var(--err-text, #991b1b); }
-.cat-cnt-few { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
 .cats-legend {
     display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap;
     margin-top: 8px; font-size: 12px; color:var(--text-3, #6b7280);
 }
-.cats-legend .cat-cnt { margin-right: 4px; }
+.cats-legend .badge { margin-right: 4px; }
 
 /* объединение категорий */
 .merge-lead { margin: 0 0 10px; font-size: 14px; color:var(--text-2, #374151); line-height: 1.5; }
@@ -505,6 +495,10 @@
 #cats-table tr:hover .icon-btn { opacity: 1; }
 .icon-btn:hover { background:var(--row-border, #eef2f7); color:var(--text-2, #334155); }
 .icon-btn.gear.active { opacity: 1; color:var(--primary, #2563eb); }
+/* B2: на сенсорном планшете кнопки-стрелки в таблице тоже не меньше 44px. */
+@media (pointer: coarse) {
+    .step-btn { min-width: 44px; min-height: 44px; }
+}
 .icon-btn.trash:hover { background:var(--err-bg, #fee2e2); color:var(--danger, #dc2626); }
 @media (hover: none) { .icon-btn { opacity: 1; } }
 
@@ -657,7 +651,7 @@ body.modal-open { overflow: hidden; }
 }
 .cat-sheet-head b { font-size: 16px; }
 .cat-sheet-close {
-    width: 34px; height: 34px; border:0; border-radius: 9px;
+    width: 44px; height: 44px; border:0; border-radius: 9px;
     background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #4b5563); font-size: 16px;
 }
 .cat-add-mobile-form { margin: 0; }
@@ -690,7 +684,7 @@ body.modal-open { overflow: hidden; }
     border:1px solid var(--border-strong, #d1d5db); border-radius: 8px; padding: 2px;
 }
 .cat-stepper button {
-    width: 32px; height: 32px; border:0; border-radius: 6px;
+    width: 44px; height: 44px; border:0; border-radius: 6px;
     background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #475569); font-size: 17px;
 }
 .cat-stepper input { border:0; text-align: center; font-weight: 700; }
@@ -702,19 +696,19 @@ body.modal-open { overflow: hidden; }
 .cat-sheet-status.err { color:var(--danger-hover, #b91c1c); }
 .cat-sheet-status.ok { color:var(--ok-hover, #047857); }
 .cat-sheet-foot {
-    display: flex; gap: 8px; align-items: center;
+    display: flex; gap: 8px; align-items: center; justify-content: space-between;
     padding: 11px 16px calc(14px + env(safe-area-inset-bottom));
     border-top:1px solid var(--row-border, #eef2f7); background:var(--row-even, #fafbfc);
 }
 .cat-sheet-primary, .cat-sheet-danger {
-    height: 42px; border-radius: 9px; font-size: 13px; font-weight: 650;
+    height: 44px; border-radius: 9px; font-size: 13px; font-weight: 650;
 }
-.cat-sheet-primary { flex: 1; border:0; background:var(--primary, #2563eb); color:#fff; }
-.cat-sheet-danger { padding: 0 12px; border:1px solid var(--err-border, #fecaca); background:var(--surface, #fff); color:var(--danger-hover, #b91c1c); }
+.cat-sheet-primary { flex: 0 1 auto; margin-left: auto; border:0; background:var(--primary, #2563eb); color:#fff; }
+.cat-sheet-danger { flex: 0 0 auto; padding: 0 12px; border:1px solid var(--err-border, #fecaca); background:var(--surface, #fff); color:var(--danger-hover, #b91c1c); }
 
 @media (max-width: 900px) {
     .mobile-cat-toolbar { display: flex; gap: 7px; margin: 4px 0 10px; }
-    .mobile-cat-toolbar .btn { flex: 1; min-height: 39px; font-size: 13px; }
+    .mobile-cat-toolbar .btn { flex: 1; min-height: 44px; font-size: 13px; }
     .page-help { margin-bottom: 10px; }
     #cat-add-form { display: none; }
     #cat-add-form.mobile-open {
@@ -728,11 +722,11 @@ body.modal-open { overflow: hidden; }
     #cat-add-form.mobile-open input,
     #cat-add-form.mobile-open select,
     #cat-add-form.mobile-open .g-pick { width: 100%; min-width: 0 !important; }
-    #cat-add-form.mobile-open button[type="submit"] { min-height: 42px; }
+    #cat-add-form.mobile-open button[type="submit"] { min-height: 44px; }
     .cat-add-close {
         display: inline-flex; align-items: center; justify-content: center;
         position: absolute; top: 10px; right: 12px;
-        width: 34px; height: 34px; border:0; border-radius: 9px;
+        width: 44px; height: 44px; border:0; border-radius: 9px;
         background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #4b5563); font-size: 16px;
     }
     .toolbar.mobile-open { padding-top: 52px; }
@@ -788,21 +782,21 @@ body.modal-open { overflow: hidden; }
     .m-cat-warning b { font-weight: 650; }
     .m-cat-actions { display: flex; align-items: center; gap: 6px; margin: 7px 0 0 33px; }
     .m-cat-link {
-        height: 28px; padding: 0 8px;
+        height: 44px; padding: 0 10px;
         border:1px solid var(--border-strong, #dbe2ea); border-radius: 7px;
         background:var(--surface, #fff); color:var(--text-2, #475569);
-        font-size: 10.5px; font-weight: 550;
+        font-size: 11.5px; font-weight: 550;
         display: inline-flex; align-items: center; gap: 4px;
         text-decoration: none;
     }
     .m-cat-more {
-        width: 28px; height: 28px; margin-left: auto;
+        width: 44px; height: 44px; margin-left: auto;
         border:0; border-radius: 7px; background:transparent;
         color:var(--text-4, #94a3b8); font-size: 18px;
     }
-    .m-cat-order-actions { display: none; gap: 3px; margin-left: auto; }
+    .m-cat-order-actions { display: none; gap: 4px; margin-left: auto; }
     .m-cat-order-actions button {
-        width: 27px; height: 27px; border:1px solid var(--border-strong, #dbe2ea);
+        width: 44px; height: 44px; border:1px solid var(--border-strong, #dbe2ea);
         border-radius: 6px; background:var(--surface, #fff); color:var(--text-3, #64748b);
     }
     .reorder-mode .m-cat-order-actions { display: flex; }
@@ -1186,7 +1180,7 @@ body.modal-open { overflow: hidden; }
         rows.forEach(function (row) {
             var id = row.dataset.id;
             var nameInput = row.querySelector('.name-input');
-            var cnt = row.querySelector('.cat-cnt');
+            var cnt = row.querySelector('.td-cnt .badge');
 
             var hidden = document.createElement('input');
             hidden.type = 'hidden'; hidden.name = 'ids'; hidden.value = id;

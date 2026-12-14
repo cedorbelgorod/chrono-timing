@@ -1,16 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Сейчас идёт — Хронометраж{% endblock %}
 {% block content %}
-<h2>Что сейчас идёт <small>— {{ competition.name }}</small></h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Что сейчас идёт <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Активные старты, участники на дистанции и последние результаты.</p>
+    </div>
+    {% if competition %}
+    <div class="page-actions">
+        <a class="to-manual" href="{{ url_for('manual_page') }}">📱 Ручной хронометраж →</a>
+        <span id="live-indicator" class="live" role="status" aria-live="polite">● обновляется</span>
+    </div>
+    {% endif %}
+</div>
 
 {% if not competition %}
     <div class="empty">Выберите соревнование.</div>
 {% else %}
-    <div class="dash-bar">
-        <a class="to-manual" href="{{ url_for('manual_page') }}">📱 Ручной хронометраж →</a>
-        <span id="live-indicator" class="live" role="status" aria-live="polite">● обновляется</span>
-    </div>
-
     <div class="stale-note" id="stale-note" role="alert" hidden>
         ⚠ Нет свежих данных с сервера — показанные результаты и таймеры могли устареть.
         Обновление возобновится автоматически при восстановлении связи.
@@ -23,9 +29,9 @@
 
 <style>
 .heat-card {
-    background:var(--surface, #fff); border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;
+    background:var(--surface); border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;
     box-shadow: 0 1px 3px rgba(0,0,0,.06);
-    border-left:4px solid var(--warn-bright, #f59e0b);
+    border-left:4px solid var(--warn-bright);
 }
 .heat-top {
     display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
@@ -33,59 +39,56 @@
 }
 .heat-title { font-size: 18px; font-weight: 700; }
 .heat-finish-form { margin-left: auto; margin: 0; }
-.heat-finish-form button { background:var(--warn-bright, #f59e0b); }
-.heat-finish-form button:hover { background:var(--warn, #d97706); }
+.heat-finish-form button { background:var(--warn-bright); }
+.heat-finish-form button:hover { background:var(--warn); }
 
 .dash-bar {
     display: flex; justify-content: space-between; align-items: center;
     gap: 10px; margin: -6px 0 8px;
 }
-.live { color:var(--ok, #16a34a); font-size: 12px; }
-.live.warn { color:var(--warn, #d97706); }
+.live { color:var(--ok); font-size: 12px; }
+.live.warn { color:var(--warn); }
 .stale-note {
-    background:var(--warn-soft, #fef3c7); color:var(--run-text, #92400e);
-    border:1px solid var(--run-border, #fcd34d); border-radius:var(--radius, 8px);
+    background:var(--warn-soft); color:var(--run-text);
+    border:1px solid var(--run-border); border-radius:var(--radius, 8px);
     padding:8px 12px; font-size:13px; margin:0 0 10px;
 }
-.to-manual { font-size: 13px; font-weight: 600; color:var(--primary, #2563eb); text-decoration: none; }
+.to-manual { font-size: 13px; font-weight: 600; color:var(--primary); text-decoration: none; }
 .to-manual:hover { text-decoration: underline; }
 
 .dash-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 .cat-head {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin: 16px 0 8px; padding-top: 10px; border-top:1px solid var(--row-border, #eef2f7);
+    margin: 16px 0 8px; padding-top: 10px; border-top:1px solid var(--row-border);
 }
 .heat-top + .cat-head { border-top:none; padding-top: 0; margin-top: 2px; }
-.cat-name { font-weight: 700; font-size: 14px; color:var(--text-2, #374151); }
+.cat-name { font-weight: 700; font-size: 14px; color:var(--text-2); }
 .cat-head .stat { font-size: 12px; padding: 2px 9px; }
 .stat {
-    font-size: 13px; color:var(--text-2, #374151); background:var(--badge-neutral-bg, #f3f4f6);
+    font-size: 13px; color:var(--text-2); background:var(--badge-neutral-bg);
     border-radius: 999px; padding: 3px 11px; white-space: nowrap;
 }
-.stat b { color:var(--text, #111827); }
-.stat.running { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
-.stat.running b { color:var(--run-text, #92400e); }
-.stat.done { background:var(--ok-bg, #dcfce7); color:var(--ok-text, #166534); }
-.stat.done b { color:var(--ok-text, #166534); }
-.stat.dnf { background:var(--err-bg, #fee2e2); color:var(--err-text, #991b1b); }
-.stat.dnf b { color:var(--err-text, #991b1b); }
-.stat.lapped { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
-.stat.lapped b { color:var(--run-text, #92400e); }
+.stat b { color:var(--text); }
+.stat.running { background:var(--run-bg); color:var(--run-text); }
+.stat.running b { color:var(--run-text); }
+.stat.done { background:var(--ok-bg); color:var(--ok-text); }
+.stat.done b { color:var(--ok-text); }
+.stat.dnf { background:var(--err-bg); color:var(--err-text); }
+.stat.dnf b { color:var(--err-text); }
+.stat.lapped { background:var(--run-bg); color:var(--run-text); }
+.stat.lapped b { color:var(--run-text); }
 
-.row-ok      { background:var(--ok-row-bg, #f0fdf4); }
-.row-running { background:var(--run-row-bg, #fffbeb); }
-.row-dnf     { background:var(--err-row-bg, #fef2f2); }
-.row-lapped  { background:var(--run-row-bg, #fffbeb); }
+.row-ok      { background:var(--ok-row-bg); }
+.row-running { background:var(--run-row-bg); }
+.row-dnf     { background:var(--err-row-bg); }
+.row-lapped  { background:var(--run-row-bg); }
 .num { font-weight: 700; }
-.res-ok { color:var(--ok, #16a34a); font-weight: 700; }
-.gap { color:var(--gap-text, #b45309); }
-.gap-leader { color:var(--ok, #16a34a); font-weight: 600; }
-.gap-laps { color:var(--gap-text, #b45309); font-weight: 600; }
-.gap-time { color:var(--gap-text, #b45309); }
-.tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-.tag-dnf    { background:var(--err-bg, #fee2e2); color:var(--err-text, #991b1b); }
-.tag-lapped { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
+.res-ok { color:var(--ok); font-weight: 700; }
+.gap { color:var(--gap-text); }
+.gap-leader { color:var(--ok); font-weight: 600; }
+.gap-laps { color:var(--gap-text); font-weight: 600; }
+.gap-time { color:var(--gap-text); }
 </style>
 
 <script>

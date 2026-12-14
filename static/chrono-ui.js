@@ -304,6 +304,45 @@
     });
 })();
 
+/* ======================= МОБИЛЬНАЯ ШАПКА (B1) ======================= */
+/* На узком экране разделы прячутся в панель; ☰ (#nav-toggle) открывает её.
+   На десктопе кнопка скрыта, а панель всегда видна — этот блок ничего не меняет. */
+(function () {
+    var toggle = document.getElementById('nav-toggle');
+    if (!toggle) return;
+    var header = toggle.closest('header');
+    if (!header) return;
+    var MQ = '(max-width: 600px)';
+
+    function setOpen(open) {
+        header.classList.toggle('nav-open', open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    toggle.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setOpen(!header.classList.contains('nav-open'));
+    });
+
+    // клик вне шапки и Escape закрывают панель
+    document.addEventListener('click', function (e) {
+        if (!header.classList.contains('nav-open')) return;
+        if (header.contains(e.target)) return;
+        setOpen(false);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && header.classList.contains('nav-open')) setOpen(false);
+    });
+
+    // при возврате на десктоп сбрасываем открытое состояние
+    var mq = window.matchMedia ? window.matchMedia(MQ) : null;
+    if (mq) {
+        var sync = function () { if (!mq.matches) setOpen(false); };
+        if (mq.addEventListener) mq.addEventListener('change', sync);
+        else if (mq.addListener) mq.addListener(sync);
+    }
+})();
+
 /* ======================= АВТОСОХРАНЕНИЕ ПОЛЕЙ ======================= */
 /* Декларативно: data-autosave-url, data-autosave-field (по умолчанию name),
    data-autosave-status (селектор элемента-статуса). Сохраняет по change и
@@ -368,7 +407,10 @@
         const scope = root === document ? document.querySelector('main') : root;
         if (!scope) return;
         scope.querySelectorAll('table').forEach((table) => {
-            if (table.parentElement && table.parentElement.classList.contains('tw')) return;
+            const p = table.parentElement;
+            // не создаём второй скролл-контейнер, если таблица уже внутри .tw
+            // или локальной обёртки с горизонтальным скроллом (.cats-scroll и т.п.)
+            if (p && (p.classList.contains('tw') || /(auto|scroll)/.test(getComputedStyle(p).overflowX))) return;
             const wrap = document.createElement('div');
             wrap.className = 'tw';
             table.parentNode.insertBefore(wrap, table);
@@ -438,23 +480,51 @@
 
     if (navigator.onLine === false) showOffline();
 })();
-/* На телефоне верхнее меню раздела — одна строка с горизонтальной прокруткой. */
+/* На телефоне верхнее меню раздела — одна строка с горизонтальной прокруткой.
+   B2: активная вкладка центрируется, а у краёв, где есть скрытые вкладки,
+   включается градиентная маска (классы has-fade-left / has-fade-right). */
 (function () {
+    var MQ = '(max-width: 900px)';
+
+    function updateFade(nav) {
+        var max = nav.scrollWidth - nav.clientWidth;
+        nav.classList.toggle('has-fade-left', max > 1 && nav.scrollLeft > 1);
+        nav.classList.toggle('has-fade-right', max > 1 && nav.scrollLeft < max - 1);
+    }
+
     function centerActiveNav() {
-        if (!window.matchMedia('(max-width: 900px)').matches) return;
+        var narrow = window.matchMedia(MQ).matches;
         document.querySelectorAll('.comp-nav').forEach(function (nav) {
+            if (!narrow) {
+                nav.classList.remove('has-fade-left', 'has-fade-right');
+                return;
+            }
             var active = nav.querySelector('a.on');
-            if (!active) return;
-            var left = active.offsetLeft;
-            var width = active.offsetWidth;
-            nav.scrollLeft = Math.max(0, left - (nav.clientWidth - width) / 2);
+            if (active) {
+                var navRect = nav.getBoundingClientRect();
+                var activeRect = active.getBoundingClientRect();
+                var target = nav.scrollLeft + (activeRect.left - navRect.left)
+                    - (nav.clientWidth - activeRect.width) / 2;
+                nav.scrollLeft = Math.max(0, target);
+            }
+            updateFade(nav);
         });
     }
+
+    // прокрутку делает пользователь — пересчитываем, какие края ещё скрывают вкладки
+    document.addEventListener('scroll', function (e) {
+        var target = e.target;
+        if (target && target.classList && target.classList.contains('comp-nav')) {
+            updateFade(target);
+        }
+    }, true);
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', centerActiveNav);
     } else {
         centerActiveNav();
     }
+    window.addEventListener('load', centerActiveNav);
     window.addEventListener('resize', centerActiveNav);
 })();
 /* Нижние шторки не должны уходить под экранную клавиатуру. */

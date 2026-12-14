@@ -12,7 +12,7 @@
                 {% endif %}
             </div>
             {% if block.format == 'itt' %}
-            <div style="overflow-x:auto">
+            <div class="results-table-wrap tw">
                 <table class="results-table">
                     <thead>
                         <tr>
@@ -55,7 +55,7 @@
                 </table>
             </div>
             {% else %}
-            <div style="overflow-x:auto">
+            <div class="results-table-wrap tw">
                 <table class="results-table">
                     <thead>
                         <tr>
@@ -105,6 +105,67 @@
                 </table>
             </div>
             {% endif %}
+
+            {# Мобильный вид ≤700px: карточка участника вместо широкой таблицы.
+               Десктопная таблица и печать (results-table-wrap) сохранены. #}
+            <div class="res-cards no-print">
+                {% for row in block.rows %}
+                <div class="res-card res-card-{{ row.race.status }}">
+                    <div class="res-card-top">
+                        <span class="res-place mono">{{ row.place if row.race.status == 'ok' else '—' }}</span>
+                        <span class="res-num mono">№{{ row.race.number or '—' }}</span>
+                        <span class="res-name">
+                            {{ row.race.full_name }}
+                            {% if row.race.birth_year %}<small>({{ row.race.birth_year }})</small>{% endif %}
+                            {% if row.race.gender %}<small>{{ 'М' if row.race.gender == 'M' else 'Ж' }}</small>{% endif %}
+                        </span>
+                        {% if row.race.status and row.race.status != 'ok' %}
+                            {% if row.race.status in ('dnf', 'dsq') %}
+                                <span class="badge badge--danger">{{ row.race.status|upper }}</span>
+                            {% elif row.race.status == 'lapped' %}
+                                <span class="badge badge--warn">круг</span>
+                            {% elif row.race.status == 'running' %}
+                                <span class="badge badge--info">на дистанции</span>
+                            {% elif row.race.status == 'dns' %}
+                                <span class="badge badge--neutral">DNS</span>
+                            {% else %}
+                                <span class="badge badge--neutral">{{ row.race.status|upper }}</span>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                    <div class="res-card-meta">
+                        {% if block.format == 'itt' %}место сейчас {{ row.place_now or '—' }} · {% endif %}круги {{ row.laps_done }} / {{ row.laps_total }}
+                    </div>
+                    {% if block.format == 'itt' %}
+                        <div class="res-card-times mono">
+                            старт {{ row.start_display or '—' }} → финиш {{ row.finish_display or '—' }}
+                        </div>
+                    {% else %}
+                        <div class="res-card-laps">
+                            {% for i in range(block.laps_total) %}
+                                {% if row.laps[i] %}
+                                <div class="res-lap">
+                                    <span class="res-lap-label">Круг {{ i + 1 }}</span>
+                                    <span class="res-lap-val mono">{{ row.laps[i].cumulative }}</span>
+                                    <small class="mono rt-source">{{ row.laps[i].user or 'M' }}</small>
+                                    <small class="mono rt-split">({{ row.laps[i].split }})</small>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    <div class="res-card-bottom">
+                        <span class="res-total mono {{ 'res-total-ok' if row.race.status == 'ok' else '' }}">
+                            {{ row.total_display or '—' }}
+                        </span>
+                        {% if row.gap_display %}<span class="res-gap mono">{{ row.gap_display }}</span>{% endif %}
+                        {% if has_penalties and row.race.penalty_display %}
+                            <span class="res-pen">штраф {{ row.race.penalty_display }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
         </div>
     {% endfor %}
 {% endif %}

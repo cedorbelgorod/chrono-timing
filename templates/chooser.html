@@ -2,94 +2,81 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Выбор соревнования — Хронометраж</title>
+    <script>
+    /* Анти-мигание темы: как в base.html/public_hub — до загрузки стилей. */
+    (function () {
+        try {
+            var t = localStorage.getItem('chrono_theme');
+            if (t !== 'dark' && t !== 'light') {
+                t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='chrono-ui.css') }}?v={{ ui_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}?v={{ ui_version }}">
     <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            margin: 0; background: #f4f6f8; color: #111827;
-            min-height: 100vh; padding: 32px 16px;
-        }
-        .wrap { max-width: 720px; margin: 0 auto; }
-        h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; color: #1f2937; }
-        .sub { color: #6b7280; font-size: 14px; margin-bottom: 12px; }
-        .top-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-        .comp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.btn-public { background: #fff; color: #1f2937; border: 1px solid #d1d5db; font-weight: 600; }
-.btn-public:hover { background: #f3f4f6; }
-.comp-card {
-            background: #fff; border-radius: 12px; padding: 16px 18px;
-            box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 12px;
+        /* Уникальная раскладка выбора соревнования; компоненты — общие. */
+        .comp-card {
             display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-            border-left: 4px solid #2563eb;
+            padding: 16px 18px; margin-bottom: 12px;
+            border-left: 4px solid var(--primary);
         }
-        .comp-card.ro { border-left-color: #f59e0b; }
+        .comp-card.ro { border-left-color: var(--warn-bright); }
         .comp-main { flex: 1; min-width: 180px; }
-        .comp-name { font-size: 17px; font-weight: 700; color: #111827; }
-        .comp-meta { font-size: 12px; color: #6b7280; margin-top: 3px; }
-        .badge {
-            display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px;
-            border-radius: 999px; margin-left: 8px; vertical-align: middle;
+        .comp-name {
+            display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+            font-size: 17px; font-weight: 700; color: var(--text);
         }
-        .badge-ro { background: #fef3c7; color: #92400e; }
-        .badge-ok { background: #dcfce7; color: #166534; }
-        .badge-itt { background: #ede9fe; color: #5b21b6; }
-        .badge-mass { background: #e0f2fe; color: #075985; }
-        .badge-local { background: #dcfce7; color: #166534; }
-        .badge-sent { background: #e5e7eb; color: #374151; }
-        .btn {
-            display: inline-block; text-decoration: none; font-size: 14px; font-weight: 600;
-            padding: 9px 16px; border-radius: 9px; background: #2563eb; color: #fff;
-            border: none; cursor: pointer; font-family: inherit; white-space: nowrap;
+        .comp-meta { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+        .comp-actions {
+            display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+            justify-content: flex-end;
         }
-        .btn:hover { background: #1d4ed8; }
-        .btn-ghost { background: #fff; color: #374151; box-shadow: inset 0 0 0 1px #d1d5db; }
-        .btn-ghost:hover { background: #f3f4f6; }
-        .empty { background: #fff; border-radius: 12px; padding: 28px; text-align: center; color: #6b7280; }
-        .flash { padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 14px; }
-        .flash-error { background: #fee2e2; color: #991b1b; }
-        .flash-success { background: #dcfce7; color: #166534; }
-        .foot { margin-top: 26px; text-align: center; font-size: 12px; color: #9ca3af; }
-        .foot a { color: #9ca3af; }
     </style>
 </head>
-<body>
-<div class="wrap">
-    <h1>⏱ Хронометраж</h1>
-    <div class="sub">Выберите соревнование, с которым будете работать</div>
-
-    <div class="top-actions">
-        <a class="btn btn-ghost" href="{{ url_for('app_page') }}">📱 Приложение Android</a>
+<body class="pub-body">
+<div class="pub-wrap">
+    <div class="page-head">
+        <div class="page-head-text">
+            <h2>Хронометраж</h2>
+            <p class="page-intro">Выберите соревнование, с которым будете работать</p>
+        </div>
+        <div class="page-actions">
+            <a class="btn btn-ghost" href="{{ url_for('app_page') }}">📱 Приложение Android</a>
+        </div>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-            <div class="flash flash-{{ 'error' if category == 'error' else 'success' }}">{{ message }}</div>
+            <div class="flash {{ category }}">{{ message }}</div>
         {% endfor %}
     {% endwith %}
 
     {% if competitions %}
         {% for c in competitions %}
-            <div class="comp-card {{ 'ro' if c.read_only }}">
+            <div class="card comp-card {{ 'ro' if c.read_only }}">
                 <div class="comp-main">
                     <div class="comp-name">
                         {{ c.name }}
                         {% if c.format == 'itt' %}
-                            <span class="badge badge-itt">Разделка</span>
+                            <span class="badge badge-info">Разделка</span>
                         {% else %}
-                            <span class="badge badge-mass">Массовый</span>
+                            <span class="badge badge-neutral">Массовый</span>
                         {% endif %}
-                        {% if c.read_only %}<span class="badge badge-ro">только чтение</span>{% endif %}
-                        {% if c.sync_state == 'exported' %}<span class="badge badge-ro">забрано локально</span>{% endif %}
-                        {% if c.remote_copy %}<span class="badge badge-local">с удалённого сервера</span>{% endif %}
-                        {% if c.sync_sent_at %}<span class="badge badge-sent">отправлено на сервер</span>{% endif %}
+                        {% if c.read_only %}<span class="badge badge-warn">только чтение</span>{% endif %}
+                        {% if c.sync_state == 'exported' %}<span class="badge badge-neutral">забрано локально</span>{% endif %}
+                        {% if c.remote_copy %}<span class="badge badge-ok">с удалённого сервера</span>{% endif %}
+                        {% if c.sync_sent_at %}<span class="badge badge-neutral">отправлено на сервер</span>{% endif %}
                         {% if c.current %}<span class="badge badge-ok">выбрано</span>{% endif %}
                     </div>
                     <div class="comp-meta">/c/{{ c.slug }}{% if c.created %} · создано {{ c.created[:10] }}{% endif %}</div>
                 </div>
                 <div class="comp-actions">
-                    <a class="btn"
+                    <a class="btn btn-primary"
                        {% if embed == 'manual' %}
                            href="{{ url_for('manual_select', slug=c.slug) }}"
                        {% elif embed %}
@@ -99,7 +86,7 @@
                        {% endif %}>
                         {{ 'Открыть' if c.authorized else 'Войти' }}
                     </a>
-                    <a class="btn btn-public" href="{{ url_for('public_hub', slug=c.slug) }}"
+                    <a class="btn" href="{{ url_for('public_hub', slug=c.slug) }}"
                        title="Публичная страница: протоколы, результаты, регистрация">
                         🌐 Публичная страница
                     </a>
@@ -110,7 +97,7 @@
         <div class="empty">Пока нет ни одного соревнования.</div>
     {% endif %}
 
-    <div class="foot">
+    <div class="pub-foot">
         <a href="{{ url_for('manage_page') }}">Управление соревнованиями</a>
     </div>
 </div>

@@ -2,59 +2,72 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Управление соревнованиями</title>
+    <script>
+    /* Анти-мигание темы: как в base.html/public_hub — до загрузки стилей. */
+    (function () {
+        try {
+            var t = localStorage.getItem('chrono_theme');
+            if (t !== 'dark' && t !== 'light') {
+                t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='chrono-ui.css') }}?v={{ ui_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}?v={{ ui_version }}">
     <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            margin: 0; background: #f4f6f8; color: #111827;
-            display: flex; align-items: center; justify-content: center;
-            min-height: 100vh; padding: 16px;
+        /* Уникальная раскладка служебного входа: карточка по центру. */
+        .auth-wrap { max-width: 380px; }
+        .manage-login-card { padding: 28px 24px; border-top: 4px solid var(--primary); }
+        .manage-login-card h1 {
+            margin: 0 0 6px; font-size: 22px; font-weight: 600;
+            text-align: center; color: var(--text);
         }
-        .card {
-            background: #fff; padding: 30px 26px; border-radius: 12px;
-            box-shadow: 0 4px 16px rgba(0,0,0,.08); width: 100%; max-width: 360px;
-            border-top: 4px solid #1f2937;
+        .manage-login-card .sub {
+            color: var(--text-3); font-size: 13px;
+            text-align: center; margin-bottom: 20px;
         }
-        h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; text-align: center; }
-        .sub { color: #6b7280; font-size: 13px; text-align: center; margin-bottom: 20px; }
-        label { display: block; margin-bottom: 6px; font-size: 13px; color: #374151; font-weight: 500; }
-        input {
-            width: 100%; padding: 10px 12px; font-size: 16px; border: 1px solid #d1d5db;
-            border-radius: 8px; margin-bottom: 14px; font-family: inherit;
+        .manage-login-card label {
+            display: block; margin-bottom: 6px;
+            font-size: 13px; color: var(--text-2); font-weight: 500;
         }
-        input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
-        button {
-            width: 100%; padding: 11px; font-size: 15px; font-weight: 600; border: none;
-            border-radius: 8px; background: #1f2937; color: #fff; cursor: pointer; font-family: inherit;
+        /* E4: поля входа 16px — iOS не зумит страницу. */
+        input { font-size: 16px; }
+        .manage-login-card input[type=text],
+        .manage-login-card input[type=password] {
+            width: 100%; margin-bottom: 14px; font-size: 16px;
         }
-        button:hover { background: #111827; }
-        .flash { padding: 9px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; }
-        .flash-error { background: #fee2e2; color: #991b1b; }
-        .flash-success { background: #dcfce7; color: #166534; }
-        .back { display: block; text-align: center; margin-top: 16px; font-size: 13px; color: #6b7280; }
+        .manage-login-card .btn-primary { width: 100%; }
+        .manage-login-card .back {
+            display: flex; justify-content: center; margin-top: 16px;
+            font-size: 13px;
+        }
     </style>
 </head>
-<body>
-<div class="card">
-    <h1>Управление соревнованиями</h1>
-    <div class="sub">Служебный вход</div>
+<body class="pub-body pub-center">
+<div class="pub-wrap auth-wrap">
+    <div class="card manage-login-card">
+        <h1>Управление соревнованиями</h1>
+        <div class="sub">Служебный вход</div>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-            <div class="flash flash-{{ 'error' if category == 'error' else 'success' }}">{{ message }}</div>
-        {% endfor %}
-    {% endwith %}
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
 
-    <form method="post" action="{{ url_for('manage_login') }}">
-        <label for="username">Логин</label>
-        <input type="text" id="username" name="username" autocomplete="username" autofocus required>
-        <label for="password">Пароль</label>
-        <input type="password" id="password" name="password" autocomplete="current-password" required>
-        <button type="submit">Войти</button>
-    </form>
-    <a class="back" href="{{ url_for('index') }}">← К выбору соревнования</a>
+        <form method="post" action="{{ url_for('manage_login') }}">
+            <label for="username">Логин</label>
+            <input type="text" id="username" name="username" autocomplete="username" autofocus required>
+            <label for="password">Пароль</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required>
+            <button type="submit" class="btn btn-primary">Войти</button>
+        </form>
+        <a class="pub-back back" href="{{ url_for('index') }}">← К выбору соревнования</a>
+    </div>
 </div>
 </body>
 </html>

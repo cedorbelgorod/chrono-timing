@@ -93,34 +93,34 @@
     .card.slt-scroll { padding: 8px; }
     .slt-cards { display: block; }
     .slt-card {
-        background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb);
+        background: var(--surface); border: 1px solid var(--border);
         border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
         box-shadow: 0 1px 3px rgba(0,0,0,.06);
     }
     .slt-card-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .slt-card-pos { font-size: 20px; font-weight: 800; color: var(--text, #111827); min-width: 26px; }
-    .slt-card-num { font-size: 15px; font-weight: 700; color: var(--text-2, #374151); }
-    .slt-card-name { font-size: 15px; font-weight: 600; color: var(--text, #111827); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-    .slt-card-meta { margin-top: 3px; font-size: 12.5px; color: var(--text-2, #374151); }
-    .slt-card-sub { margin-top: 2px; font-size: 11.5px; color: var(--text-3, #6b7280); }
+    .slt-card-pos { font-size: 20px; font-weight: 800; color: var(--text); min-width: 26px; }
+    .slt-card-num { font-size: 15px; font-weight: 700; color: var(--text-2); }
+    .slt-card-name { font-size: 15px; font-weight: 600; color: var(--text); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .slt-card-meta { margin-top: 3px; font-size: 12.5px; color: var(--text-2); }
+    .slt-card-sub { margin-top: 2px; font-size: 11.5px; color: var(--text-3); }
     .slt-card-bottom {
         display: flex; align-items: center; justify-content: space-between; gap: 10px;
-        margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border, #e5e7eb);
+        margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border);
     }
     .slt-card-timewrap { display: flex; flex-direction: column; gap: 1px; }
-    .slt-card-tlabel { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-4, #9ca3af); font-weight: 700; }
-    .slt-card-time { font-size: 18px; font-weight: 700; color: var(--text, #111827); }
+    .slt-card-tlabel { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-4); font-weight: 700; }
+    .slt-card-time { font-size: 18px; font-weight: 700; color: var(--text); }
     .slt-badge {
         display: inline-block; padding: 2px 10px; border-radius: 999px;
         font-size: 12px; font-weight: 700; white-space: nowrap;
     }
-    .slt-badge-dns { background: var(--badge-neutral-bg, #f3f4f6); color: var(--text-3, #6b7280); }
-    .slt-badge-running { background: var(--run-bg, #fef3c7); color: var(--run-text, #92400e); }
-    .slt-badge-finished { background: var(--ok-bg, #dcfce7); color: var(--ok-text, #166534); }
-    .slt-badge-waiting { background: var(--badge-neutral-bg, #f3f4f6); color: var(--text-3, #6b7280); }
+    .slt-badge-dns { background: var(--badge-neutral-bg); color: var(--text-3); }
+    .slt-badge-running { background: var(--run-bg); color: var(--run-text); }
+    .slt-badge-finished { background: var(--ok-bg); color: var(--ok-text); }
+    .slt-badge-waiting { background: var(--badge-neutral-bg); color: var(--text-3); }
     .slt-card-dns { opacity: .55; }
-    .slt-card-running { border-left: 4px solid #f59e0b; background: var(--run-row-bg, #fffbeb); }
-    .slt-card-finished { border-left: 4px solid #16a34a; background: var(--ok-row-bg, #f0fdf4); }
+    .slt-card-running { border-left: 4px solid var(--warn-bright); background: var(--run-row-bg); }
+    .slt-card-finished { border-left: 4px solid var(--ok); background: var(--ok-row-bg); }
 }
 @media print {
     .slt-cards { display: none !important; }

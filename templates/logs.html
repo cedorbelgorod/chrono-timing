@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Журнал хронометража — Хронометраж{% endblock %}
 {% block content %}
-<h2>Журнал хронометража</h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Журнал хронометража</h2>
+        <p class="page-intro">Все отметки, правки и ошибки: кто, что и когда сделал.</p>
+    </div>
+</div>
 
 <form method="get" class="log-filters">
     <select name="hid">
@@ -63,7 +68,7 @@
                 {{ r.created_at[8:10] }}.{{ r.created_at[5:7] }} {{ r.created_at[11:19] }}
             </td>
             <td data-log-label="Источник">
-                <span class="src src-{{ r.source }}">
+                <span class="badge {{ 'badge--warn' if r.source == 'races' else ('badge--info' if r.source in ('manual', 'offline_sync') else 'badge--neutral') }}">
                     {% if r.source == 'auto' %}авто{% elif r.source == 'manual' %}ручной{% elif r.source == 'races' %}старты{% elif r.source == 'offline_sync' %}синхронизация{% else %}{{ r.source }}{% endif %}
                 </span>
             </td>
@@ -89,9 +94,9 @@
             <td data-log-label="Участник">{{ r.full_name or '' }}</td>
             <td data-log-label="Итог">
                 {% if r.ok %}
-                    <span class="res res-ok">успешно</span>
+                    <span class="badge badge--ok">успешно</span>
                 {% else %}
-                    <span class="res res-err">ошибка</span>
+                    <span class="badge badge--danger">ошибка</span>
                 {% endif %}
             </td>
             <td class="reason" data-log-label="Причина">
@@ -108,11 +113,11 @@
 {% if pages > 1 %}
     <div class="pager">
         {% if page > 1 %}
-            <a class="btn-ghost" href="{{ url_for('logs_page', hid=hid, source=source, errors='1' if only_errors else '', page=page-1) }}">← Новее</a>
+            <a class="btn btn-ghost" href="{{ url_for('logs_page', hid=hid, source=source, errors='1' if only_errors else '', page=page-1) }}">← Новее</a>
         {% endif %}
         <span class="muted">страница {{ page }} из {{ pages }}</span>
         {% if page < pages %}
-            <a class="btn-ghost" href="{{ url_for('logs_page', hid=hid, source=source, errors='1' if only_errors else '', page=page+1) }}">Старее →</a>
+            <a class="btn btn-ghost" href="{{ url_for('logs_page', hid=hid, source=source, errors='1' if only_errors else '', page=page+1) }}">Старее →</a>
         {% endif %}
     </div>
 {% endif %}
@@ -176,21 +181,6 @@
 }
 
 
-.src { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
-.src-manual { background:var(--info-bg, #dbeafe); color:var(--primary-deep, #1e40af); }
-.src-auto { background:var(--auto-bg, #cffafe); color:var(--auto-text, #0e7490); }
-.src-races { background:var(--run-bg, #fef3c7); color:var(--run-text, #92400e); }
-.src-offline_sync { background:var(--sync-bg, #f3e8ff); color:var(--sync-text, #6b21a8); }
-
-.res { font-size: 12px; font-weight: 700; }
-.res-ok { color:var(--ok, #16a34a); }
-.res-err { color:var(--danger-hover, #b91c1c); }
-
 .pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 16px; }
-.btn-ghost {
-    display: inline-block; background:var(--surface, #fff); color:var(--text-2, #374151); border:1px solid var(--border-strong, #d1d5db);
-    padding: 6px 12px; font-size: 13px; border-radius: 6px; text-decoration: none;
-}
-.btn-ghost:hover { background:var(--badge-neutral-bg, #f3f4f6); }
 </style>
 {% endblock %}

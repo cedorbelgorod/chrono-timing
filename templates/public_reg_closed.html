@@ -2,33 +2,34 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f59e0b">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Регистрация недоступна</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            margin: 0; background: #f4f6f8; color: #111827;
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            min-height: 100vh; display: flex; align-items: center; justify-content: center;
-            padding: 24px 16px;
-        }
-        .card {
-            background: #fff; border-radius: 18px; padding: 30px 24px; text-align: center;
-            box-shadow: 0 6px 24px rgba(0,0,0,.08); max-width: 420px; width: 100%;
-        }
-        .icon { font-size: 46px; line-height: 1; }
-        h1 { font-size: 20px; margin: 12px 0 8px; }
-        .msg { color: #4b5563; font-size: 15px; line-height: 1.55; }
-        .org { margin-top: 20px; font-size: 12px; color: #9ca3af; }
-    </style>
+    <script>
+    /* Анти-мигание темы: как в base.html — до загрузки стилей. */
+    (function () {
+        try {
+            var t = localStorage.getItem('chrono_theme');
+            if (t !== 'dark' && t !== 'light') {
+                t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='chrono-ui.css') }}?v={{ ui_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}?v={{ ui_version }}">
 </head>
-<body>
-<div class="card">
-    <div class="icon">🔒</div>
-    <h1>Регистрация недоступна</h1>
-    <div class="msg">{{ message }}</div>
-    <div class="org">РОО «Белгородская Региональная Федерация велосипедного спорта»</div>
+<body class="pub-body pub-center">
+<div class="pub-wrap pub-narrow">
+    <div class="pub-top">
+        {% if slug %}<a class="pub-back" href="{{ url_for('public_hub', slug=slug) }}">← Соревнование</a>{% endif %}
+    </div>
+    <div class="card pub-result-card">
+        <div class="pub-result-icon">🔒</div>
+        <h1>Регистрация недоступна</h1>
+        <div class="pub-result-sub">{{ message }}</div>
+        <div class="pub-foot">РОО «Белгородская Региональная Федерация велосипедного спорта»</div>
+    </div>
 </div>
 </body>
 </html>

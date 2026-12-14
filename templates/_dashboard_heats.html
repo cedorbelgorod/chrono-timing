@@ -31,9 +31,9 @@
                     {% elif r.status == 'running' %}
                         <span class="mono timer-live" data-start-ms="{{ r.start_epoch_ms }}">--:--:--</span>
                     {% elif r.status == 'lapped' %}
-                        <span class="tag tag-lapped">+{{ r.laps_behind }} кр.</span>
+                        <span class="badge badge--warn">+{{ r.laps_behind }} кр.</span>
                     {% elif r.status == 'dnf' %}
-                        <span class="tag tag-dnf">DNF</span>
+                        <span class="badge badge--danger">DNF</span>
                     {% else %}—{% endif %}
                 </td>
                 <td class="mono gap gap-{{ r.gap_kind }}">{{ r.gap_display or '' }}</td>
@@ -44,7 +44,12 @@
 {% endmacro %}
 
 {% if not heats %}
-    <div class="empty">Нет активных стартов.</div>
+    <div class="empty">
+        Нет активных стартов.
+        <div style="margin-top:10px">
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('races_page') }}">К стартам</a>
+        </div>
+    </div>
 {% else %}
     {% for h in heats %}
         <div class="heat-card heat-running">

@@ -51,7 +51,7 @@
                     <td><input class="row-input num-input" type="text" name="hd" value="{{ lap.hd or '' }}"></td>
                     <td><input class="row-input num-input" type="text" name="ms" value="{{ lap.ms or '' }}"></td>
                     <td><input class="row-input num-input" type="text" name="ts" value="{{ lap.ts or '' }}"></td>
-                    <td class="num-cell"><span class="count-badge">{{ lap.used }}</span></td>
+                    <td class="num-cell"><span class="badge badge--neutral">{{ lap.used }}</span></td>
                     <td class="td-act">
                         <button type="button" class="icon-btn trash del-btn"
                                 data-del-url="{{ url_for('laps_delete', cid=competition.id, lap_id=lap.id) }}"
@@ -174,50 +174,50 @@
     transform: translateX(-50%);
     width: 100%; max-width: 430px; max-height: 92vh;
     overflow-y: auto; z-index: 80;
-    background:var(--surface, #fff); border-radius: 18px 18px 0 0;
+    background:var(--surface); border-radius: 18px 18px 0 0;
     box-shadow:0 -12px 40px rgba(15, 23, 42, .22);
 }
 .lap-sheet[hidden] { display: none; }
 .lap-sheet form { margin: 0; }
 .lap-sheet-head {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 14px 16px; border-bottom:1px solid var(--row-border, #eef2f7);
+    gap: 10px; padding: 14px 16px; border-bottom:1px solid var(--row-border);
 }
 .lap-sheet-head b { font-size: 16px; }
 .lap-sheet-close {
     width: 34px; height: 34px; border:0; border-radius: 9px;
-    background:var(--badge-neutral-bg, #f3f4f6); color:var(--text-2, #4b5563); font-size: 16px;
+    background:var(--badge-neutral-bg); color:var(--text-2); font-size: 16px;
 }
 .lap-sheet-body { padding: 13px 16px; display: flex; flex-direction: column; gap: 10px; }
 .lap-fld { display: flex; flex-direction: column; gap: 4px; }
 .lap-fld > span {
-    color:var(--text-3, #6b7280); font-size: 10.5px; font-weight: 700;
+    color:var(--text-3); font-size: 10.5px; font-weight: 700;
     text-transform: uppercase; letter-spacing: .04em;
 }
 .lap-fld input {
     width: 100%; padding: 8px 9px;
-    border:1px solid var(--border-strong, #d1d5db); border-radius: 8px;
-    background:var(--surface, #fff); color:var(--text, #111827); font-size: 14px;
+    border:1px solid var(--border-strong); border-radius: 8px;
+    background:var(--surface); color:var(--text); font-size: 14px;
 }
 .lap-fld input:focus {
-    outline:none; border-color:var(--primary, #2563eb);
+    outline:none; border-color:var(--primary);
     box-shadow:0 0 0 3px rgba(37,99,235,.12);
 }
 .lap-fld-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .lap-sheet-foot {
     display: flex; gap: 8px; align-items: center;
     padding: 11px 16px calc(15px + env(safe-area-inset-bottom));
-    border-top:1px solid var(--row-border, #eef2f7); background:var(--row-even, #fafbfc);
+    border-top:1px solid var(--row-border); background:var(--row-even);
 }
 .lap-btn-primary, .lap-btn-ghost, .lap-btn-danger {
     height: 42px; border-radius: 9px; font-size: 13px; font-weight: 650;
 }
-.lap-btn-primary { flex: 1; border:0; background:var(--primary, #2563eb); color:#fff; }
-.lap-btn-ghost { padding: 0 13px; border:1px solid var(--border-strong, #dbe2ea); background:var(--surface, #fff); color:var(--text-2, #475569); }
-.lap-btn-danger { padding: 0 12px; border:1px solid var(--err-border, #fecaca); background:var(--surface, #fff); color:var(--danger-hover, #b91c1c); }
-.lap-status { min-height: 17px; font-size: 12px; color:var(--text-3, #6b7280); }
-.lap-status.ok { color:var(--ok-hover, #047857); }
-.lap-status.err { color:var(--danger-hover, #b91c1c); }
+.lap-btn-primary { flex: 1; border:0; background:var(--primary); color:var(--on-primary); }
+.lap-btn-ghost { padding: 0 13px; border:1px solid var(--border-strong); background:var(--surface); color:var(--text-2); }
+.lap-btn-danger { padding: 0 12px; border:1px solid var(--err-border); background:var(--surface); color:var(--danger-hover); }
+.lap-status { min-height: 17px; font-size: 12px; color:var(--text-3); }
+.lap-status.ok { color:var(--ok-hover); }
+.lap-status.err { color:var(--danger-hover); }
 
 @media (max-width: 900px) {
     .m-lap-toolbar { display: flex; align-items: center; gap: 7px; margin: 4px 0 9px; }
@@ -226,35 +226,35 @@
     .lap-add, #laps-table, .table-tools { display: none; }
     .m-lap-list { display: block; }
     .m-lap-card {
-        background:var(--surface, #fff); border:1px solid var(--border, #e4e9f0);
+        background:var(--surface); border:1px solid var(--border);
         border-radius: 11px; padding: 9px 10px;
         margin-bottom: 7px; box-shadow:0 1px 2px rgba(15,23,42,.035);
     }
     .m-lap-head { display: flex; align-items: flex-start; gap: 8px; }
     .m-lap-icon {
         width: 35px; height: 35px; flex: 0 0 auto;
-        border-radius: 9px; background:var(--primary-soft, #eff6ff); color:var(--primary, #2563eb);
+        border-radius: 9px; background:var(--primary-soft); color:var(--primary);
         display: inline-flex; align-items: center; justify-content: center;
         font-size: 19px;
     }
     .m-lap-title-wrap { flex: 1; min-width: 0; }
     .m-lap-title-wrap h3 { margin: 0; font-size: 14.5px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
-    .m-lap-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; color:var(--text-3, #6b7280); font-size: 10.5px; }
-    .m-lap-meta span { background:var(--row-border, #f1f5f9); border-radius: 4px; padding: 1px 4px; }
-    .m-lap-meta .muted { color:var(--text-4, #94a3b8); background:transparent; padding: 0; }
+    .m-lap-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; color:var(--text-3); font-size: 10.5px; }
+    .m-lap-meta span { background:var(--row-border); border-radius: 4px; padding: 1px 4px; }
+    .m-lap-meta .muted { color:var(--text-4); background:transparent; padding: 0; }
     .m-lap-used {
         flex: 0 0 auto; min-width: 32px; text-align: center;
-        border-radius: 6px; background:var(--row-border, #f1f5f9); color:var(--text-2, #475569);
+        border-radius: 6px; background:var(--row-border); color:var(--text-2);
         padding: 2px 4px; font-size: 10.5px; font-weight: 750;
     }
-    .m-lap-used small { display: block; font-size: 8px; font-weight: 500; color:var(--text-4, #94a3b8); }
+    .m-lap-used small { display: block; font-size: 8px; font-weight: 500; color:var(--text-4); }
     .m-lap-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 7px; }
     .m-lap-actions button {
         height: 28px; padding: 0 8px;
-        border:1px solid var(--border-strong, #dbe2ea); border-radius: 7px;
-        background:var(--surface, #fff); color:var(--text-2, #475569); font-size: 10.5px;
+        border:1px solid var(--border-strong); border-radius: 7px;
+        background:var(--surface); color:var(--text-2); font-size: 10.5px;
     }
-    .m-lap-actions .m-lap-del { color:var(--danger-hover, #b91c1c); border-color:var(--err-border, #fecaca); }
+    .m-lap-actions .m-lap-del { color:var(--danger-hover); border-color:var(--err-border); }
 }
 </style>
 

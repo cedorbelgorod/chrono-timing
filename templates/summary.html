@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Итоги — Хронометраж{% endblock %}
 {% block content %}
-<h2>Итоги <small>— {{ competition.name }}</small></h2>
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Итоги <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Сводка по участникам, стартам и отметкам времени.</p>
+    </div>
+</div>
 
 <div class="kpi-grid">
     <div class="kpi">

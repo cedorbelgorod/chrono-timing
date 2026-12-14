@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Штрафы — Хронометраж{% endblock %}
 {% block content %}
+{% set race_status_labels = {'ok': 'финиш', 'running': 'на дистанции', 'dnf': 'DNF', 'dns': 'DNS', 'dsq': 'DSQ', 'lapped': 'с отставанием'} %}
 <div class="page-head">
     <div class="page-head-text">
         <h2>Штрафы <small>— {{ competition.name }}</small></h2>
@@ -86,8 +87,8 @@
         {% if not races %}
             <div class="empty">В этом старте нет участников.</div>
         {% else %}
-        <div class="tw pen-table-wrap">
-        <table class="pen-table">
+        <div class="tw">
+        <table class="data-table data-table--cards">
             <thead>
                 <tr>
                     <th style="width:60px">№</th>
@@ -102,14 +103,14 @@
                 {% set pens = pen_map.get(r.id, []) %}
                 {% set dsq = pens|selectattr('type', 'equalto', 'dsq')|list %}
                 <tr class="{% if dsq %}row-dsq{% elif r.status == 'dnf' %}row-dnf{% endif %}">
-                    <td class="mono" style="font-weight:700">{{ r.number or '—' }}</td>
-                    <td>{{ r.full_name }}</td>
-                    <td>{{ r.category_name or '—' }}</td>
-                    <td>
-                        {% if dsq %}<span class="tag tag-dnf">DSQ</span>
-                        {% else %}{{ r.status }}{% endif %}
+                    <td class="mono" data-label="№" style="font-weight:700">{{ r.number or '—' }}</td>
+                    <td data-label="ФИО">{{ r.full_name }}</td>
+                    <td data-label="Категория">{{ r.category_name or '—' }}</td>
+                    <td data-label="Статус">
+                        {% if dsq %}<span class="badge badge--danger">DSQ</span>
+                        {% else %}<span class="badge {{ 'badge--ok' if r.status == 'ok' else ('badge--danger' if r.status in ('dnf', 'dsq') else ('badge--warn' if r.status == 'lapped' else ('badge--info' if r.status == 'running' else 'badge--neutral'))) }}">{{ race_status_labels.get(r.status, r.status) }}</span>{% endif %}
                     </td>
-                    <td>
+                    <td data-label="Штрафы">
                         {% for p in pens %}
                             <div class="pen-row">
                                 <b>{{ 'DSQ' if p.type == 'dsq' else '+' ~ p.value_seconds ~ ' с' }}</b>
@@ -142,21 +143,13 @@
 <style>
 .pen-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pen-form select, .pen-form input[type=text], .pen-form input[type=number] { font-size: 14px; }
-.pen-table { width: 100%; border-collapse: collapse; }
-.pen-table th, .pen-table td { padding: 8px 10px; border-bottom:1px solid var(--row-border, #f1f5f9); font-size: 14px; vertical-align: top; }
-.pen-table th { background:var(--surface-2, #f9fafb); color:var(--text-3, #6b7280); font-size: 12px; text-transform: uppercase; }
 .pen-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; }
-.pen-row b { color:var(--gap-text, #b45309); }
-.pen-link { color:var(--primary, #2563eb); text-decoration: none; font-size: 14px; }
-.pen-del { background:none; border:none; color:var(--danger, #dc2626); cursor: pointer; font-size: 14px; padding: 0 4px; }
-.row-dsq { background:var(--err-row-bg, #fef2f2); }
-@media (max-width: 700px) {
-    .pen-table-wrap { overflow: visible; }
-    .pen-table th:nth-child(3), .pen-table td:nth-child(3) { display: none; }
-    .pen-table th, .pen-table td { padding: 7px 6px; font-size: 12.5px; }
-    .pen-table th { font-size: 10.5px; }
-    .pen-table .pen-link { font-size: 13px; }
-}
+.pen-row b { color:var(--gap-text); }
+.pen-link { color:var(--primary); text-decoration: none; font-size: 14px; }
+.pen-del { background:none; border:none; color:var(--danger); cursor: pointer; font-size: 14px; padding: 0 4px; }
+.data-table tbody tr.row-dsq { background: var(--err-row-bg); }
+.data-table tbody tr.row-dsq:hover { background: var(--err-row-bg); }
+#penalties-table-card .data-table td { vertical-align: top; }
 </style>
 
 <script>

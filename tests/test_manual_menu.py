@@ -72,6 +72,51 @@ class ManualMenuTest(ChronoTestCase):
         self.assertIn('clearOld', html)
         self.assertIn('saveSnapshot', html)
         self.assertIn('competition_id', html)
+        # B5: hidden побеждает локальный display:inline-flex, и пилюля скрыта,
+        # пока нативный мост не сообщит очередь/конфликт.
+        self.assertIn('[hidden] { display: none !important; }', html)
+        self.assertIn('class="m-offline-toggle" hidden', html)
+        self.assertIn('if (!nativeBridge) { if (toggle) toggle.hidden = true; return; }', html)
+
+    def test_manual_page_has_mobile_mininav(self):
+        self._setup()
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('class="m-mininav"', html)
+        self.assertIn('← Старт', html)
+        self.assertIn('Итоги', html)
+        name = self.conn.execute(
+            'SELECT name FROM competitions WHERE id = ?', (self.comp['id'],)).fetchone()['name']
+        self.assertIn(name, html)
+        # B4: единственная вкладка «Ручной» была мёртвой — больше не выводится.
+        self.assertNotIn('📱 Ручной', html)
+        self.assertNotIn('timing-tabs', html)
+
+    def test_manual_page_mininav_hidden_in_embed(self):
+        self._setup()
+        html = self.client.get('/manual?embed=1').get_data(as_text=True)
+        self.assertNotIn('class="m-mininav"', html)
+        self.assertNotIn('← Старт', html)
+        self.assertIn('switch=1', html)
+        self.assertIn('Сменить', html)
+
+    def test_manual_page_has_visible_undo_and_dnf(self):
+        self._setup()
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('.m-row-actions { display: flex; flex-direction: row;', html)
+        self.assertIn('data-action="undo"', html)
+        self.assertIn('data-action="dnf"', html)
+        self.assertIn('data-menu-race=', html)  # долгий тап/⋮ остаются ускорением
+        self.assertNotIn('.m-row-actions { display: none;', html)
+
+    def test_manual_page_has_placeholder_chip_and_safe_area(self):
+        self._setup()
+        html = self.client.get('/manual').get_data(as_text=True)
+        self.assertIn('placeholder="№ или 8,15"', html)
+        self.assertIn('#m-number::placeholder', html)
+        self.assertIn('.m-point-chip {', html)
+        self.assertIn('min-height: 44px', html)
+        self.assertIn('env(safe-area-inset-top)', html)
+        self.assertIn('env(safe-area-inset-bottom)', html)
 
     def test_manual_page_has_offline_lap_attrs(self):
         self._setup(min_lap=5)
@@ -106,14 +151,15 @@ class ManualMenuTest(ChronoTestCase):
         self.assertFalse(data['ok'])
         self.assertIn('слишком быстро', data['message'])
 
-    def test_manual_page_has_hidden_row_actions(self):
+    def test_manual_page_has_row_actions_and_refresh_guard(self):
         self._setup()
         html = self.client.get('/manual').get_data(as_text=True)
         self.assertIn('m-row-menu-btn', html)
         self.assertIn('m-row-actions', html)
         self.assertIn('data-action="undo"', html)
         self.assertIn('data-action="dnf"', html)
-        # действия скрыты, пока не открыты; автообновление не перерисовывает открытую строку
+        # действия видны сразу; долгий тап/⋮ остаются ускорением,
+        # автообновление не перерисовывает открытую строку
         self.assertIn('m-actions-open', html)
         self.assertIn('if (expandedRaceId && !force) return true;', html)
 
