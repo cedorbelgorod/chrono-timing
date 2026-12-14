@@ -625,27 +625,68 @@ def _open_heat_counts(conn, cid):
     }
 
 
-def _apply_category_laps(conn, cid, category_id, laps):
-    """Пробрасывает новое число кругов в незавершённые старты.
+def _refinalize_finished_category_laps(conn, hid, cid, category_id, laps):
+    """Пересчитывает результаты ЗАВЕРШЁННОГО старта при правке кругов категории.
 
-    Завершённые старты не трогаем. У идущих стартов обновляем только
-    незавершённые заезды, чтобы не переписывать уже показанные результаты.
+    Без этого правка кругов постфактум оставляла рассинхрон: категория менялась,
+    а заезды завершённого старта нет — финишировавшие числились «lapped/DNF».
+    Явные DNF/DNS сохраняем; для ok/lapped/running пересчитываем по числу отметок.
+    """
+    races = conn.execute(
+        'SELECT r.id, r.status, r.finish_time FROM races r JOIN participants p ON p.id = r.participant_id '
+        'WHERE r.heat_id = ? AND r.competition_id = ? AND p.category_id = ?',
+        (hid, cid, category_id)).fetchall()
+    changed = 0
+    for r in races:
+        lap_rows = conn.execute(
+            'SELECT lap_time FROM laps WHERE race_id = ? ORDER BY lap_number', (r['id'],)).fetchall()
+        n = len(lap_rows)
+        last = lap_rows[-1]['lap_time'] if lap_rows else None
+        if r['status'] in ('dnf', 'dns'):
+            conn.execute('UPDATE races SET laps_total = ?, planned_laps = ? WHERE id = ?', (laps, laps, r['id']))
+            changed += 1
+            continue
+        if n >= laps:
+            fin = r['finish_time'] or last
+            conn.execute("UPDATE races SET laps_total = ?, planned_laps = ?, laps_behind = 0, status = 'ok', finish_time = ? WHERE id = ?",
+                         (laps, laps, fin, r['id']))
+        elif n == 0:
+            conn.execute("UPDATE races SET laps_total = ?, planned_laps = ?, laps_behind = 0, status = 'dnf', finish_time = NULL WHERE id = ?",
+                         (laps, laps, r['id']))
+        else:
+            conn.execute("UPDATE races SET laps_total = ?, planned_laps = ?, laps_behind = ?, status = 'lapped', finish_time = NULL WHERE id = ?",
+                         (laps, laps, laps - n, r['id']))
+        changed += 1
+    return changed
+
+
+def _apply_category_laps(conn, cid, category_id, laps):
+    """Пробрасывает новое число кругов в старты категории.
+
+    У незавершённых стартов обновляем только незавершённые заезды, чтобы не
+    переписывать уже показанные результаты. Завершённые старты пересчитываем
+    (_refinalize_finished_category_laps), иначе правка кругов постфактум
+    оставляла финишировавших в «lapped/DNF».
     """
     heats = conn.execute(
-        'SELECT DISTINCT h.id FROM heats h '
+        'SELECT DISTINCT h.id, h.status FROM heats h '
         'JOIN heat_categories hc ON hc.heat_id = h.id '
-        'WHERE h.competition_id = ? AND hc.category_id = ? '
-        "AND h.status IN ('pending', 'running')",
+        'WHERE h.competition_id = ? AND hc.category_id = ?',
         (cid, category_id)).fetchall()
     races_updated = 0
+    finished = 0
     for h in heats:
-        cur = conn.execute(
-            'UPDATE races SET laps_total = ?, planned_laps = ? '
-            'WHERE heat_id = ? AND status = \'running\' '
-            'AND participant_id IN (SELECT id FROM participants '
-            '                       WHERE competition_id = ? AND category_id = ?)',
-            (laps, laps, h['id'], cid, category_id))
-        races_updated += cur.rowcount
+        if h['status'] in ('pending', 'running'):
+            cur = conn.execute(
+                'UPDATE races SET laps_total = ?, planned_laps = ? '
+                'WHERE heat_id = ? AND status = \'running\' '
+                'AND participant_id IN (SELECT id FROM participants '
+                '                       WHERE competition_id = ? AND category_id = ?)',
+                (laps, laps, h['id'], cid, category_id))
+            races_updated += cur.rowcount
+        elif h['status'] == 'finished':
+            races_updated += _refinalize_finished_category_laps(conn, h['id'], cid, category_id, laps)
+            finished += 1
     return len(heats), races_updated
 
 
