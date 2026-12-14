@@ -262,10 +262,62 @@ def _migrate_lap_types(conn):
             pass
 
 
+def _sqlite_lower(value):
+    """lower() для SQLite на Python: регистронезависим для кириллицы."""
+    if value is None:
+        return None
+    try:
+        return str(value).lower()
+    except Exception:
+        return value
+
+
+def _sqlite_norm(value):
+    """Нормализация текста для поиска — та же, что _norm_name() в chrono.catalog.
+
+    Встроенные lower()/LIKE в SQLite понимают только ASCII, поэтому без ICU
+    «ПРИВЕТ» и «привет» для них разные строки. Функция приводит текст к тому же
+    виду, что и Python-фильтры: нижний регистр, ё→е, схлопнутые пробелы.
+    """
+    if value is None:
+        return ''
+    try:
+        return ' '.join(str(value).lower().replace('ё', 'е').split())
+    except Exception:
+        return ''
+
+
+def _sqlite_nocase(left, right):
+    """COLLATE NOCASE с корректным Unicode-регистром (Python str.lower)."""
+    try:
+        a = '' if left is None else str(left).lower()
+        b = '' if right is None else str(right).lower()
+        return (a > b) - (a < b)
+    except Exception:
+        return 0
+
+
+def _register_sql_functions(conn):
+    """Регистрирует на соединении Unicode-версии lower()/NOCASE.
+
+    SQLite без ICU считает регистр только для ASCII. Переопределяем встроенные
+    lower() и NOCASE на Python-реализацию, а chrono_norm() используем в
+    SQL-фильтрах участников (город/команда/поиск) вместо фильтрации в Python.
+    """
+    try:
+        conn.create_function('lower', 1, _sqlite_lower, deterministic=True)
+        conn.create_function('chrono_norm', 1, _sqlite_norm, deterministic=True)
+    except TypeError:  # старый Python без deterministic=
+        conn.create_function('lower', 1, _sqlite_lower)
+        conn.create_function('chrono_norm', 1, _sqlite_norm)
+    conn.create_collation('NOCASE', _sqlite_nocase)
+
+
 def _connect(path):
     conn = sqlite3.connect(path, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys = ON')
+    _register_sql_functions(conn)
     return conn
 
 def _db_key(conn):

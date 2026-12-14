@@ -1019,6 +1019,14 @@ PARTICIPANTS_PER_PAGE = 50
 PARTICIPANTS_PER_OPTIONS = (50, 100, 200)
 
 
+def _sql_like_contains(needle):
+    """Шаблон LIKE «содержит» с экранированием % и _ (ESCAPE '\\')."""
+    text = str(needle or '')
+    for ch in ('\\', '%', '_'):
+        text = text.replace(ch, '\\' + ch)
+    return '%' + text + '%'
+
+
 def _participants_per_arg(raw):
     """Размер страницы из запроса: только из разрешённого списка."""
     try:
@@ -1091,32 +1099,42 @@ def participants_list(cid):
         elif year_op == 'between' and y2 is not None:
             where.append('p.birth_year <= ?'); params.append(y2)
 
+        # Кириллица: SQLite без ICU не умеет регистронезависимый LIKE. На соединении
+        # зарегистрирована chrono_norm() (Python lower + ё→е + пробелы), поэтому
+        # город, команда и поиск фильтруются в SQL и не тянут всю таблицу.
+        if q:
+            needle = _norm_name(q)
+            if needle:
+                like = _sql_like_contains(needle)
+                where.append("(chrono_norm(p.full_name) LIKE ? ESCAPE '\\' "
+                             "OR CAST(COALESCE(p.number, '') AS TEXT) LIKE ? ESCAPE '\\')")
+                params += [like, like]
+        if city:
+            needle = _norm_name(city)
+            if needle:
+                where.append("chrono_norm(COALESCE(p.city, '')) LIKE ? ESCAPE '\\'")
+                params.append(_sql_like_contains(needle))
+        if team:
+            needle = _norm_name(team)
+            if needle:
+                where.append("chrono_norm(COALESCE(p.team, '')) LIKE ? ESCAPE '\\'")
+                params.append(_sql_like_contains(needle))
+
         tables = ('FROM participants p LEFT JOIN categories c ON c.id = p.category_id '
                   f'WHERE {" AND ".join(where)}')
         sql = ('SELECT p.*, c.name AS category_name, c.laps_total AS category_laps '
                f'{tables} ORDER BY {PARTICIPANT_SORTS[order]}')
         cats_by_id = {c['id']: c for c in categories}
         rating_column = _active_rating_column()
-        # SQLite LIKE не умеет регистронезависимый поиск для кириллицы, рейтинг лежит
-        # в отдельной БД, а несоответствие категории считается по возрасту/полу —
-        # эти фильтры и сортировку считаем в Python, но страницу всё равно режем.
-        python_side = bool(q or city or team or mismatch
+        # В Python остаются только сложные фильтры/сортировка: несоответствие
+        # категории (возраст/пол) и рейтинг из отдельной БД. Город/команда/поиск
+        # уже отфильтрованы в SQL выше.
+        python_side = bool(mismatch
                            or (rating_column and order in ('rating', 'rating_desc')))
         all_rows = None
         ratings_all = {}
         if python_side:
             all_rows = conn.execute(sql, params).fetchall()
-            if q:
-                needle = _norm_name(q)
-                all_rows = [p for p in all_rows
-                            if needle in _norm_name(p['full_name'])
-                            or needle in str(p['number'] or '')]
-            if city:
-                needle = _norm_name(city)
-                all_rows = [p for p in all_rows if needle in _norm_name(p['city'])]
-            if team:
-                needle = _norm_name(team)
-                all_rows = [p for p in all_rows if needle in _norm_name(p['team'])]
             if mismatch:
                 # Та же логика, что и у подсветки в списке: пол + возраст категории.
                 all_rows = [p for p in all_rows
@@ -1149,7 +1167,7 @@ def participants_list(cid):
         total_all = _scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ?', cid)
         has_none_category = bool(_scalar(conn, 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL', cid))
         base_params = {k: v for k, v in (
-            ('cat', cat), ('city', city), ('team', team), ('gender', gender),
+            ('q', q), ('cat', cat), ('city', city), ('team', team), ('gender', gender),
             ('year_op', year_op), ('year1', year1_raw), ('year2', year2_raw),
             ('nonum', '1' if nonum else ''), ('noheat', '1' if noheat else ''),
             ('mismatch', '1' if mismatch else ''), ('per', str(per))) if v}
