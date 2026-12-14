@@ -46,7 +46,7 @@ def races_page():
         selected_cid = competition['id']
         categories_data, heat_data, heats_data, next_heat_number = [], None, [], 1
         split_heats = []
-        comp_kind, comp_stages = 'single', []
+        comp_kind, comp_distances = 'single', []
         has_available_categories = False
         try: _min_lap_default = float(get_cached_setting('heat_min_lap_time', '5') or 5)
         except (TypeError, ValueError): _min_lap_default = 5.0
@@ -115,17 +115,21 @@ def races_page():
             }
             heats_data = _build_races_heats(conn, selected_cid)
             split_heats = _split_candidates(heats_data)
-            # Шаблон триатлона задаётся на соревновании — старты наследуют копию.
+            # Дистанции триатлона задаются на соревновании; старт получает
+            # этапы из дистанции категории участника.
             comp_kind = triathlon.comp_kind(conn, selected_cid)
-            comp_stages = []
-            for s in triathlon.stages_of_comp(conn, selected_cid):
-                item = dict(s)
-                item['sport_label'] = triathlon.SPORT_LABELS.get(
-                    s['sport'], triathlon.stage_sport_label(s['sport'], s['label']))
-                # Источник длины и названия круга этапа — справочник кругов.
-                if s['lap_type_id'] and s['lap_length'] is not None:
-                    item['length_km'] = s['lap_length']
-                comp_stages.append(item)
+            comp_distances = []
+            for d in triathlon.distances_of_comp(conn, selected_cid):
+                item = dict(d)
+                stages = []
+                for s in triathlon.distance_stages_of(conn, d['id']):
+                    si = dict(s)
+                    si['sport_label'] = triathlon.SPORT_LABELS.get(
+                        s['sport'], triathlon.stage_sport_label(s['sport'], s['lap_name']))
+                    si['length_km'] = s['lap_length']
+                    stages.append(si)
+                item['stages'] = stages
+                comp_distances.append(item)
         return render_template('races.html', competition=competition,
                                categories_data=categories_data, heat_data=heat_data,
                                next_heat_number=next_heat_number, heat_defaults=heat_defaults,
@@ -135,7 +139,7 @@ def races_page():
                                not_in_heats=not_in_heats if competition else 0,
                                split_heats=split_heats,
                                comp_kind=comp_kind,
-                               comp_stages=comp_stages,
+                               comp_distances=comp_distances,
                                itt_interval=_itt_interval(),
                                race_format=_comp_format(competition),
                                checkpoints=list_checkpoints(conn, selected_cid, active_only=True) if competition else [],
@@ -247,8 +251,8 @@ def heat_create():
         # Вид старта и параметры транзита — снимок с соревнования.
         kind = triathlon.comp_kind(conn, cid)
         if kind == 'triathlon':
-            if not triathlon.stages_of_comp(conn, cid):
-                flash('У соревнования не заданы этапы триатлона — заполните страницу «Этапы»', 'error')
+            if not triathlon.distances_of_comp(conn, cid):
+                flash('У соревнования не заданы дистанции триатлона — заполните страницу «Дистанции»', 'error')
                 return redirect(url_for('races_page', cid=cid))
             transit_mode = (comp['transit_mode'] if 'transit_mode' in comp.keys() else '') or 'skip'
             if transit_mode not in triathlon.TRANSIT_MODES:
@@ -297,8 +301,6 @@ def heat_create():
             if checkpoint_ids:
                 set_heat_checkpoints(conn, hid, checkpoint_ids)
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
-            if kind == 'triathlon':
-                triathlon.copy_comp_stages_to_heat(conn, cid, hid, heat_fmt)
             group_ids = list(category_ids) + ([0] if has_no_category else [])
             rating_column = _active_rating_column()
             rating_index = _ratings_index() if rating_column else None
@@ -410,8 +412,6 @@ def heat_split():
                 'WHERE hp.heat_id = ? AND hp.participant_id IN (%s) '
                 'AND p.category_id IS NOT NULL' % placeholders,
                 (new_id, hid, *requested))
-            if src_kind == 'triathlon':
-                triathlon.copy_heat_stages(conn, hid, new_id)
             conn.execute(
                 'INSERT OR IGNORE INTO heat_checkpoints (heat_id, checkpoint_id) '
                 'SELECT ?, checkpoint_id FROM heat_checkpoints WHERE heat_id = ?',
@@ -616,6 +616,12 @@ def heat_undns(hid):
                 conn.execute(
                     "UPDATE heat_participants SET status = 'active' "
                     'WHERE heat_id = ? AND participant_id = ?', (hid, pid))
+                if triathlon.heat_kind(conn, hid) == 'triathlon':
+                    race_row = conn.execute(
+                        'SELECT * FROM races WHERE heat_id = ? AND participant_id = ? '
+                        'ORDER BY id DESC LIMIT 1', (hid, pid)).fetchone()
+                    if race_row:
+                        triathlon.ensure_race_stages(conn, race_row, heat)
                 _log_timing(conn, 'races', 'undns', True, competition_id=heat['competition_id'],
                             heat_id=hid, participant_id=pid, user_login=session.get('user'),
                             detail='DNS снят: участник возвращён в идущий старт')
@@ -728,6 +734,12 @@ def heat_add_participant(hid):
                 conn.execute(
                     "DELETE FROM races WHERE heat_id = ? AND participant_id = ? AND status = 'dns'",
                     (hid, pid))
+            if h['status'] == 'running' and triathlon.heat_kind(conn, hid) == 'triathlon':
+                race_row = conn.execute(
+                    'SELECT * FROM races WHERE heat_id = ? AND participant_id = ? '
+                    'ORDER BY id DESC LIMIT 1', (hid, pid)).fetchone()
+                if race_row:
+                    triathlon.ensure_race_stages(conn, race_row, h)
             _log_timing(conn, 'races', 'participant_add', True, competition_id=cid,
                         heat_id=hid, participant_id=pid,
                         user_login=session.get('user'),

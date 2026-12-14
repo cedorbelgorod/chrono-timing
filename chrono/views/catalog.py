@@ -186,7 +186,7 @@ def competition_triathlon_save():
                 'UPDATE competitions SET kind = ?, transit_mode = ?, auto_next_start = ? '
                 'WHERE id = ?', (kind, transit_mode, auto_next_start, cid))
         if kind == 'triathlon':
-            flash('Вид соревнования сохранён: триатлон. Этапы — на странице «Этапы»', 'success')
+            flash('Вид соревнования сохранён: триатлон. Дистанции — на странице «Дистанции»', 'success')
         else:
             flash('Вид соревнования сохранён: обычный', 'success')
     finally:
@@ -408,6 +408,25 @@ def _pick_lap(conn, cid, raw_id):
     return laps[0]
 
 
+def _comp_distances(conn, cid):
+    return triathlon.distances_of_comp(conn, cid)
+
+
+def _pick_distance(conn, cid, raw_id):
+    """Дистанция соревнования по id; без совпадения — None."""
+    distances = _comp_distances(conn, cid)
+    if not distances:
+        return None
+    try:
+        distance_id = int(raw_id)
+    except (TypeError, ValueError):
+        distance_id = 0
+    for distance in distances:
+        if distance['id'] == distance_id:
+            return distance
+    return None
+
+
 def _lap_values(lap):
     if not lap:
         return None, None, None, None
@@ -423,8 +442,11 @@ def categories_list(cid):
         is_tri = triathlon.comp_kind(conn, cid) == 'triathlon'
         comp_laps = _comp_laps(conn, cid)
         default_lap = comp_laps[0] if comp_laps else None
+        distances = _comp_distances(conn, cid)
+        default_distance = distances[0] if distances else None
         form = {'name': '', 'laps_total': '1', 'gender': [], 'age_range': '',
-                'lap_type_id': default_lap['id'] if default_lap else ''}
+                'lap_type_id': default_lap['id'] if default_lap else '',
+                'distance_id': default_distance['id'] if default_distance else ''}
         form_error = None
         error_field = None
         if request.method == 'POST':
@@ -434,9 +456,11 @@ def categories_list(cid):
                 'gender': request.form.getlist('gender'),
                 'age_range': (request.form.get('age_range') or '').strip(),
                 'lap_type_id': request.form.get('lap_type_id') or (default_lap['id'] if default_lap else ''),
+                'distance_id': request.form.get('distance_id') or (default_distance['id'] if default_distance else ''),
             }
             name = form['name']
             lap = _pick_lap(conn, cid, form['lap_type_id'])
+            distance = _pick_distance(conn, cid, form['distance_id'])
             try:
                 laps = int(form['laps_total'])
             except ValueError:
@@ -445,6 +469,8 @@ def categories_list(cid):
             age_min, age_max, age_err = _parse_age_range(form['age_range'])
             if not name:
                 form_error, error_field = 'Введите название категории', 'name'
+            elif is_tri and distances and not distance:
+                form_error, error_field = 'Выберите дистанцию', 'distance_id'
             elif not is_tri and laps < 1:
                 form_error, error_field = 'Кругов должно быть не меньше 1', 'laps_total'
             elif age_err:
@@ -454,12 +480,13 @@ def categories_list(cid):
                 try:
                     with conn:
                         if is_tri:
-                            # Дистанция категории-триатлона задаётся этапами;
+                            # Дистанция категории-триатлона задаётся именованным вариантом;
                             # круг и laps_total категории не используются.
                             cur = conn.execute(
                                 'INSERT INTO categories (competition_id, name, gender, age_range, '
-                                'year_from, year_to) VALUES (?, ?, ?, ?, ?, ?)',
-                                (cid, name, gender, form['age_range'], year_from, year_to))
+                                'year_from, year_to, distance_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                                (cid, name, gender, form['age_range'], year_from, year_to,
+                                 distance['id'] if distance else None))
                         else:
                             lap_length, hd, ms, ts = _lap_values(lap)
                             cur = conn.execute(
@@ -476,8 +503,10 @@ def categories_list(cid):
                     form_error, error_field = f'«{name}» уже есть', 'name'
             # ошибка: страница рендерится сразу, введённые значения сохраняются
         categories = conn.execute(
-            'SELECT * FROM categories WHERE competition_id = ? '
-            'ORDER BY COALESCE(sort_order, id), id', (cid,)).fetchall()
+            'SELECT c.*, d.name AS distance_name FROM categories c '
+            'LEFT JOIN distances d ON d.id = c.distance_id '
+            'WHERE c.competition_id = ? '
+            'ORDER BY COALESCE(c.sort_order, c.id), c.id', (cid,)).fetchall()
         counts = {row['category_id']: row['n'] for row in conn.execute(
             'SELECT category_id, COUNT(*) AS n FROM participants '
             'WHERE competition_id = ? AND category_id IS NOT NULL '
@@ -485,7 +514,7 @@ def categories_list(cid):
         return render_template('categories.html', competition=comp, categories=categories,
                                count_laps=conn.execute(
                                    'SELECT COUNT(*) FROM lap_types WHERE competition_id = ?', (cid,)).fetchone()[0],
-                               laps=comp_laps,
+                               laps=comp_laps, distances=distances,
                                overlaps=_category_overlaps(categories), counts=counts,
                                open_heats=_open_heat_counts(conn, cid),
                                start_year=start_year,
@@ -748,9 +777,22 @@ def categories_row_save(cid):
         if not cat:
             return jsonify({'ok': False, 'error': 'Категория не найдена'}), 404
         start_year = _competition_start_year()
+        distance = None
+        distance_given = 'distance_id' in request.form
         if is_tri:
             lap = None
             lap_length = hd = ms = ts = None
+            distances = _comp_distances(conn, cid)
+            if distance_given:
+                raw_distance = (request.form.get('distance_id') or '').strip()
+                distance = _pick_distance(conn, cid, raw_distance)
+                if raw_distance and not distance:
+                    return jsonify({'ok': False, 'error': 'Дистанция не найдена'})
+                if distances and not distance:
+                    return jsonify({'ok': False, 'error': 'Выберите дистанцию'})
+            else:
+                distance = conn.execute('SELECT * FROM distances WHERE id = ?',
+                                        (cat['distance_id'],)).fetchone() if cat['distance_id'] else None
         else:
             lap = _pick_lap(conn, cid, request.form.get('lap_type_id') or request.form.get('lap_id'))
             if not lap:
@@ -777,11 +819,12 @@ def categories_row_save(cid):
         try:
             with conn:
                 if is_tri:
-                    # Дистанция категории-триатлона задаётся этапами.
+                    # Дистанция категории-триатлона — именованный вариант.
                     conn.execute(
                         'UPDATE categories SET name = ?, gender = ?, age_range = ?, '
-                        'year_from = ?, year_to = ?, sort_order = ? WHERE id = ?',
-                        (name, gender, age_range, year_from, year_to, sort_order, cat_id))
+                        'year_from = ?, year_to = ?, sort_order = ?, distance_id = ? WHERE id = ?',
+                        (name, gender, age_range, year_from, year_to, sort_order,
+                         distance['id'] if distance else None, cat_id))
                 else:
                     conn.execute(
                         'UPDATE categories SET name = ?, laps_total = ?, lap_type_id = ?, '
@@ -799,7 +842,10 @@ def categories_row_save(cid):
                    'year_from': year_from, 'year_to': year_to, 'laps': laps,
                    'sort_order': sort_order,
                    'heats_updated': heats_updated, 'races_updated': races_updated}
-        if not is_tri:
+        if is_tri:
+            payload.update({'distance_id': distance['id'] if distance else None,
+                            'distance_name': distance['name'] if distance else ''})
+        else:
             payload.update({'lap_type_id': lap['id'], 'lap_name': lap['name']})
         return jsonify(payload)
     finally:
@@ -825,6 +871,7 @@ def categories_save_all(cid):
                     'sort_order': (request.form.get(f'cat_{cat_id}_sort') or '').strip(),
                     'laps': (request.form.get(f'cat_{cat_id}_laps') or '').strip(),
                     'lap_type_id': (request.form.get(f'cat_{cat_id}_lap_id') or '').strip(),
+                    'distance_id': (request.form.get(f'cat_{cat_id}_distance_id') or '').strip(),
                     'gender': _join_genders(request.form.getlist(f'cat_{cat_id}_gender')),
                     'age_range': (request.form.get(f'cat_{cat_id}_age_range') or '').strip(),
                 }
@@ -836,12 +883,27 @@ def categories_save_all(cid):
                 lap = None if is_tri else _pick_lap(
                     conn, cid, raw['lap_type_id'] or (cat['lap_type_id'] or ''))
                 lap_length, hd, ms, ts = _lap_values(lap)
+                distance_id = None
+                if is_tri:
+                    distance_field = f'cat_{cat_id}_distance_id'
+                    if distance_field in request.form:
+                        raw_distance = raw['distance_id']
+                        distance = _pick_distance(conn, cid, raw_distance)
+                        if raw_distance and not distance:
+                            distance_id = cat['distance_id']
+                            row_errors[cat_id] = ('Дистанция не найдена', 'distance_id')
+                            errors.append(f'«{name}»: дистанция не найдена')
+                            continue
+                        distance_id = distance['id'] if distance else None
+                    else:
+                        distance_id = cat['distance_id']
                 gender = raw['gender']
                 age_min, age_max, age_err = _parse_age_range(raw['age_range'])
                 year_from, year_to = _age_range_years(start_year, age_min, age_max)
                 if (name == cat['name'] and sort_order == (cat['sort_order'] if cat['sort_order'] is not None else cat['id'])
-                        and (is_tri or (laps == cat['laps_total']
-                                        and (lap['id'] if lap else None) == cat['lap_type_id']))
+                        and (is_tri and distance_id == cat['distance_id'] or
+                             (not is_tri and (laps == cat['laps_total']
+                                              and (lap['id'] if lap else None) == cat['lap_type_id'])))
                         and gender == cat['gender'] and raw['age_range'] == (cat['age_range'] or '')
                         and year_from == cat['year_from'] and year_to == cat['year_to']): continue
 
@@ -861,9 +923,10 @@ def categories_save_all(cid):
                     if is_tri:
                         # Круг и laps_total категории для триатлона не используются.
                         conn.execute('UPDATE categories SET name = ?, gender = ?, age_range = ?, '
-                                     'year_from = ?, year_to = ?, sort_order = ? WHERE id = ?',
+                                     'year_from = ?, year_to = ?, sort_order = ?, distance_id = ? '
+                                     'WHERE id = ?',
                                      (name, gender, raw['age_range'],
-                                      year_from, year_to, sort_order, cat_id))
+                                      year_from, year_to, sort_order, distance_id, cat_id))
                     else:
                         conn.execute('UPDATE categories SET name = ?, laps_total = ?, lap_type_id = ?, '
                                      'lap_length = ?, hd = ?, ms = ?, ts = ?, gender = ?, age_range = ?, '
@@ -875,7 +938,11 @@ def categories_save_all(cid):
                     _fail(f'«{name}» уже есть', 'name')
         if errors:
             # не теряем введённое: показываем страницу с подсвеченными полями
-            categories = conn.execute('SELECT * FROM categories WHERE competition_id = ? ORDER BY COALESCE(sort_order, id), id', (cid,)).fetchall()
+            categories = conn.execute(
+                'SELECT c.*, d.name AS distance_name FROM categories c '
+                'LEFT JOIN distances d ON d.id = c.distance_id '
+                'WHERE c.competition_id = ? ORDER BY COALESCE(c.sort_order, c.id), c.id',
+                (cid,)).fetchall()
             for e in errors[:8]: flash(e, 'error')
             if len(errors) > 8: flash(f'… и ещё {len(errors) - 8} ошибок', 'error')
             counts = {row['category_id']: row['n'] for row in conn.execute(
@@ -883,7 +950,7 @@ def categories_save_all(cid):
                 'WHERE competition_id = ? AND category_id IS NOT NULL '
                 'GROUP BY category_id', (cid,))}
             return render_template('categories.html', competition=comp, categories=categories,
-                                   laps=_comp_laps(conn, cid),
+                                   laps=_comp_laps(conn, cid), distances=_comp_distances(conn, cid),
                                    overlaps=_category_overlaps(categories), counts=counts,
                                    open_heats=_open_heat_counts(conn, cid),
                                    start_year=start_year,

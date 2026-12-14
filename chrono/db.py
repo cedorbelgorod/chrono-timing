@@ -169,6 +169,48 @@ def _add_column_if_missing(conn, table, column, ddl):
         raise
 
 
+_RACE_STAGES_DDL = '''
+    CREATE TABLE race_stages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        race_id INTEGER NOT NULL,
+        heat_stage_id INTEGER,
+        distance_stage_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'pending',
+        start_time TEXT, finish_time TEXT,
+        transit_in_time TEXT, transit_out_time TEXT,
+        FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
+        FOREIGN KEY (heat_stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE,
+        FOREIGN KEY (distance_stage_id) REFERENCES distance_stages(id),
+        UNIQUE (race_id, heat_stage_id)
+    )
+'''
+
+
+def _ensure_race_stages_nullable(conn):
+    """Пересобирает race_stages, если legacy-колонка heat_stage_id NOT NULL.
+
+    Новые заезды триатлона получают этапы только через distance_stage_id,
+    поэтому heat_stage_id должен допускать NULL. Данные не теряются.
+    """
+    info = conn.execute('PRAGMA table_info(race_stages)').fetchall()
+    if not info:
+        return False
+    heat_col = next((r for r in info if r['name'] == 'heat_stage_id'), None)
+    if heat_col is None or not heat_col['notnull']:
+        return False
+    old_cols = [r['name'] for r in info]
+    shared = ['id', 'race_id', 'heat_stage_id', 'distance_stage_id', 'status',
+              'start_time', 'finish_time', 'transit_in_time', 'transit_out_time']
+    present = [c for c in shared if c in old_cols]
+    cols_sql = ', '.join(present)
+    conn.execute('ALTER TABLE race_stages RENAME TO race_stages_legacy_tmp')
+    conn.execute(_RACE_STAGES_DDL)
+    conn.execute('INSERT INTO race_stages (%s) SELECT %s FROM race_stages_legacy_tmp'
+                 % (cols_sql, cols_sql))
+    conn.execute('DROP TABLE race_stages_legacy_tmp')
+    return True
+
+
 def _migrate_schema(conn):
     """Добавляет колонки, появившиеся в новых версиях схемы."""
     comp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(competitions)').fetchall()}
@@ -198,6 +240,14 @@ def _migrate_schema(conn):
     # круг принадлежит этапу; NULL — legacy-одиночный старт
     _add_column_if_missing(conn, 'laps', 'stage_id',
                            'INTEGER REFERENCES heat_stages(id) ON DELETE CASCADE')
+    # новая модель дистанций: категория → дистанция, этапы заезда и круги → этап дистанции
+    _add_column_if_missing(conn, 'categories', 'distance_id',
+                           'INTEGER REFERENCES distances(id) ON DELETE SET NULL')
+    _add_column_if_missing(conn, 'race_stages', 'distance_stage_id',
+                           'INTEGER REFERENCES distance_stages(id)')
+    _add_column_if_missing(conn, 'laps', 'distance_stage_id',
+                           'INTEGER REFERENCES distance_stages(id)')
+    _ensure_race_stages_nullable(conn)
     hp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heat_participants)').fetchall()}
     if 'rating' not in hp_cols:
         conn.execute('ALTER TABLE heat_participants ADD COLUMN rating REAL NOT NULL DEFAULT 0')
@@ -309,6 +359,22 @@ def _migrate_comp_triathlon(conn):
             pass
 
 
+def _migrate_distances_model(conn):
+    """Backfill именованных дистанций из legacy-шаблона comp_stages.
+
+    Создаёт distances/distance_stages, назначает их триатлон-категориям и
+    связывает старые race_stages/laps с новыми этапами дистанции. Идемпотентно.
+    """
+    try:
+        from chrono.triathlon import backfill_distances
+        backfill_distances(conn)
+    except Exception:
+        try:
+            log.exception('Backfill дистанций не удался')
+        except Exception:
+            pass
+
+
 def _sqlite_lower(value):
     """lower() для SQLite на Python: регистронезависим для кириллицы."""
     if value is None:
@@ -416,13 +482,34 @@ def init_db(path=None):
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
                 UNIQUE (competition_id, name)
             );
+            CREATE TABLE IF NOT EXISTS distances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                UNIQUE (competition_id, name)
+            );
+            CREATE TABLE IF NOT EXISTS distance_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                distance_id INTEGER NOT NULL,
+                ord INTEGER NOT NULL,
+                lap_type_id INTEGER,
+                sport TEXT NOT NULL,
+                laps INTEGER NOT NULL DEFAULT 1,
+                transit_after INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (distance_id) REFERENCES distances(id) ON DELETE CASCADE,
+                FOREIGN KEY (lap_type_id) REFERENCES lap_types(id) ON DELETE RESTRICT,
+                UNIQUE (distance_id, ord)
+            );
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, name TEXT NOT NULL,
                 laps_total INTEGER NOT NULL DEFAULT 1, gender TEXT, year_from INTEGER, year_to INTEGER,
                 sort_order INTEGER, lap_length TEXT, route_length TEXT, hd TEXT, ms TEXT, ts TEXT,
-                lap_type_id INTEGER,
+                lap_type_id INTEGER, distance_id INTEGER,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
                 FOREIGN KEY (lap_type_id) REFERENCES lap_types(id) ON DELETE SET NULL,
+                FOREIGN KEY (distance_id) REFERENCES distances(id) ON DELETE SET NULL,
                 UNIQUE (competition_id, name)
             );
             CREATE TABLE IF NOT EXISTS participants (
@@ -540,19 +627,23 @@ def init_db(path=None):
                 id INTEGER PRIMARY KEY AUTOINCREMENT, race_id INTEGER NOT NULL, lap_number INTEGER NOT NULL,
                 lap_time TEXT NOT NULL, user_id INTEGER, user_login TEXT,
                 stage_id INTEGER,
+                distance_stage_id INTEGER,
                 FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
                 FOREIGN KEY (stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE,
+                FOREIGN KEY (distance_stage_id) REFERENCES distance_stages(id),
                 UNIQUE (race_id, lap_number)
             );
             CREATE TABLE IF NOT EXISTS race_stages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 race_id INTEGER NOT NULL,
-                heat_stage_id INTEGER NOT NULL,
+                heat_stage_id INTEGER,
+                distance_stage_id INTEGER,
                 status TEXT NOT NULL DEFAULT 'pending',
                 start_time TEXT, finish_time TEXT,
                 transit_in_time TEXT, transit_out_time TEXT,
                 FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
                 FOREIGN KEY (heat_stage_id) REFERENCES heat_stages(id) ON DELETE CASCADE,
+                FOREIGN KEY (distance_stage_id) REFERENCES distance_stages(id),
                 UNIQUE (race_id, heat_stage_id)
             );
             CREATE TABLE IF NOT EXISTS checkpoints (
@@ -665,6 +756,7 @@ def init_db(path=None):
         _migrate_age_ranges(conn)
         _migrate_lap_types(conn)
         _migrate_comp_triathlon(conn)
+        _migrate_distances_model(conn)
 
         if not conn.execute('SELECT 1 FROM users LIMIT 1').fetchone():
             conn.execute(
@@ -698,31 +790,58 @@ def init_db(path=None):
             CREATE INDEX IF NOT EXISTS idx_category_stage_laps_stage ON category_stage_laps(heat_stage_id);
             CREATE INDEX IF NOT EXISTS idx_comp_stages_comp ON comp_stages(competition_id);
             CREATE INDEX IF NOT EXISTS idx_comp_category_stage_laps_stage ON comp_category_stage_laps(comp_stage_id);
+            CREATE INDEX IF NOT EXISTS idx_distances_comp ON distances(competition_id, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_distance_stages_distance ON distance_stages(distance_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_race_stages_race_dist
+                ON race_stages(race_id, distance_stage_id)
+                WHERE distance_stage_id IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_laps_distance_stage ON laps(distance_stage_id);
 
             -- Совместимость: любой путь создания заезда (в т.ч. судейское табло)
-            -- для триатлона сразу получает laps_total = Σ эффективных кругов этапов.
-            CREATE TRIGGER IF NOT EXISTS trg_races_triathlon_laps
+            -- для триатлона сразу получает laps_total = Σ кругов дистанции категории.
+            DROP TRIGGER IF EXISTS trg_races_triathlon_laps;
+            CREATE TRIGGER trg_races_triathlon_laps
             AFTER INSERT ON races
             WHEN (SELECT kind FROM heats WHERE id = NEW.heat_id) = 'triathlon'
             BEGIN
                 UPDATE races
                    SET laps_total = CASE
-                           WHEN (SELECT COUNT(*) FROM heat_stages WHERE heat_id = NEW.heat_id) > 0
-                           THEN (SELECT COALESCE(SUM(COALESCE(csl.laps, hs.laps_default)), 0)
-                                   FROM heat_stages hs
-                                   LEFT JOIN category_stage_laps csl
-                                     ON csl.heat_stage_id = hs.id
-                                    AND csl.category_id = (SELECT category_id FROM participants WHERE id = NEW.participant_id)
-                                  WHERE hs.heat_id = NEW.heat_id)
+                           WHEN EXISTS (
+                               SELECT 1 FROM distance_stages ds
+                                WHERE ds.distance_id = COALESCE(
+                                    (SELECT c.distance_id FROM categories c
+                                      WHERE c.id = (SELECT p.category_id FROM participants p
+                                                     WHERE p.id = NEW.participant_id)),
+                                    (SELECT d.id FROM distances d
+                                      WHERE d.competition_id = NEW.competition_id
+                                      ORDER BY d.sort_order, d.id LIMIT 1)))
+                           THEN (SELECT COALESCE(SUM(ds.laps), 0) FROM distance_stages ds
+                                  WHERE ds.distance_id = COALESCE(
+                                    (SELECT c.distance_id FROM categories c
+                                      WHERE c.id = (SELECT p.category_id FROM participants p
+                                                     WHERE p.id = NEW.participant_id)),
+                                    (SELECT d.id FROM distances d
+                                      WHERE d.competition_id = NEW.competition_id
+                                      ORDER BY d.sort_order, d.id LIMIT 1)))
                            ELSE NEW.laps_total END,
                        planned_laps = CASE
-                           WHEN (SELECT COUNT(*) FROM heat_stages WHERE heat_id = NEW.heat_id) > 0
-                           THEN (SELECT COALESCE(SUM(COALESCE(csl.laps, hs.laps_default)), 0)
-                                   FROM heat_stages hs
-                                   LEFT JOIN category_stage_laps csl
-                                     ON csl.heat_stage_id = hs.id
-                                    AND csl.category_id = (SELECT category_id FROM participants WHERE id = NEW.participant_id)
-                                  WHERE hs.heat_id = NEW.heat_id)
+                           WHEN EXISTS (
+                               SELECT 1 FROM distance_stages ds
+                                WHERE ds.distance_id = COALESCE(
+                                    (SELECT c.distance_id FROM categories c
+                                      WHERE c.id = (SELECT p.category_id FROM participants p
+                                                     WHERE p.id = NEW.participant_id)),
+                                    (SELECT d.id FROM distances d
+                                      WHERE d.competition_id = NEW.competition_id
+                                      ORDER BY d.sort_order, d.id LIMIT 1)))
+                           THEN (SELECT COALESCE(SUM(ds.laps), 0) FROM distance_stages ds
+                                  WHERE ds.distance_id = COALESCE(
+                                    (SELECT c.distance_id FROM categories c
+                                      WHERE c.id = (SELECT p.category_id FROM participants p
+                                                     WHERE p.id = NEW.participant_id)),
+                                    (SELECT d.id FROM distances d
+                                      WHERE d.competition_id = NEW.competition_id
+                                      ORDER BY d.sort_order, d.id LIMIT 1)))
                            ELSE NEW.planned_laps END
                  WHERE id = NEW.id;
             END;

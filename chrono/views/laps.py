@@ -15,10 +15,13 @@ def _lap_sports_form():
 
 
 def _lap_in_stages(conn, lap_id):
-    """Используется ли круг в этапах-шаблоне соревнования."""
+    """Используется ли круг в этапах дистанций (или legacy-шаблоне)."""
     row = conn.execute(
+        'SELECT COUNT(*) FROM distance_stages WHERE lap_type_id = ?', (lap_id,)).fetchone()
+    used = row[0] if row else 0
+    legacy = conn.execute(
         'SELECT COUNT(*) FROM comp_stages WHERE lap_type_id = ?', (lap_id,)).fetchone()
-    return row[0] if row else 0
+    return used + (legacy[0] if legacy else 0)
 
 
 def _sync_categories(conn, lap):

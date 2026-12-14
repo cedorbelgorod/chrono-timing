@@ -1,55 +1,62 @@
-{# Сводка этапов триатлона при создании старта.
-
-   Этапы и матрица кругов теперь задаются на соревновании (настройки
-   соревнования), а старт получает их копию. Здесь только чтение. #}
+{# Сводка дистанций триатлона при создании старта: старт получает этапы
+   из дистанции категории участника. Здесь только чтение. #}
 {% if comp_kind == 'triathlon' %}
 <div class="ch-tri" id="ch-tri">
     <div class="ch-tri-head">
-        <span class="ch-panel-head">Этапы соревнования</span>
-        <span class="badge badge--info">{{ comp_stages|length }} этап(а)</span>
+        <span class="ch-panel-head">Дистанции соревнования</span>
+        <span class="badge badge--info">{{ comp_distances|length }} вариант(а)</span>
     </div>
     <p class="set-hint">
-        Этапы, их круги, виды и дистанция категорий задаются на странице
-        <a href="{{ url_for('stages_page', cid=competition.id) }}">«Этапы»</a>.
-        Каждый новый старт получает копию шаблона.
+        Именованные варианты дистанции и их этапы задаются на странице
+        <a href="{{ url_for('distances_page', cid=competition.id) }}">«Дистанции»</a>.
+        Категория получает вариант дистанции, старт — набор этапов категории.
     </p>
-    {% if comp_stages %}
-    <div class="tw">
-        <table class="data-table tri-stages">
-            <thead>
-                <tr>
-                    <th>№</th>
-                    <th>Вид</th>
-                    <th>Круг</th>
-                    <th>Длина, км</th>
-                    <th title="Круги по умолчанию для категорий без индивидуальной настройки">Кругов</th>
-                    <th title="Есть ли транзитная зона после этапа">Транзит</th>
-                    <th title="Как стартует этап">Старт этапа</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for s in comp_stages %}
-                <tr>
-                    <td class="num-cell">{{ s.ord }}</td>
-                    <td>{{ s.sport_label }}</td>
-                    <td>{{ s.lap_name or s.label or '—' }}</td>
-                    <td>{{ s.length_km or '—' }}</td>
-                    <td>{{ s.laps_default }}</td>
-                    <td>{{ 'да' if s.transit_after else 'нет' }}</td>
-                    <td>
-                        {% if s.ord == 1 %}
-                            {{ 'Массовый (формат соревнования)' if race_format == 'mass' else 'Раздельный (формат соревнования)' }}
-                        {% else %}
-                            Индивидуально
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+    {% if comp_distances %}
+        {% for d in comp_distances %}
+        <div class="tri-distance">
+            <div class="tri-distance-head"><b>{{ d.name }}</b></div>
+            {% if d.stages %}
+            <div class="tw">
+                <table class="data-table tri-stages">
+                    <thead>
+                        <tr>
+                            <th>№</th>
+                            <th>Вид</th>
+                            <th>Круг</th>
+                            <th>Длина, км</th>
+                            <th title="Число кругов этапа">Кругов</th>
+                            <th title="Есть ли транзитная зона после этапа">Транзит</th>
+                            <th title="Как стартует этап">Старт этапа</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in d.stages %}
+                        <tr>
+                            <td class="num-cell">{{ s.ord }}</td>
+                            <td>{{ s.sport_label }}</td>
+                            <td>{{ s.lap_name or '—' }}</td>
+                            <td>{{ s.length_km or '—' }}</td>
+                            <td>{{ s.laps }}</td>
+                            <td>{{ 'да' if s.transit_after else 'нет' }}</td>
+                            <td>
+                                {% if s.ord == 1 %}
+                                    {{ 'Массовый (формат соревнования)' if race_format == 'mass' else 'Раздельный (формат соревнования)' }}
+                                {% else %}
+                                    Индивидуально
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="ch-empty" style="padding:6px 0">Этапы дистанции не заданы.</div>
+            {% endif %}
+        </div>
+        {% endfor %}
     {% else %}
-    <div class="ch-empty" style="padding:12px 0">Этапы триатлона на соревновании не заданы.</div>
+    <div class="ch-empty" style="padding:12px 0">Дистанции триатлона на соревновании не заданы.</div>
     {% endif %}
 </div>
 {% endif %}

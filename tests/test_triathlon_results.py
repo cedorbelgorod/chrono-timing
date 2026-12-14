@@ -37,17 +37,24 @@ class TriathlonResultsTest(ChronoTestCase):
                 "UPDATE heats SET kind = 'triathlon', transit_mode = ?, auto_next_start = 0, "
                 "status = 'finished', started_at = ?, finished_at = ? WHERE id = ?",
                 (transit, _iso('10:00:00'), _iso('10:36:40'), hid))
-            for ord_, sport, laps, transit_after, start_mode in (
-                    (1, 'run', 1, 1, 'individual'),
-                    (2, 'bike', 1, 1, 'individual'),
-                    (3, 'run', 1, 0, 'individual')):
+            distance_id = self.conn.execute(
+                'INSERT INTO distances (competition_id, name, sort_order) VALUES (?, ?, 0)',
+                (self.comp['id'], 'Дистанция 1')).lastrowid
+            for ord_, sport, laps, transit_after in (
+                    (1, 'run', 1, 1),
+                    (2, 'bike', 1, 1),
+                    (3, 'run', 1, 0)):
                 self.conn.execute(
-                    'INSERT INTO heat_stages (heat_id, ord, sport, laps_default, '
-                    'transit_after, start_mode) VALUES (?, ?, ?, ?, ?, ?)',
-                    (hid, ord_, sport, laps, transit_after, start_mode))
+                    'INSERT INTO distance_stages (distance_id, ord, sport, laps, transit_after) '
+                    'VALUES (?, ?, ?, ?, ?)',
+                    (distance_id, ord_, sport, laps, transit_after))
+            self.conn.execute(
+                'UPDATE categories SET distance_id = ? WHERE id IN (?, ?)',
+                (distance_id, cat_a, cat_b))
         self.add_to_heat(hid, [p1, p2, p3, p4])
         stage_ids = [r['id'] for r in self.conn.execute(
-            'SELECT id FROM heat_stages WHERE heat_id = ? ORDER BY ord', (hid,)).fetchall()]
+            'SELECT id FROM distance_stages WHERE distance_id = ? ORDER BY ord',
+            (distance_id,)).fetchall()]
 
         def add_race(pid, status, finish):
             with self.conn:
@@ -88,7 +95,7 @@ class TriathlonResultsTest(ChronoTestCase):
             for race_id, stage_rows in specs.items():
                 for stage_id, (status, start, finish, tin, tout) in zip(stage_ids, stage_rows):
                     self.conn.execute(
-                        'INSERT INTO race_stages (race_id, heat_stage_id, status, start_time, '
+                        'INSERT INTO race_stages (race_id, distance_stage_id, status, start_time, '
                         'finish_time, transit_in_time, transit_out_time) '
                         'VALUES (?, ?, ?, ?, ?, ?, ?)',
                         (race_id, stage_id, status,
@@ -263,11 +270,15 @@ class TriathlonResultsTest(ChronoTestCase):
                 "UPDATE heats SET kind = 'triathlon', transit_mode = 'record', "
                 "status = 'running', started_at = ? WHERE id = ?",
                 (_iso('10:00:00'), hid))
+            distance_id = self.conn.execute(
+                'INSERT INTO distances (competition_id, name, sort_order) VALUES (?, ?, 0)',
+                (self.comp['id'], 'Дистанция 1')).lastrowid
             for ord_, sport, ta in ((1, 'run', 1), (2, 'bike', 0)):
                 self.conn.execute(
-                    'INSERT INTO heat_stages (heat_id, ord, sport, laps_default, '
-                    'transit_after, start_mode) VALUES (?, ?, ?, 1, ?, \'individual\')',
-                    (hid, ord_, sport, ta))
+                    'INSERT INTO distance_stages (distance_id, ord, sport, laps, transit_after) '
+                    'VALUES (?, ?, ?, 1, ?)', (distance_id, ord_, sport, ta))
+            self.conn.execute('UPDATE categories SET distance_id = ? WHERE id = ?',
+                              (distance_id, cat))
         self.add_to_heat(hid, [p1, p2])
         start1 = (datetime.now() - timedelta(seconds=120)).replace(microsecond=0)
         start2 = (datetime.now() - timedelta(seconds=300)).replace(microsecond=0)
@@ -281,21 +292,22 @@ class TriathlonResultsTest(ChronoTestCase):
                 "planned_laps, start_time, status) VALUES (?, ?, ?, 2, 2, ?, 'running')",
                 (p2, self.comp['id'], hid, start2.isoformat())).lastrowid
             stage_ids = [r['id'] for r in self.conn.execute(
-                'SELECT id FROM heat_stages WHERE heat_id = ? ORDER BY ord', (hid,)).fetchall()]
+                'SELECT id FROM distance_stages WHERE distance_id = ? ORDER BY ord',
+                (distance_id,)).fetchall()]
             self.conn.execute(
-                'INSERT INTO race_stages (race_id, heat_stage_id, status, start_time) '
+                'INSERT INTO race_stages (race_id, distance_stage_id, status, start_time) '
                 "VALUES (?, ?, 'running', ?)", (r1, stage_ids[0], start1.isoformat()))
             self.conn.execute(
-                'INSERT INTO race_stages (race_id, heat_stage_id, status, start_time) '
+                'INSERT INTO race_stages (race_id, distance_stage_id, status, start_time) '
                 "VALUES (?, ?, 'pending', NULL)", (r1, stage_ids[1]))
             self.conn.execute(
-                'INSERT INTO race_stages (race_id, heat_stage_id, status, start_time, '
+                'INSERT INTO race_stages (race_id, distance_stage_id, status, start_time, '
                 "finish_time, transit_in_time) VALUES (?, ?, 'finished', ?, ?, ?)",
                 (r2, stage_ids[0], start2.isoformat(),
                  (start2 + timedelta(seconds=280)).isoformat(),
                  (start2 + timedelta(seconds=280)).isoformat()))
             self.conn.execute(
-                'INSERT INTO race_stages (race_id, heat_stage_id, status) '
+                'INSERT INTO race_stages (race_id, distance_stage_id, status) '
                 "VALUES (?, ?, 'pending')", (r2, stage_ids[1]))
         html = self.client.get('/finish-screen/data?cid=%s' % self.comp['id']).get_data(as_text=True)
         self.assertIn('Этап 1/2', html)
@@ -320,7 +332,7 @@ class TriathlonResultsTest(ChronoTestCase):
         with self.conn:
             self.conn.execute(
                 'UPDATE race_stages SET transit_out_time = ? '
-                'WHERE race_id = ? AND heat_stage_id = ?',
+                'WHERE race_id = ? AND distance_stage_id = ?',
                 (_iso('10:12:00'), data['races'][0], data['stage_ids'][0]))
         second_html = anon.get(url).get_data(as_text=True)
         self.assertIn('37:20', second_html)
@@ -334,7 +346,7 @@ class TriathlonResultsTest(ChronoTestCase):
         with self.conn:
             self.conn.execute(
                 'UPDATE race_stages SET transit_out_time = ? '
-                'WHERE race_id = ? AND heat_stage_id = ?',
+                'WHERE race_id = ? AND distance_stage_id = ?',
                 (_iso('10:11:30'), data['races'][0], data['stage_ids'][0]))
         chart2 = self.client.get('/results/chart?cid=%s&target=heat:%s'
                                  % (self.comp['id'], data['hid'])).get_json()

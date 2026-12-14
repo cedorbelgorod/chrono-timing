@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ф2 триатлона: жизненный цикл этапов, транзит, старты этапов, DNF/DNS, single."""
+"""Ф2 триатлона: жизненный цикл этапов (по дистанции категории), транзит, single."""
 from tests.support import ChronoTestCase
 
 from chrono.manual_helpers import _get_manual_data
@@ -12,6 +12,20 @@ class TriathlonTimingTest(ChronoTestCase):
         self.login_admin()
 
     # ---------- помощники ----------
+    def _create_distance(self, name, stages, cat_id=None):
+        with self.conn:
+            did = self.conn.execute(
+                'INSERT INTO distances (competition_id, name, sort_order) VALUES (?, ?, 0)',
+                (self.comp['id'], name)).lastrowid
+            for ord_, sport, laps, transit_after in stages:
+                self.conn.execute(
+                    'INSERT INTO distance_stages (distance_id, ord, sport, laps, transit_after) '
+                    'VALUES (?, ?, ?, ?, ?)', (did, ord_, sport, laps, transit_after))
+            if cat_id is not None:
+                self.conn.execute('UPDATE categories SET distance_id = ? WHERE id = ?',
+                                  (did, cat_id))
+        return did
+
     def _make_heat(self, stages, fmt='mass', transit='record', auto=0,
                    cat_name='Общая', cat_laps=9, heat_number=1,
                    participants=((1, 'Первый Участник'), (2, 'Второй Участник'))):
@@ -24,23 +38,25 @@ class TriathlonTimingTest(ChronoTestCase):
             self.conn.execute(
                 "UPDATE heats SET kind = 'triathlon', transit_mode = ?, auto_next_start = ? "
                 'WHERE id = ?', (transit, auto, hid))
-            for ort, sport, laps, transit_after, start_mode in stages:
-                self.conn.execute(
-                    'INSERT INTO heat_stages (heat_id, ord, sport, laps_default, '
-                    'transit_after, start_mode) VALUES (?, ?, ?, ?, ?, ?)',
-                    (hid, ort, sport, laps, transit_after, start_mode))
+        self._create_distance('Дистанция %s-%s' % (heat_number, cat_name), stages, cat)
         self.add_to_heat(hid, pids)
         return hid, cat, pids
 
     def _stage_ids(self, hid):
         return [r['id'] for r in self.conn.execute(
-            'SELECT id FROM heat_stages WHERE heat_id = ? ORDER BY ord', (hid,)).fetchall()]
+            'SELECT DISTINCT ds.id FROM distance_stages ds '
+            'WHERE ds.distance_id IN ('
+            '  SELECT c.distance_id FROM heat_participants hp '
+            '  JOIN participants p ON p.id = hp.participant_id '
+            '  JOIN categories c ON c.id = p.category_id '
+            '  WHERE hp.heat_id = ? AND c.distance_id IS NOT NULL) '
+            'ORDER BY ds.ord, ds.id', (hid,)).fetchall()]
 
     def _race_stages(self, rid):
         return self.conn.execute(
-            'SELECT rs.*, hs.ord FROM race_stages rs '
-            'JOIN heat_stages hs ON hs.id = rs.heat_stage_id '
-            'WHERE rs.race_id = ? ORDER BY hs.ord', (rid,)).fetchall()
+            'SELECT rs.*, ds.ord FROM race_stages rs '
+            'JOIN distance_stages ds ON ds.id = rs.distance_stage_id '
+            'WHERE rs.race_id = ? ORDER BY ds.ord', (rid,)).fetchall()
 
     def _start_heat(self, hid):
         resp = self.client.post('/heats/%s/start' % hid)
@@ -58,7 +74,7 @@ class TriathlonTimingTest(ChronoTestCase):
     # ---------- старт ----------
     def test_mass_start_creates_race_stages(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 3, 1, 'individual'), (2, 'bike', 2, 1, 'individual')],
+            stages=[(1, 'run', 3, 1), (2, 'bike', 2, 1)],
             fmt='mass', transit='skip')
         self._start_heat(hid)
         races = self.conn.execute(
@@ -72,11 +88,14 @@ class TriathlonTimingTest(ChronoTestCase):
             self.assertEqual(rows[1]['status'], 'pending')
             self.assertIsNone(rows[1]['start_time'])
             self.assertIsNone(rows[1]['finish_time'])
+        # новые tri-старты не создают legacy heat_stages
+        self.assertEqual(self.conn.execute(
+            'SELECT COUNT(*) FROM heat_stages WHERE heat_id = ?', (hid,)).fetchone()[0], 0)
 
     def test_itt_board_start_creates_stage_and_dns_stages(self):
         self.set_format('itt')
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 1, 'individual')],
+            stages=[(1, 'run', 1, 1), (2, 'bike', 1, 1)],
             fmt='itt', transit='skip')
         self.board('begin')
         self.assertEqual(self.heat(hid)['status'], 'running')
@@ -103,28 +122,30 @@ class TriathlonTimingTest(ChronoTestCase):
         self.assertEqual([r['status'] for r in rows2], ['dns', 'dns'])
 
     # ---------- круги ----------
-    def test_laps_write_stage_id_and_count_by_stage(self):
+    def test_laps_write_distance_stage_id_and_count_by_stage(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 2, 1, 'individual'), (2, 'bike', 1, 0, 'individual')],
+            stages=[(1, 'run', 2, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='skip')
         self._start_heat(hid)
         race = self.race_row(pids[0])
-        hs1, hs2 = self._stage_ids(hid)
+        stage_ids = self._stage_ids(hid)
+        ds1, ds2 = stage_ids
 
         res = self.lap(1)
         self.assertTrue(res['ok'], res)
         self.assertFalse(res['is_finish'])
         row = self.conn.execute(
-            'SELECT stage_id, lap_number FROM laps WHERE race_id = ? ORDER BY lap_number',
-            (race['id'],)).fetchone()
-        self.assertEqual(row['stage_id'], hs1)
+            'SELECT distance_stage_id, stage_id, lap_number FROM laps '
+            'WHERE race_id = ? ORDER BY lap_number', (race['id'],)).fetchone()
+        self.assertEqual(row['distance_stage_id'], ds1)
+        self.assertIsNone(row['stage_id'])
         self.assertEqual(row['lap_number'], 1)
 
         res = self.lap(1)
         self.assertTrue(res['ok'], res)
         self.assertEqual(self.conn.execute(
-            'SELECT COUNT(*) FROM laps WHERE race_id = ? AND stage_id = ?',
-            (race['id'], hs1)).fetchone()[0], 2)
+            'SELECT COUNT(*) FROM laps WHERE race_id = ? AND distance_stage_id = ?',
+            (race['id'], ds1)).fetchone()[0], 2)
         # третий круг этапа не принимается: этап завершает судья кнопкой
         res = self.lap(1)
         self.assertFalse(res['ok'])
@@ -144,7 +165,7 @@ class TriathlonTimingTest(ChronoTestCase):
     # ---------- транзит record ----------
     def test_finish_stage_and_record_transit(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 0, 'individual')],
+            stages=[(1, 'run', 1, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='record', auto=0)
         self._start_heat(hid)
         race = self.race_row(pids[0])
@@ -174,7 +195,6 @@ class TriathlonTimingTest(ChronoTestCase):
         self.assertFalse(res['ok'])
         self.assertIn('Нет запущенного этапа', res['message'])
 
-        # данные для Ф3: этапы с временами/транзитами
         row = self.conn.execute(
             'SELECT r.*, p.category_id, h.kind, h.transit_mode, h.auto_next_start, '
             '       h.min_lap_time FROM races r '
@@ -198,11 +218,9 @@ class TriathlonTimingTest(ChronoTestCase):
         self.assertEqual(rows[1]['start_time'], rows[0]['transit_out_time'])
         self.assertFalse(self._race_stages(rid)[1]['transit_out_time'])
 
-        # повторный выход из транзита невозможен
         res = self._transit_out(rid)
         self.assertFalse(res['ok'])
 
-        # финиш последнего этапа → заезд ok
         res = self._finish(rid)
         self.assertTrue(res['ok'], res)
         self.assertTrue(res['race_finished'])
@@ -216,7 +234,7 @@ class TriathlonTimingTest(ChronoTestCase):
     # ---------- транзит skip ----------
     def test_skip_auto_next_start_off_waits_for_stage_start(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 0, 'individual')],
+            stages=[(1, 'run', 1, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='skip', auto=0)
         self._start_heat(hid)
         race = self.race_row(pids[0])
@@ -234,13 +252,12 @@ class TriathlonTimingTest(ChronoTestCase):
         rows = self._race_stages(rid)
         self.assertEqual(rows[1]['status'], 'running')
         self.assertIsNotNone(rows[1]['start_time'])
-        # повторный старт уже идущего этапа запрещён
         res = self._stage_start(rid)
         self.assertFalse(res['ok'])
 
     def test_skip_auto_next_start_on_starts_next_immediately(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 0, 'individual')],
+            stages=[(1, 'run', 1, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='skip', auto=1)
         self._start_heat(hid)
         race = self.race_row(pids[0])
@@ -254,10 +271,8 @@ class TriathlonTimingTest(ChronoTestCase):
 
     # ---------- массовый старт этапа 2+ запрещён ----------
     def test_mass_stage_start_forbidden_for_stage_two_and_later(self):
-        # Даже legacy-этап 2 с start_mode='mass' не запускается общим стартом:
-        # этапы 2+ всегда индивидуальные.
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 0, 'mass')],
+            stages=[(1, 'run', 1, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='skip', auto=0)
         self._start_heat(hid)
         races = self.conn.execute(
@@ -265,43 +280,20 @@ class TriathlonTimingTest(ChronoTestCase):
         for race in races:
             res = self._finish(race['id'])
             self.assertTrue(res['ok'], res)
-        hs1, hs2 = self._stage_ids(hid)
+        ds1, ds2 = self._stage_ids(hid)
         self.assertTrue(all(r['status'] == 'pending' for race in races
                             for r in self._race_stages(race['id']) if r['ord'] == 2))
 
-        # не массовый этап общим стартом не запускается
         res = self.client.post('/manual/stage/mass_start', data={
             'competition_id': str(self.comp['id']), 'heat_id': str(hid),
-            'stage_id': str(hs1)}).get_json()
-        self.assertFalse(res['ok'])
-
-        # mass для этапа 2+ запрещён
-        res = self.client.post('/manual/stage/mass_start', data={
-            'competition_id': str(self.comp['id']), 'heat_id': str(hid),
-            'stage_id': str(hs2)}).get_json()
+            'stage_id': str(ds2)}).get_json()
         self.assertFalse(res['ok'])
         self.assertIn('запрещён', res['message'].lower())
-
-        # legacy-этап 2 с mass ведёт себя как индивидуальный: при auto=1
-        # стартует по финишу предыдущего этапа
-        hid2, cat2, pids2 = self._make_heat(
-            stages=[(1, 'run', 1, 0, 'individual'), (2, 'bike', 1, 0, 'mass')],
-            fmt='mass', transit='skip', auto=1, heat_number=2,
-            cat_name='Общая 2',
-            participants=((3, 'Третий Участник'), (4, 'Четвёртый Участник')))
-        self._start_heat(hid2)
-        race = self.race_row(pids2[0])
-        res = self._finish(race['id'])
-        self.assertTrue(res['ok'], res)
-        self.assertTrue(res['started_next'])
-        rows = self._race_stages(race['id'])
-        self.assertEqual(rows[1]['status'], 'running')
 
     # ---------- DNF ----------
     def test_stage_dnf_marks_overall_dnf_and_keeps_finished(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 0, 'individual'), (2, 'bike', 1, 0, 'individual'),
-                    (3, 'run', 1, 0, 'individual')],
+            stages=[(1, 'run', 1, 0), (2, 'bike', 1, 0), (3, 'run', 1, 0)],
             fmt='mass', transit='skip', auto=1)
         self._start_heat(hid)
         race = self.race_row(pids[0])
@@ -321,7 +313,7 @@ class TriathlonTimingTest(ChronoTestCase):
     # ---------- UI ----------
     def test_manual_ui_shows_stage_and_transit_panel(self):
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 2, 1, 'individual'), (2, 'bike', 1, 0, 'individual')],
+            stages=[(1, 'run', 2, 1), (2, 'bike', 1, 0)],
             fmt='mass', transit='record', auto=0)
         self._start_heat(hid)
         race = self.race_row(pids[0])
@@ -350,8 +342,10 @@ class TriathlonTimingTest(ChronoTestCase):
 
         self.assertTrue(self.lap(1)['ok'])
         lap = self.conn.execute(
-            'SELECT stage_id FROM laps WHERE race_id = ?', (race['id'],)).fetchone()
+            'SELECT stage_id, distance_stage_id FROM laps WHERE race_id = ?',
+            (race['id'],)).fetchone()
         self.assertIsNone(lap['stage_id'])
+        self.assertIsNone(lap['distance_stage_id'])
         res = self.lap(1)
         self.assertTrue(res['ok'])
         self.assertTrue(res['is_finish'])

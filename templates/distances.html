@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% block title %}Дистанции — {{ competition.name }}{% endblock %}
+{% block content %}
+{% set comp_nav_active = 'distances' %}
+<div class="page-head">
+    <div class="page-head-text">
+        <h2>Дистанции <small>— {{ competition.name }}</small></h2>
+        <p class="page-intro">Именованные варианты дистанции: набор этапов (круг, вид, число кругов, транзит).
+            Категория получает вариант дистанции целиком.</p>
+    </div>
+</div>
+{% include '_competition_nav.html' %}
+
+<section class="card">
+    <div class="card-head"><h3>Новая дистанция</h3></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('distances_page', cid=competition.id) }}"
+              class="dist-add-form">
+            <input type="hidden" name="action" value="create">
+            <input type="text" name="name" placeholder="Например, «Женщины любители»"
+                   required style="min-width:240px">
+            <button type="submit" class="btn btn-primary">Добавить дистанцию</button>
+        </form>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head"><h3>Дистанции соревнования</h3></div>
+    <div class="card-body">
+        {% if distances %}
+        <div class="dist-list">
+            {% for d in distances %}
+            <form method="post" action="{{ url_for('distances_page', cid=competition.id) }}"
+                  class="dist-item {{ 'is-selected' if selected and selected.id == d.id }}">
+                <input type="hidden" name="distance_id" value="{{ d.id }}">
+                <div class="dist-item-main">
+                    <span class="dist-seq">{{ loop.index }}</span>
+                    <input type="text" name="name" value="{{ d.name }}" required
+                           class="dist-name" title="Название дистанции">
+                    <input type="number" name="sort_order" value="{{ d.sort_order }}"
+                           class="dist-order" title="Порядок в списке">
+                    <a class="btn btn-sm btn-ghost"
+                       href="{{ url_for('distances_page', cid=competition.id, distance=d.id) }}">Этапы</a>
+                    <button type="submit" name="action" value="update" class="btn btn-sm btn-primary">Сохранить</button>
+                    <button type="submit" name="action" value="move_up" class="btn btn-sm btn-ghost"
+                            title="Выше">↑</button>
+                    <button type="submit" name="action" value="move_down" class="btn btn-sm btn-ghost"
+                            title="Ниже">↓</button>
+                    <button type="submit" name="action" value="delete" class="btn btn-sm btn-ghost dist-del"
+                            onclick="return confirm('Удалить дистанцию?');">Удалить</button>
+                </div>
+                <div class="dist-summary">
+                    {% if d.stages %}
+                        {% for s in d.stages %}
+                        <span class="dist-chip">Э{{ s.ord }}: {{ s.sport_label }}{% if s.lap_name %} · {{ s.lap_name }}{% endif %}
+                            × {{ s.laps }}{% if s.transit_after %} · T{% endif %}</span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="set-hint">Этапы не заданы</span>
+                    {% endif %}
+                </div>
+            </form>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty">Дистанций пока нет. Добавьте первую — например, «Мужчины» или «Эстафеты».</div>
+        {% endif %}
+    </div>
+</section>
+
+{% if selected %}
+<section class="card" id="distance-editor">
+    <div class="card-head">
+        <h3>Этапы дистанции «{{ selected.name }}»</h3>
+    </div>
+    <div class="card-body">
+        {% if not laps %}
+        <div class="empty">Сначала добавьте круг на странице
+            <a href="{{ url_for('laps_list', cid=competition.id) }}">«Круги»</a> —
+            этап дистанции собирается из круга.</div>
+        {% else %}
+        <form method="post" action="{{ url_for('distances_page', cid=competition.id) }}" id="distance-stages-form">
+            <input type="hidden" name="action" value="save_stages">
+            <input type="hidden" name="distance_id" value="{{ selected.id }}">
+            <div class="stages-tools">
+                <label class="set-inline">
+                    <span>Количество этапов</span>
+                    <select name="stage_count" id="stage-count">
+                        {% for n in range(min_stages, max_stages + 1) %}
+                        <option value="{{ n }}" {{ 'selected' if stage_count == n }}>{{ n }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <span class="set-hint">
+                    Этапы 2+ всегда стартуют индивидуально. Вид этапа ограничен видами круга.
+                </span>
+            </div>
+
+            <div class="tw">
+                <table class="data-table stages-table">
+                    <thead>
+                        <tr>
+                            <th>№</th>
+                            <th>Круг</th>
+                            <th>Вид</th>
+                            <th>Кругов</th>
+                            <th title="Есть ли транзитная зона после этапа">Транзит после</th>
+                            <th aria-label="Порядок">Порядок</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stages-body">
+                        {% for row in stage_rows %}
+                        {% set n = row.n %}
+                        <tr data-stage-row="{{ n }}" {% if n > stage_count %}hidden{% endif %}>
+                            <td class="num-cell stage-pos">{{ row.order }}</td>
+                            <td>
+                                <select name="stage{{ n }}_lap_type_id" class="stage-lap" data-stage-lap="{{ n }}">
+                                    {% for lap in laps %}
+                                    <option value="{{ lap.id }}"
+                                            data-sports="{{ lap.sports or '' }}"
+                                            {{ 'selected' if row.lap_type_id|string == lap.id|string }}>
+                                        {{ lap.name }}{% if lap.length_km %} · {{ lap.length_km }} км{% endif %}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select name="stage{{ n }}_sport" class="stage-sport" data-stage-sport="{{ n }}">
+                                    {% for sp in sport_options %}
+                                    <option value="{{ sp.value }}" {{ 'selected' if row.sport == sp.value }}>{{ sp.label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" name="stage{{ n }}_laps" min="1" step="1"
+                                       value="{{ row.laps }}" class="stage-num">
+                            </td>
+                            <td>
+                                <input type="checkbox" name="stage{{ n }}_transit_after" value="1"
+                                       {% if row.transit_after %}checked{% endif %}>
+                            </td>
+                            <td class="td-act">
+                                <input type="hidden" name="stage{{ n }}_order" value="{{ row.order }}">
+                                <button type="button" class="btn btn-sm btn-ghost stage-up"
+                                        data-stage-up="{{ n }}" title="Выше" aria-label="Этап выше">↑</button>
+                                <button type="button" class="btn btn-sm btn-ghost stage-down"
+                                        data-stage-down="{{ n }}" title="Ниже" aria-label="Этап ниже">↓</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="set-form">
+                <button type="submit" class="btn btn-primary">Сохранить этапы</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+<style>
+.dist-add-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.dist-add-form input, .dist-name, .dist-order {
+    padding: 7px 9px; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); font-size: 14px;
+    background: var(--surface); color: var(--text);
+}
+.dist-list { display: flex; flex-direction: column; gap: 10px; }
+.dist-item {
+    border: 1px solid var(--border, #e5e7eb); border-radius: 10px;
+    padding: 10px 12px; background: var(--surface, #fff);
+}
+.dist-item.is-selected { border-color: var(--primary, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
+.dist-item-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dist-seq {
+    width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 6px; background: var(--row-border, #f1f5f9); font-size: 12px; font-weight: 700;
+}
+.dist-name { flex: 1 1 220px; min-width: 180px; font-weight: 600; }
+.dist-order { width: 68px; text-align: center; }
+.dist-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dist-chip {
+    font-size: 12px; padding: 2px 7px; border-radius: 6px;
+    background: var(--primary-soft, #eff6ff); color: var(--primary-hover, #1d4ed8);
+}
+.stages-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 10px; }
+.stages-table select, .stages-table input[type=number] {
+    padding: 6px 8px; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); font-size: 14px;
+    background: var(--surface); color: var(--text);
+}
+.stages-table .stage-num { width: 80px; text-align: center; }
+.stages-table .td-act { white-space: nowrap; }
+.stages-table .stage-pos { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+    .stages-tools { align-items: flex-start; flex-direction: column; }
+}
+</style>
+
+<script>
+(function () {
+    var form = document.getElementById('distance-stages-form');
+    if (!form) return;
+    var countSel = document.getElementById('stage-count');
+    var body = document.getElementById('stages-body');
+    var rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-stage-row]'));
+
+    function visibleRows() {
+        return rows.filter(function (row) { return !row.hidden; });
+    }
+
+    function allowedSports(lapSelect) {
+        var opt = lapSelect.options[lapSelect.selectedIndex];
+        var raw = (opt && opt.dataset.sports) || '';
+        return raw ? raw.split(',').filter(Boolean) : null;
+    }
+
+    function syncSports(row) {
+        var lapSelect = row.querySelector('.stage-lap');
+        var sportSelect = row.querySelector('.stage-sport');
+        if (!lapSelect || !sportSelect) return;
+        var allowed = allowedSports(lapSelect);
+        var firstVisible = null;
+        Array.prototype.forEach.call(sportSelect.options, function (opt) {
+            var ok = !allowed || allowed.indexOf(opt.value) !== -1;
+            opt.hidden = !ok;
+            opt.disabled = !ok;
+            if (ok && firstVisible === null) firstVisible = opt;
+        });
+        var current = sportSelect.options[sportSelect.selectedIndex];
+        if (!current || current.disabled) {
+            if (firstVisible) sportSelect.value = firstVisible.value;
+        }
+    }
+
+    function updateOrderLabels() {
+        visibleRows().forEach(function (row) {
+            var order = row.querySelector('input[name$="_order"]').value;
+            var pos = row.querySelector('.stage-pos');
+            if (pos) pos.textContent = order;
+        });
+    }
+
+    function syncCount() {
+        var n = parseInt(countSel.value, 10) || 2;
+        rows.forEach(function (row) {
+            row.hidden = parseInt(row.dataset.stageRow, 10) > n;
+            if (!row.hidden) syncSports(row);
+        });
+        updateOrderLabels();
+    }
+
+    form.querySelectorAll('.stage-lap').forEach(function (sel) {
+        sel.addEventListener('change', function () { syncSports(sel.closest('tr')); });
+    });
+
+    body.addEventListener('click', function (e) {
+        var up = e.target.closest('[data-stage-up]');
+        var down = e.target.closest('[data-stage-down]');
+        if (!up && !down) return;
+        var row = e.target.closest('tr[data-stage-row]');
+        var list = visibleRows();
+        var idx = list.indexOf(row);
+        var other = list[idx + (up ? -1 : 1)];
+        if (!other) return;
+        var a = row.querySelector('input[name$="_order"]');
+        var b = other.querySelector('input[name$="_order"]');
+        var tmp = a.value; a.value = b.value; b.value = tmp;
+        updateOrderLabels();
+    });
+
+    countSel.addEventListener('change', syncCount);
+    syncCount();
+})();
+</script>
+{% endblock %}

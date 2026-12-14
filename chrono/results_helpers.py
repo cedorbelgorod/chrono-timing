@@ -147,11 +147,36 @@ def _build_chart_data(conn, details, info):
                 for item in (block.get('rows') or [])
                 if (item.get('race') or {}).get('id') is not None]
     splits_map = _load_splits_by_race(conn, race_ids) if checkpoints else {}
-    tri_points = None
-    tri_labels = None
+    global_tri_labels = None
+
+    def _distance_defs(distance_id):
+        if not distance_id:
+            return []
+        try:
+            return conn.execute(
+                'SELECT ord, transit_after FROM distance_stages '
+                'WHERE distance_id = ? ORDER BY ord, id', (distance_id,)).fetchall()
+        except Exception:
+            return []
+
+    def _points_for(defs, transit_mode):
+        points = []
+        for d in defs:
+            try:
+                ord_ = int(d['ord'] or 0)
+            except (TypeError, ValueError):
+                continue
+            points.append(('stage', ord_, f'Э{ord_}'))
+            if transit_mode == 'record' and d['transit_after']:
+                points.append(('transit', ord_, f'T{ord_}'))
+        return points
+
     for block in details or []:
         rows = []
         block_has_tri = False
+        block_labels = None
+        block_deds = _distance_defs(
+            (block.get('category') or {}).get('distance_id'))
         for item in block.get('rows') or []:
             race = item.get('race') or {}
             laps = race.get('laps') or []
@@ -159,17 +184,15 @@ def _build_chart_data(conn, details, info):
             if is_tri:
                 block_has_tri = True
                 tri_mode = race.get('transit_mode') or 'skip'
-                if tri_points is None:
-                    tri_points = []
-                    for st in race.get('stages') or []:
-                        try:
-                            ord_ = int(st.get('ord') or 0)
-                        except (TypeError, ValueError):
-                            continue
-                        tri_points.append(('stage', ord_, f'Э{ord_}'))
-                        if tri_mode == 'record' and st.get('transit_after'):
-                            tri_points.append(('transit', ord_, f'T{ord_}'))
-                    tri_labels = [p[2] for p in tri_points]
+                defs = block_deds or [
+                    {'ord': st.get('ord'), 'transit_after': st.get('transit_after')}
+                    for st in (race.get('stages') or [])]
+                tri_points = _points_for(defs, tri_mode)
+                labels = [p[2] for p in tri_points]
+                if block_labels is None:
+                    block_labels = labels
+                if global_tri_labels is None or len(labels) > len(global_tri_labels):
+                    global_tri_labels = labels
                 by_ord = {}
                 for st in race.get('stages') or []:
                     try:
@@ -232,22 +255,25 @@ def _build_chart_data(conn, details, info):
                 hidden_rows += len(rows) - max_series
                 rows = rows[:max_series]
             cat = block.get('category') or {}
-            if block_has_tri and tri_labels:
-                laps_count = len(tri_labels)
+            if block_has_tri and block_labels:
+                laps_count = len(block_labels)
             else:
                 laps_count = int(block.get('laps_total') or max(len(r['split']) for r in rows))
-            categories.append({
+            cat_item = {
                 'name': cat.get('name') or 'Без категории',
                 'laps': laps_count,
                 'rows': rows,
-            })
+            }
+            if block_has_tri and block_labels:
+                cat_item['stage_labels'] = block_labels
+            categories.append(cat_item)
     title = heat.get('name') or (f"Старт №{heat.get('heat_number')}" if heat.get('heat_number') else 'Старт')
     result = {'title': title, 'mode': (info or {}).get('mode', ''), 'checkpoints': checkpoints,
               'categories': categories, 'hidden_rows': hidden_rows}
     # Дополнительные поля только для триатлона: single-JSON остаётся прежним.
-    if tri_labels:
+    if global_tri_labels:
         result['triathlon'] = True
-        result['stage_labels'] = tri_labels
+        result['stage_labels'] = global_tri_labels
     return result
 
 
@@ -333,7 +359,7 @@ def _stage_signature(conn, target):
     """Отпечаток вида старта и этапов/транзитов для ключа кэша.
 
     Файловый mtime может совпасть у нескольких правок подряд, поэтому
-    отдельно хэшируем kind/transit_mode и строки heat_stages/race_stages:
+    отдельно хэшируем kind/transit_mode и строки distance_stages/race_stages:
     правка этапа или транзита сразу меняет ключ готового старта.
     """
     try:
@@ -351,12 +377,15 @@ def _stage_signature(conn, target):
         base = [tuple(heat) if heat is not None else ()]
         if heat is not None and (heat['kind'] or 'single') == 'triathlon':
             stages = conn.execute(
-                'SELECT id, ord, sport, COALESCE(label, \'\'), laps_default, '
-                '       transit_after, start_mode FROM heat_stages '
-                'WHERE heat_id = ? ORDER BY id', (hid,)).fetchall()
+                'SELECT ds.id, ds.ord, ds.sport, ds.laps, ds.transit_after, '
+                '       COALESCE(lt.name, \'\') '
+                'FROM distance_stages ds JOIN distances d ON d.id = ds.distance_id '
+                'LEFT JOIN lap_types lt ON lt.id = ds.lap_type_id '
+                'WHERE d.competition_id = (SELECT competition_id FROM heats WHERE id = ?) '
+                'ORDER BY ds.id', (hid,)).fetchall()
             base.append([tuple(r) for r in stages])
             race_stages = conn.execute(
-                'SELECT rs.id, rs.heat_stage_id, rs.status, '
+                'SELECT rs.id, rs.distance_stage_id, rs.status, '
                 '       COALESCE(rs.start_time, \'\'), COALESCE(rs.finish_time, \'\'), '
                 '       COALESCE(rs.transit_in_time, \'\'), COALESCE(rs.transit_out_time, \'\') '
                 'FROM race_stages rs JOIN races r ON r.id = rs.race_id '
@@ -543,10 +572,17 @@ def _build_protocol(conn, cid):
                      'route_length': None, 'hd': None, 'ms': None, 'ts': None})
     blocks = []
     penalties_map, _ = _load_penalties_by_comp(conn, cid)
+    comp_row = conn.execute('SELECT kind FROM competitions WHERE id = ?', (cid,)).fetchone()
+    is_tri_comp = ((comp_row['kind'] if comp_row else '') or 'single') == 'triathlon'
     for cat in cats:
-        # маршрут = круг × кругов
-        lap = _to_float(cat['lap_length'])
-        route = round(lap * (cat['laps_total'] or 0), 1) if lap else None
+        # маршрут: у дистанции триатлона — Σ этапов (круг × кругов),
+        # у single — прежний круг × кругов
+        distance_id = cat.get('distance_id') if hasattr(cat, 'get') else None
+        if distance_id and is_tri_comp:
+            route = triathlon.distance_total_length(conn, distance_id)
+        else:
+            lap = _to_float(cat['lap_length'])
+            route = round(lap * (cat['laps_total'] or 0), 1) if lap else None
         cat_distance = route or _to_float(s.get('proto_route_length'))
         route_display = f'{route:.1f}'.replace('.', ',') if route else ''
         if cat['id']:
@@ -605,7 +641,11 @@ def _build_protocol(conn, cid):
                 r['speed_display'] = ''
 
         # Ф3: колонки этапов/транзитов и значения ячеек для триатлонных забегов.
-        tri_columns = _triathlon_stage_columns(prepared)
+        proto_transit = ('record' if any(
+            (r.get('transit_mode') or 'skip') == 'record' for r in prepared) else 'skip')
+        tri_columns = _triathlon_stage_columns(
+            prepared, conn=conn, distance_id=cat.get('distance_id'),
+            transit_mode=proto_transit)
         if tri_columns:
             for r in prepared:
                 cells = []
@@ -867,14 +907,15 @@ def _hub_data(conn, entry):
         kind = (h['kind'] if 'kind' in h.keys() else 'single') or 'single'
         stage_summary = ''
         if kind == 'triathlon':
-            stages = triathlon.stages_of_heat(conn, h['id'])
+            stages = triathlon.distance_stages_of_heat(conn, h['id'])
             if stages:
                 by_ord = {int(s['ord']): s for s in stages}
                 active = conn.execute(
-                    "SELECT hs.ord, rs.status, COUNT(*) AS c FROM race_stages rs "
-                    'JOIN heat_stages hs ON hs.id = rs.heat_stage_id '
-                    "WHERE hs.heat_id = ? AND rs.status IN ('running','pending') "
-                    'GROUP BY hs.ord, rs.status ORDER BY hs.ord', (h['id'],)).fetchall()
+                    "SELECT ds.ord, rs.status, COUNT(*) AS c FROM race_stages rs "
+                    'JOIN distance_stages ds ON ds.id = rs.distance_stage_id '
+                    'JOIN races r ON r.id = rs.race_id '
+                    "WHERE r.heat_id = ? AND rs.status IN ('running','pending') "
+                    'GROUP BY ds.ord, rs.status ORDER BY ds.ord', (h['id'],)).fetchall()
                 running = [r for r in active if r['status'] == 'running']
                 chosen = max(running, key=lambda r: r['c']) if running else None
                 if chosen is None:
@@ -883,7 +924,7 @@ def _hub_data(conn, entry):
                 if chosen is not None:
                     st = by_ord.get(int(chosen['ord']))
                     if st is not None:
-                        sport = triathlon.stage_sport_label(st['sport'], st['label'])
+                        sport = triathlon.stage_sport_label(st['sport'], st['lap_name'])
                         stage_summary = 'этап %s/%s · %s' % (st['ord'], len(stages), sport)
                 elif h['status'] == 'finished':
                     last = stages[-1]

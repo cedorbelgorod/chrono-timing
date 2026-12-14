@@ -433,17 +433,17 @@ def _manual_record_triathlon(conn, cid, race, now, judge, judge_id,
                     full_name=race['full_name'], user_login=judge)
         return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
                 'message': msg, 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
-    stage_total = triathlon.effective_stage_laps(
-        conn, race['category_id'], stage['heat_stage_id'])
-    stage_done = triathlon.stage_laps_done(conn, race['id'], stage['heat_stage_id'])
+    stage_distance_id = stage['distance_stage_id']
+    stage_total = int(stage['laps'] or 1)
+    stage_done = triathlon.stage_laps_done(conn, race['id'], stage_distance_id)
     if stage_done >= stage_total:
         msg = 'все круги этапа отмечены — нажмите «Завершить этап»'
         return {'ok': False, 'number': number_int, 'full_name': race['full_name'],
                 'message': msg, 'time': now_ts, 'action_ts': action_ts, 'is_finish': False}
     last_lap = conn.execute(
-        'SELECT lap_time FROM laps WHERE race_id = ? AND stage_id = ? '
+        'SELECT lap_time FROM laps WHERE race_id = ? AND distance_stage_id = ? '
         'ORDER BY lap_number DESC LIMIT 1',
-        (race['id'], stage['heat_stage_id'])).fetchone()
+        (race['id'], stage_distance_id)).fetchone()
     last_iso = last_lap['lap_time'] if last_lap else (stage['start_time'] or race['start_time'])
     min_lap = race['min_lap_time'] if race['min_lap_time'] is not None else 0
     try:
@@ -465,10 +465,10 @@ def _manual_record_triathlon(conn, cid, race, now, judge, judge_id,
     try:
         with conn:
             lap_id = conn.execute(
-                'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login, stage_id) '
-                'VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT INTO laps (race_id, lap_number, lap_time, user_id, user_login, '
+                'distance_stage_id) VALUES (?, ?, ?, ?, ?, ?)',
                 (race['id'], global_done + 1, now.isoformat(), judge_id, judge,
-                 stage['heat_stage_id'])).lastrowid
+                 stage_distance_id)).lastrowid
             _log_timing(conn, 'manual', 'lap', True,
                         competition_id=cid, heat_id=race['heat_id'], race_id=race['id'],
                         participant_id=race['participant_id'], number=number_int,

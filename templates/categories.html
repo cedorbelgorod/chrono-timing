@@ -7,8 +7,8 @@
     <div class="page-head-text">
         <h2>Категории <small>— {{ competition.name }}</small></h2>
         <p class="page-intro">Пол, возраст и порядок категорий.
-            {% if is_tri %}Дистанция категории = этапы: круги задаются на странице
-            <a href="{{ url_for('stages_page', cid=competition.id) }}">«Этапы»</a>.{% endif %}</p>
+            {% if is_tri %}Дистанция категории — именованный вариант этапов со страницы
+            <a href="{{ url_for('distances_page', cid=competition.id) }}">«Дистанции»</a>.{% endif %}</p>
     </div>
 </div>
 {% include '_competition_nav.html' %}
@@ -47,7 +47,19 @@
     </div>
     {% endif %}
     {% else %}
-    <span class="set-hint">Дистанция = этапы</span>
+    <select name="distance_id" {% if distances %}required{% endif %} style="min-width:190px"
+            class="{{ 'input-error' if error_field == 'distance_id' else '' }}"
+            title="Именованный вариант дистанции">
+        {% if not distances %}
+        <option value="">Нет дистанций</option>
+        {% endif %}
+        {% for d in distances %}
+        <option value="{{ d.id }}" {{ 'selected' if form.distance_id|string == d.id|string }}>{{ d.name }}</option>
+        {% endfor %}
+    </select>
+    {% if not distances %}
+    <div class="cat-no-laps">Сначала создайте дистанцию → <a href="{{ url_for('distances_page', cid=competition.id) }}">Дистанции</a></div>
+    {% endif %}
     {% endif %}
     <span class="g-pick">
         <label class="g"><input type="checkbox" name="gender" value="M" {% if 'M' in form.gender %}checked{% endif %}> М</label>
@@ -151,8 +163,17 @@
                 </td>
                 <td class="td-laps" data-label="{{ 'Дистанция' if is_tri else 'Кругов' }}">
                     {% if is_tri %}
-                    <a class="badge badge--info" href="{{ url_for('stages_page', cid=competition.id) }}"
-                       title="Дистанция категории задаётся этапами и кругами на них">Дистанция = этапы</a>
+                    <select name="cat_{{ cat.id }}_distance_id" class="row-input distance-select"
+                            title="Именованный вариант дистанции"
+                            {% if distances %}required{% endif %}
+                            style="min-width:160px">
+                        {% if not distances %}
+                        <option value="">Нет дистанций</option>
+                        {% endif %}
+                        {% for d in distances %}
+                        <option value="{{ d.id }}" {{ 'selected' if cat.distance_id == d.id }}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
                     {% else %}
                     <span class="stepper">
                         <button type="button" class="step-btn" data-step="-1" tabindex="-1"
@@ -200,6 +221,8 @@
                  data-open-heats="{{ open_heats.get(cat.id, 0) }}"
                  data-lap-id="{{ cat.lap_type_id or '' }}"
                  data-lap-name="{{ cat_lap.name if cat_lap else '' }}"
+                 data-distance-id="{{ cat.distance_id or '' }}"
+                 data-distance-name="{{ cat.distance_name or '' }}"
                  data-age-range="{{ cat.age_range or '' }}"
                  data-age-hint="{{ age_hints.get(cat.id, '') }}"
                  data-gender="{{ cat.gender or '' }}"
@@ -214,7 +237,7 @@
                     <h3 class="m-cat-title">{{ cat.name }}</h3>
                     <div class="m-cat-meta">
                         {% if is_tri %}
-                        <span class="m-cat-badge lap">Дистанция = этапы</span>
+                        <span class="m-cat-badge lap">{{ cat.distance_name or 'Дистанция не выбрана' }}</span>
                         {% else %}
                         <span class="m-cat-badge lap">{{ cat.laps_total }} кр.</span>
                         {% endif %}
@@ -328,6 +351,15 @@
                         </select>
                     </label>
                 </div>
+                {% if is_tri %}
+                <label class="cat-fld"><span>Дистанция</span>
+                    <select id="cat-edit-distance">
+                        {% for d in distances %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                {% endif %}
                 <div class="cat-fld">
                     <span>Пол</span>
                     <span class="cat-gender-pick">
@@ -385,6 +417,19 @@
                     {% endif %}
                 </label>
             </div>
+            {% if is_tri %}
+            <label class="cat-fld"><span>Дистанция</span>
+                <select name="distance_id" {% if distances %}required{% endif %}>
+                    {% if not distances %}<option value="">Нет дистанций</option>{% endif %}
+                    {% for d in distances %}
+                    <option value="{{ d.id }}" {{ 'selected' if form.distance_id|string == d.id|string }}>{{ d.name }}</option>
+                    {% endfor %}
+                </select>
+                {% if not distances %}
+                <small class="cat-no-laps">Сначала создайте дистанцию → <a href="{{ url_for('distances_page', cid=competition.id) }}">Дистанции</a></small>
+                {% endif %}
+            </label>
+            {% endif %}
             <div class="cat-fld">
                 <span>Пол</span>
                 <span class="cat-gender-pick">
@@ -873,6 +918,14 @@ body.modal-open { overflow: hidden; }
         el.textContent = 'Круг: ' + data.lap_name;
     }
 
+    function updateDistance(row, data) {
+        if (!data || data.distance_id === undefined) return;
+        row.dataset.distanceId = data.distance_id || '';
+        row.dataset.distanceName = data.distance_name || '';
+        var sel = row.querySelector('select[name$="_distance_id"]');
+        if (sel && data.distance_id) sel.value = String(data.distance_id);
+    }
+
     function updateHints(row, hint) {
         const rowHint = row.querySelector('.cat-age');
         if (rowHint) rowHint.textContent = hint || '';
@@ -916,6 +969,7 @@ body.modal-open { overflow: hidden; }
             }
             updateHints(row, data.age_hint);
             updateLap(row, data);
+            updateDistance(row, data);
             if (newLaps) row.dataset.laps = String(newLaps);
             setStatus(data.races_updated
                 ? 'Сохранено, стартов обновлено: ' + data.heats_updated
@@ -1284,6 +1338,7 @@ body.modal-open { overflow: hidden; }
     const fName = document.getElementById('cat-edit-name');
     const fLaps = document.getElementById('cat-edit-laps');
     const fLap = document.getElementById('cat-edit-lap');
+    const fDistance = document.getElementById('cat-edit-distance');
     const fM = document.getElementById('cat-edit-m');
     const fF = document.getElementById('cat-edit-f');
     const fAge = document.getElementById('cat-edit-age');
@@ -1303,6 +1358,10 @@ body.modal-open { overflow: hidden; }
         fName.value = card.dataset.name || '';
         fLaps.value = card.dataset.laps || '1';
         fLap.value = card.dataset.lapId || (fLap.options[0] && fLap.options[0].value) || '';
+        if (fDistance) {
+            fDistance.value = card.dataset.distanceId
+                || (fDistance.options[0] && fDistance.options[0].value) || '';
+        }
         fM.checked = (card.dataset.gender || '').split(',').indexOf('M') !== -1;
         fF.checked = (card.dataset.gender || '').split(',').indexOf('F') !== -1;
         fAge.value = card.dataset.ageRange || '';
@@ -1383,6 +1442,7 @@ body.modal-open { overflow: hidden; }
         body.append('laps', fLaps.value);
         body.append('sort', fSort.value);
         body.append('lap_type_id', fLap.value);
+        if (fDistance) body.append('distance_id', fDistance.value);
         body.append('age_range', fAge.value.trim());
         if (fM.checked) body.append('gender', 'M');
         if (fF.checked) body.append('gender', 'F');
@@ -1399,14 +1459,21 @@ body.modal-open { overflow: hidden; }
             currentCard.dataset.name = fName.value.trim();
             currentCard.dataset.laps = fLaps.value;
             currentCard.dataset.lapId = fLap.value;
+            if (fDistance) {
+                currentCard.dataset.distanceId = fDistance.value;
+                const distOption = fDistance.options[fDistance.selectedIndex];
+                currentCard.dataset.distanceName = distOption ? distOption.textContent : '';
+            }
             currentCard.dataset.gender = (fM.checked ? 'M' : '') + (fF.checked ? (fM.checked ? ',F' : 'F') : '');
             currentCard.dataset.ageRange = fAge.value.trim();
             currentCard.dataset.sort = fSort.value;
             currentCard.querySelector('.m-cat-title').textContent = fName.value.trim();
             const meta = currentCard.querySelector('.m-cat-meta');
             meta.innerHTML = '';
-            const lapOption = fLap.options[fLap.selectedIndex];
-            const firstBadge = IS_TRI ? 'Дистанция = этапы' : (fLaps.value + ' кр.');
+            const distOption = fDistance ? fDistance.options[fDistance.selectedIndex] : null;
+            const firstBadge = IS_TRI
+                ? ((distOption && distOption.textContent) || 'Дистанция не выбрана')
+                : (fLaps.value + ' кр.');
             [firstBadge, (fAge.value.trim() || 'без возраста'), (fM.checked && fF.checked ? 'М/Ж' : (fM.checked ? 'М' : 'Ж'))].forEach(t => {
                 const s = document.createElement('span');
                 s.className = 'm-cat-badge' + (t === firstBadge ? ' lap' : '');
