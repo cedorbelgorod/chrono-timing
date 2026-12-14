@@ -190,10 +190,14 @@ class SwNeverCacheMutationsTest(unittest.TestCase):
     def test_polling_json_gets_no_respond_with(self):
         """Не-навигационные GET (fetch JSON) не перехватываются вовсе."""
         handler = _listener_body('fetch')
-        # respondWith вызывается только в ветках /static/ и document
-        self.assertEqual(handler.count('event.respondWith('), 2)
+        # respondWith только в ветках /static/ (2: ?v= network-first и cache-first)
+        # и document (1). Polling/JSON не перехватывается.
+        self.assertEqual(handler.count('event.respondWith('), 3)
         self.assertIn("request.mode === 'navigate' || request.destination === 'document'", handler)
         self.assertNotIn('caches.match', handler)
+        # версионированные ассеты проверяются по сети, а не из старого прекэша
+        self.assertIn("searchParams.has('v')", handler)
+        self.assertIn('networkFirstAsset', handler)
 
     def test_mutations_do_not_reach_cache_put(self):
         handler = _listener_body('fetch')

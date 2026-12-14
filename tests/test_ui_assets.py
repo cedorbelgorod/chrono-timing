@@ -131,7 +131,7 @@ class UiAssetsSwTest(unittest.TestCase):
     def test_cache_name_bumped(self):
         match = re.search(r"const\s+CACHE_NAME\s*=\s*['\"]([^'\"]+)['\"]", SW)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), 'chrono-v2')
+        self.assertEqual(match.group(1), 'chrono-v3')
 
     def test_precache_contains_ui_assets(self):
         block = _precache_block()
