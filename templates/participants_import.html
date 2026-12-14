@@ -166,7 +166,6 @@
         <span class="pill ok">Импортировано: <b>{{ report.created }}</b></span>
         {% if report.excluded %}<span class="pill">Исключено строк: <b>{{ report.excluded }}</b></span>{% endif %}
         {% if report.dup_skipped %}<span class="pill">Дубликатов: <b>{{ report.dup_skipped }}</b></span>{% endif %}
-        {% if report.tag_skipped %}<span class="pill">Метки заняты: <b>{{ report.tag_skipped }}</b></span>{% endif %}
         {% if report.skipped %}<span class="pill">Пропущено: <b>{{ report.skipped }}</b></span>{% endif %}
         {% if report.errors %}<span class="pill err">Ошибок: <b>{{ report.errors|length }}</b></span>{% endif %}
     </div>

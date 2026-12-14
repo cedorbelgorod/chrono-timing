@@ -123,7 +123,6 @@ def public_results(slug):
             return 'Соревнование не найдено', 404
         return _results_response(conn, comp['id'],
                                  request.args.get('target', '').strip(),
-                                 request.args.get('include_auto', '1') == '1',
                                  public_view=True, public_slug=slug)
     finally:
         conn.close()
@@ -142,10 +141,9 @@ def public_results_details(slug):
         if not comp:
             return '', 404
         target = request.args.get('target', '').strip()
-        include_auto = request.args.get('include_auto', '1') == '1'
         if not target:
             return '', 400
-        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target, include_auto)
+        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target)
         try:
             page = max(1, request.args.get('page', 1, type=int) or 1)
         except (TypeError, ValueError):
@@ -177,10 +175,9 @@ def public_results_chart(slug):
         _reload_settings_cache_from_db(conn, path)
         comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
         target = request.args.get('target', '').strip()
-        include_auto = request.args.get('include_auto', '1') == '1'
         if not comp or not target:
             return jsonify({'categories': [], 'title': ''})
-        return jsonify(get_cached_chart_data(conn, comp['id'], target, include_auto))
+        return jsonify(get_cached_chart_data(conn, comp['id'], target))
     finally:
         conn.close()
 
@@ -194,10 +191,9 @@ def public_results_export(slug):
     try:
         comp = conn.execute('SELECT * FROM competitions LIMIT 1').fetchone()
         target = request.args.get('target', '').strip()
-        include_auto = request.args.get('include_auto', '1') == '1'
         if not comp or not target:
             return redirect(url_for('public_results', slug=slug))
-        resp = _results_export_response(conn, comp['id'], target, include_auto)
+        resp = _results_export_response(conn, comp['id'], target)
         if resp is None:
             return redirect(url_for('public_results', slug=slug, target=target))
         return resp

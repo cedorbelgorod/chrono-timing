@@ -31,11 +31,6 @@ def assert_consistent(test, cid):
         (cid,)).fetchall()
     test.assertFalse(dup_numbers, f'дубли номеров: {dup_numbers}')
 
-    dup_tags = conn.execute(
-        'SELECT tag, COUNT(*) c FROM bib_tags WHERE competition_id = ? '
-        'GROUP BY tag HAVING c > 1', (cid,)).fetchall()
-    test.assertFalse(dup_tags, f'дубли меток: {dup_tags}')
-
     bad_hp = conn.execute(
         'SELECT hp.heat_id, hp.participant_id FROM heat_participants hp '
         'JOIN heats h ON h.id = hp.heat_id '

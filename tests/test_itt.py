@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Разделка: круги по категории, хронометраж, RFID, закрытие старта, результаты."""
-from datetime import datetime, timedelta
-
+"""Разделка: круги по категории, хронометраж, закрытие старта, результаты."""
 from tests.support import ChronoTestCase, chrono
 
 
@@ -66,37 +64,6 @@ class IttLapsTest(ChronoTestCase):
         self.assertIn('Круги: 2', html)
         state = self.board_state()
         self.assertEqual([q['laps'] for q in state['queue']], [2, 3])
-
-
-class IttRfidTest(ChronoTestCase):
-    def test_rfid_marks_each_scan_as_lap(self):
-        self.login_admin()
-        self.set_format('itt')
-        cat = self.add_category('Категория', 3, 1)
-        pid = self.add_participant(7, 'Меточный Участник', cat)
-        hid = self.add_heat(1, 'itt', auto=True)
-        self.add_to_heat(hid, [pid])
-        self.add_tag(7, 'ABC001')
-        self.board('begin')
-        self.board('start')
-
-        conn = chrono._connect(self.comp['path'])
-        try:
-            for i in range(1, 4):
-                with conn:
-                    res = chrono._process_tag_scan(conn, 'ABC001',
-                                                   datetime.now() + timedelta(seconds=i))
-                self.assertTrue(res['ok'], res)
-                if i < 3:
-                    self.assertFalse(res['is_finish'])
-                    self.assertIn('Круг %d/3' % i, res['message'])
-                else:
-                    self.assertTrue(res['is_finish'])
-            row = conn.execute('SELECT status FROM races WHERE participant_id = ?', (pid,)).fetchone()
-            self.assertEqual(row['status'], 'ok')
-            self.assertEqual(conn.execute('SELECT COUNT(*) FROM auto_laps').fetchone()[0], 3)
-        finally:
-            conn.close()
 
 
 class IttResultsTest(ChronoTestCase):

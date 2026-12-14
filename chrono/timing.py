@@ -84,34 +84,14 @@ def _heat_participant_counts(conn, cid):
         out[r['heat_id']] = {'total': r['total'], 'active': r['active'] or 0}
     return out
 
-def _load_auto_laps_by_race(conn, race_ids):
-    if not race_ids: return {}
-    placeholders = ','.join('?' * len(race_ids))
-    rows = conn.execute(f'SELECT * FROM auto_laps WHERE race_id IN ({placeholders}) ORDER BY race_id, lap_number', race_ids).fetchall()
-    out = {}
-    for r in rows: out.setdefault(r['race_id'], []).append(r)
-    return out
-
-def _merge_laps(manual_rows, auto_rows, min_lap_sec, laps_total=None):
-    """Объединяет ручные и авто-отметки в одну хронологию без дублей (чистая функция)."""
-    marks = [{'time': a['scan_time'], 'source': 'A', 'id': a['id'], 'user': None} for a in auto_rows]
-
-    for m in manual_rows:
-        m_dt = datetime.fromisoformat(m['lap_time'])
-        conflict = any(
-            abs((m_dt - datetime.fromisoformat(a['scan_time'])).total_seconds()) <= min_lap_sec
-            for a in auto_rows)
-        if not conflict:
-            marks.append({'time': m['lap_time'], 'source': 'M', 'id': m['id'], 'user': m['user_login']})
-
+def _build_merged_laps(conn, race_id, min_lap_sec=None, laps_total=None):
+    """Отметки кругов заезда по порядку (только ручные)."""
+    rows = conn.execute('SELECT id, lap_time, user_login FROM laps WHERE race_id = ? ORDER BY lap_number',
+                        (race_id,)).fetchall()
+    marks = [{'time': r['lap_time'], 'source': 'M', 'id': r['id'], 'user': r['user_login']}
+             for r in rows]
     marks.sort(key=lambda x: x['time'])
     return marks[:laps_total] if laps_total is not None else marks
-
-def _build_merged_laps(conn, race_id, min_lap_sec, laps_total=None):
-    """Обёртка _merge_laps для одиночного заезда (загружает отметки из БД)."""
-    auto = conn.execute('SELECT id, scan_time FROM auto_laps WHERE race_id = ? ORDER BY lap_number', (race_id,)).fetchall()
-    manual = conn.execute('SELECT id, lap_time, user_login FROM laps WHERE race_id = ? ORDER BY lap_number', (race_id,)).fetchall()
-    return _merge_laps(manual, auto, min_lap_sec, laps_total)
 
 def _load_laps_by_race(conn, race_ids):
     if not race_ids: return {}
@@ -121,7 +101,7 @@ def _load_laps_by_race(conn, race_ids):
     for r in rows: out.setdefault(r['race_id'], []).append(r)
     return out
 
-def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, include_auto=False):
+def prepare_race(row, conn, laps_rows=None):
     d = dict(row)
     d['min_lap_time'] = d.get('min_lap_time') or 0
     # planned_laps — дистанция по регламенту (из категории). laps_total может быть
@@ -138,121 +118,65 @@ def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, i
     d['start_epoch_ms'] = int(start.timestamp() * 1000)
     d['sort_time'] = float('inf')
 
-    if include_auto:
-        if min_lap is None:
-            h = conn.execute('SELECT min_lap_time FROM heats WHERE id = ?', (d.get('heat_id'),)).fetchone()
-            min_lap = h['min_lap_time'] if h and h['min_lap_time'] is not None else 0
-            d['min_lap_time'] = min_lap or 0
-        if auto_laps_rows is None:
-            auto_laps_rows = conn.execute('SELECT id, scan_time FROM auto_laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
-        if laps_rows is None:
-            laps_rows = conn.execute('SELECT id, lap_time, user_login FROM laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
-        marks = _merge_laps(laps_rows, auto_laps_rows, min_lap, d['laps_total'])
-
-        laps = []
-        prev = start
-        last_elapsed = None
-        for i, m in enumerate(marks):
-            lap_dt = datetime.fromisoformat(m['time'])
-            elapsed = (lap_dt - start).total_seconds()
-            split_secs = (lap_dt - prev).total_seconds()
-            lap = {
-                'lap_number': i + 1,
-                'lap_time': m['time'],
-                'source': m['source'],
-                'id': m.get('id'),
-                'user': m.get('user'),
-                'display': lap_dt.strftime('%H:%M:%S'),
-                'elapsed_seconds': elapsed,
-                'elapsed_display': format_secs(elapsed),
-                'split_seconds': split_secs,
-                'split_display': format_secs(split_secs),
-            }
-            prev = lap_dt
-            last_elapsed = elapsed
-            laps.append(lap)
-        d['laps'] = laps
-        d['last_lap_display'] = laps[-1]['elapsed_display'] if laps else None
-
-        orig_status = d.get('status') or 'running'
-        if orig_status not in ('dns', 'dnf', 'lapped'):
-            stored_finish = d.get('finish_time')
-            if orig_status == 'ok' and stored_finish:
-                # финиш сохранён (в т.ч. поправлен вручную) — он главнее последнего круга
-                finish_dt = datetime.fromisoformat(stored_finish)
-                d['finish_time'] = finish_dt.isoformat()
-                d['finish_display'] = finish_dt.strftime('%H:%M:%S')
-                d['total_display'] = format_secs((finish_dt - start).total_seconds())
-                d['sort_time'] = (finish_dt - start).total_seconds()
-                d['status_display'] = 'OK'
-                d['result_display'] = d['total_display']
-            elif len(laps) >= d['laps_total']:
-                finish_dt = datetime.fromisoformat(laps[d['laps_total'] - 1]['lap_time'])
-                d['finish_time'] = finish_dt.isoformat()
-                d['finish_display'] = finish_dt.strftime('%H:%M:%S')
-                d['total_display'] = format_secs((finish_dt - start).total_seconds())
-                d['sort_time'] = (finish_dt - start).total_seconds()
-                d['status'] = 'ok'
-                d['status_display'] = 'OK'
-                d['result_display'] = d['total_display']
-            else:
-                d['finish_time'] = None
-                d['finish_display'] = None
-                d['total_display'] = None
-                d['status'] = 'running'
-                d['status_display'] = '—'
-                d['result_display'] = ''
-                if last_elapsed is not None:
-                    d['sort_time'] = last_elapsed
-
-        status = d.get('status') or 'running'
-        if status == 'ok':
-            d['status_display'] = 'OK'; d['result_display'] = d['total_display'] or '—'
-        elif status == 'dns':
-            d['status_display'] = 'DNS'; d['result_display'] = 'DNS'
-        elif status == 'dnf':
-            d['status_display'] = 'DNF'; d['result_display'] = 'DNF'
-        elif status == 'lapped':
-            d['status_display'] = f'+{d.get("laps_behind", 0)} кр.'; d['result_display'] = d['status_display']
-        else:
-            d['status_display'] = '—'; d['result_display'] = ''
-        return apply_penalties(conn, d)
-
-    if d['finish_time']:
-        finish = datetime.fromisoformat(d['finish_time'])
-        d['finish_display'] = finish.strftime('%H:%M:%S')
-        d['total_display'] = format_secs((finish - start).total_seconds())
-        d['sort_time'] = (finish - start).total_seconds()
-    else:
-        d['finish_display'] = None
-        d['total_display'] = None
-
     if laps_rows is None:
-        laps_rows = conn.execute('SELECT * FROM laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
+        laps_rows = conn.execute('SELECT id, lap_time, user_login FROM laps WHERE race_id = ? ORDER BY lap_number', (d['id'],)).fetchall()
 
+    capped_rows = laps_rows[:d['laps_total']] if d.get('laps_total') else laps_rows
     laps = []
     prev = start
     last_elapsed = None
-    for lap_row in laps_rows:
-        lap = dict(lap_row)
-        lap_dt = datetime.fromisoformat(lap['lap_time'])
+    for i, m in enumerate(capped_rows):
+        lap_dt = datetime.fromisoformat(m['lap_time'])
         elapsed = (lap_dt - start).total_seconds()
         split_secs = (lap_dt - prev).total_seconds()
-        lap.update({
-            'display': lap_dt.strftime('%H:%M:%S'), 'elapsed_seconds': elapsed,
-            'elapsed_display': format_secs(elapsed), 'split_seconds': split_secs,
-            'split_display': format_secs(split_secs),
+        lap = {
+            'lap_number': i + 1,
+            'lap_time': m['lap_time'],
             'source': 'M',
-            'user': lap.get('user_login'),
-        })
+            'id': m['id'],
+            'user': m['user_login'],
+            'display': lap_dt.strftime('%H:%M:%S'),
+            'elapsed_seconds': elapsed,
+            'elapsed_display': format_secs(elapsed),
+            'split_seconds': split_secs,
+            'split_display': format_secs(split_secs),
+        }
         prev = lap_dt
         last_elapsed = elapsed
         laps.append(lap)
     d['laps'] = laps
     d['last_lap_display'] = laps[-1]['elapsed_display'] if laps else None
 
-    if not d['finish_time'] and last_elapsed is not None:
-        d['sort_time'] = last_elapsed
+    orig_status = d.get('status') or 'running'
+    if orig_status not in ('dns', 'dnf', 'lapped'):
+        stored_finish = d.get('finish_time')
+        if orig_status == 'ok' and stored_finish:
+            # финиш сохранён (в т.ч. поправлен вручную) — он главнее последнего круга
+            finish_dt = datetime.fromisoformat(stored_finish)
+            d['finish_time'] = finish_dt.isoformat()
+            d['finish_display'] = finish_dt.strftime('%H:%M:%S')
+            d['total_display'] = format_secs((finish_dt - start).total_seconds())
+            d['sort_time'] = (finish_dt - start).total_seconds()
+            d['status_display'] = 'OK'
+            d['result_display'] = d['total_display']
+        elif orig_status != 'running' and len(laps) >= d['laps_total']:
+            finish_dt = datetime.fromisoformat(laps[d['laps_total'] - 1]['lap_time'])
+            d['finish_time'] = finish_dt.isoformat()
+            d['finish_display'] = finish_dt.strftime('%H:%M:%S')
+            d['total_display'] = format_secs((finish_dt - start).total_seconds())
+            d['sort_time'] = (finish_dt - start).total_seconds()
+            d['status'] = 'ok'
+            d['status_display'] = 'OK'
+            d['result_display'] = d['total_display']
+        else:
+            d['finish_time'] = None
+            d['finish_display'] = None
+            d['total_display'] = None
+            d['status'] = 'running'
+            d['status_display'] = '—'
+            d['result_display'] = ''
+            if last_elapsed is not None:
+                d['sort_time'] = last_elapsed
 
     status = d.get('status') or 'running'
     if status == 'ok':
@@ -265,6 +189,7 @@ def prepare_race(row, conn, laps_rows=None, auto_laps_rows=None, min_lap=None, i
         d['status_display'] = f'+{d.get("laps_behind", 0)} кр.'; d['result_display'] = d['status_display']
     else:
         d['status_display'] = '—'; d['result_display'] = ''
+    return apply_penalties(conn, d)
     return apply_penalties(conn, d)
 
 def _predict_race(race, now=None, fallback_lap_secs=None):
@@ -497,7 +422,7 @@ def _race_lap_counts(conn, race_ids):
     return result
 
 def _race_mark_counts(conn, race_ids):
-    """Все отметки участника: круги, автоотметки и отметки отсечек.
+    """Все отметки участника: круги и отметки отсечек.
 
     Используется для проверки «участник без отметок» перед DNS: у того, кто
     успел отметиться, DNS уже неверен — это DNF.
@@ -506,7 +431,7 @@ def _race_mark_counts(conn, race_ids):
     if not race_ids: return result
     placeholders = ','.join('?' * len(race_ids))
     # race_splits может отсутствовать в очень старой базе — не роняем проверку
-    for table in ('laps', 'auto_laps', 'race_splits'):
+    for table in ('laps', 'race_splits'):
         try:
             rows = conn.execute(
                 f'SELECT race_id, COUNT(*) AS c FROM {table} '
@@ -804,7 +729,7 @@ def _find_heat_by_token(token):
             conn.close()
     return None
 
-def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
+def _build_results_detail(conn, hid, cat_filter_id=None):
     # hid может быть списком: после разделения группы (C9) одна категория может
     # жить в нескольких стартах — тогда объединяем их результаты в один протокол.
     hids = list(hid) if isinstance(hid, (list, tuple)) else [hid]
@@ -822,7 +747,7 @@ def _build_results_detail(conn, hid, cat_filter_id=None, include_auto=True):
 
     grouped = {}
     for row in rows:
-        prepared = prepare_race(row, conn, laps_map.get(row['id'], []), include_auto=include_auto)
+        prepared = prepare_race(row, conn, laps_map.get(row['id'], []))
         cat_id = row['category_id']; cat_name = row['category_name'] or 'Без категории'; cat_laps = row['category_laps'] or prepared['laps_total'] or 1
         key = cat_id if cat_id is not None else 0
         if key not in grouped:
@@ -947,7 +872,7 @@ def _build_races_heats(conn, cid):
             'LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id = ? ORDER BY p.number', (h['id'],)).fetchall()
 
         laps_map = _load_laps_by_race(conn, [r['id'] for r in race_rows])
-        hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], []), include_auto=True) for r in race_rows]
+        hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], [])) for r in race_rows]
 
         hd['category_groups'] = []
         if h['status'] == 'finished':
@@ -1071,12 +996,10 @@ def _build_heat_view(conn, h):
 
     race_ids = [r['id'] for r in races]
     laps_map = _load_laps_by_race(conn, race_ids)
-    auto_map = _load_auto_laps_by_race(conn, race_ids)
-    min_lap = h['min_lap_time'] or 0
     prepared = []
     for r in races:
         if r['status'] == 'dns': continue
-        pr = prepare_race(r, conn, laps_map.get(r['id'], []), auto_map.get(r['id'], []), min_lap, include_auto=True)
+        pr = prepare_race(r, conn, laps_map.get(r['id'], []))
         pr['laps_count'] = len(pr['laps'])
         prepared.append(pr)
 

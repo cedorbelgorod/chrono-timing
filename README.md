@@ -164,16 +164,15 @@ chrono/                 # пакет приложения
   pdf.py                # PDF: шрифты, стартовый и итоговый протоколы
   utils.py              # форматирование времени, QR, slug, токены
   auth.py               # сессии, роли, доступ, «только чтение»
-  catalog.py            # участники, категории, номера, метки, импорт
+  catalog.py            # участники, категории, номера, импорт
   registration_helpers.py  # саморегистрация (форма, шаги, правила)
   results_helpers.py    # результаты, протокол, погода, публичные данные
   people.py             # кэш участников bike.cedor.ru
   manual_helpers.py     # журнал хронометража, данные страницы «Хронометраж»
-  rfid.py               # RFID-считыватель и автоотметки
   logging_setup.py      # логгеры и обработчики запросов/ошибок
   server.py             # запуск HTTP/HTTPS-сервера (`python app.py`)
   views/                # маршруты по разделам: auth, manage, users, registration,
-                        # catalog, races, results, auto, manual, public
+                        # catalog, races, results, manual, public
 templates/              # Jinja2-шаблоны (интерфейс)
 static/                 # иконки, PWA-манифест, APK для Android
 android/                # исходники Android-обёртки (WebView)
@@ -185,7 +184,7 @@ tools/run_tests.sh      # прогон тестов в контейнере Pyth
 tools/clean_imports.py  # чистка неиспользуемых импортов в chrono/ (ruff-подобная)
 Dockerfile, docker-compose*.yml
 requirements.txt        # локальный запуск (пины + pytest)
-requirements-docker.txt # образ без USB-зависимостей (RFID-считыватель на хосте)
+requirements-docker.txt # зависимости образа
 ```
 
 ## Документация

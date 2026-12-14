@@ -119,14 +119,6 @@ class ReadinessTest(ChronoTestCase):
         classes, _href, _text = self._chip(html, 'Номера')
         self.assertIn('ready', classes)
 
-    def test_tags_chip_is_neutral(self):
-        cat = self.add_category('Общая')
-        self.add_participant(1, 'С Номером', cat)
-        classes, _href, text = self._chip(self._html(), 'Метки')
-        self.assertNotIn('todo', classes)
-        self.assertNotIn('ready', classes)
-        self.assertEqual(text, 'Метки 0 / 1')
-
     def test_partial_numbers_chip_is_todo_not_empty_class(self):
         cat = self.add_category('Юноши')
         self.add_participant(1, 'С Номером', cat)

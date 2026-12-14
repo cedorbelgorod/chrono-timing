@@ -193,7 +193,6 @@ def manual_start_action():
             if not last:
                 return jsonify({'ok': False, 'message': 'Нет стартов для отмены'})
             marks = conn.execute('SELECT COUNT(*) FROM laps WHERE race_id = ?', (last['id'],)).fetchone()[0]
-            marks += conn.execute('SELECT COUNT(*) FROM auto_laps WHERE race_id = ?', (last['id'],)).fetchone()[0]
             if marks:
                 return jsonify({'ok': False, 'message': f'У №{last["number"]} уже есть отметки — сначала отмените финиш'})
             with conn:

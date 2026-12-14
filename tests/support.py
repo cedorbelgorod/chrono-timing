@@ -148,14 +148,14 @@ class ChronoTestCase(unittest.TestCase):
                 (self.comp['id'], number, name, category_id))
         return cur.lastrowid
 
-    def add_heat(self, number=1, fmt='itt', min_lap=0, auto=False, finish_on_leader=0,
+    def add_heat(self, number=1, fmt='itt', min_lap=0, finish_on_leader=0,
                  start_order='number'):
         with self.conn:
             cur = self.conn.execute(
                 'INSERT INTO heats (competition_id, heat_number, status, min_lap_time, format, start_order, '
-                'auto_enabled, finish_on_leader) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                'finish_on_leader) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 (self.comp['id'], number, 'pending', min_lap, fmt, start_order,
-                 1 if auto else 0, 1 if finish_on_leader else 0))
+                 1 if finish_on_leader else 0))
         return cur.lastrowid
 
     def add_to_heat(self, hid, pids):
@@ -171,12 +171,6 @@ class ChronoTestCase(unittest.TestCase):
     def race_row(self, pid):
         return self.conn.execute(
             'SELECT * FROM races WHERE participant_id = ? ORDER BY id DESC LIMIT 1', (pid,)).fetchone()
-
-    def add_tag(self, number, tag):
-        with self.conn:
-            self.conn.execute(
-                'INSERT INTO bib_tags (competition_id, number, tag, slot) VALUES (?, ?, ?, 1)',
-                (self.comp['id'], number, tag))
 
     # ---------- действия ----------
     def board(self, action):
@@ -195,7 +189,7 @@ class ChronoTestCase(unittest.TestCase):
         return chrono.app.test_request_context('/')
 
     # ---------- сценарии ----------
-    def itt_heat(self, laps=(2, 3), auto=False, tags=()):
+    def itt_heat(self, laps=(2, 3)):
         """Разделка: категории с разными кругами и два участника."""
         self.login_admin()
         self.set_format('itt')
@@ -203,8 +197,6 @@ class ChronoTestCase(unittest.TestCase):
         cat_b = self.add_category('Категория Б', laps[1], 2)
         p1 = self.add_participant(1, 'Первый Участник', cat_a)
         p2 = self.add_participant(2, 'Второй Участник', cat_b)
-        hid = self.add_heat(1, 'itt', auto=auto)
+        hid = self.add_heat(1, 'itt')
         self.add_to_heat(hid, [p1, p2])
-        for num, tag in tags:
-            self.add_tag(num, tag)
         return hid, p1, p2

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Маршруты участников, категорий, номеров и меток."""
+"""Маршруты участников, категорий и номеров."""
 
 import io
 import re
@@ -20,13 +20,13 @@ from chrono.timing import (DEFAULT_START_ORDER, _format_sort_spec, _heat_partici
 from chrono.utils import (_age_range_hint, _age_range_years, _format_age_range,
                           _normalize_gender, _parse_age_range, _parse_year, _slugify)
 from chrono.catalog import (
-    CATEGORY_HEADER_ALIASES, HEADER_ALIASES, MAX_TAGS_PER_NUMBER, PARTICIPANT_SORTS,
-    TAGS_HEADER_ALIASES, _apply_age_range, _auto_category, _category_age_hint,
+    CATEGORY_HEADER_ALIASES, HEADER_ALIASES, PARTICIPANT_SORTS,
+    _apply_age_range, _auto_category, _category_age_hint,
     _cat_genders, _category_mismatch, _category_mismatch_reason, _category_overlaps,
     _cell_text, _find_header_col, _find_number_col,
     _invalidate_competition_meta, _issue_number, _issue_numbers_bulk, _join_genders,
     _next_number, _norm_header, _norm_name, _numbers_rows, _parse_gender_cell,
-    _participants_redirect, _plabel, _save_bib_tags, _scalar, _tags_by_number,
+    _participants_redirect, _plabel, _scalar,
     _merge_participants, _without_number_count,
 )
 from chrono.logging_setup import (_app_logger)
@@ -43,7 +43,7 @@ def _readiness_stats(conn, cid):
     """Качественные счётчики «Готовности к старту».
 
     Каждый счётчик — проблема, которую видно в отфильтрованном списке:
-    ноль означает «готово». «Метки» (RFID) необязательны и не блокируют старт.
+    ноль означает «готово».
     """
     def count(sql, params=()):
         return conn.execute(sql, params).fetchone()[0]
@@ -70,10 +70,6 @@ def _readiness_stats(conn, cid):
         'numbers': count(
             'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NOT NULL',
             (cid,)),
-        'tagged': count(
-            "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? AND p.number IS NOT NULL "
-            "AND EXISTS (SELECT 1 FROM bib_tags bt WHERE bt.competition_id = p.competition_id "
-            "            AND bt.number = p.number)", (cid,)),
         'heats': count('SELECT COUNT(*) FROM heats WHERE competition_id = ?', (cid,)),
         'no_category': count(
             'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL',
@@ -1265,7 +1261,6 @@ def participants_list(cid):
                                mismatch_reasons=mismatch_reasons,
                                rating_column=rating_column, ratings=ratings,
                                rating_column_label=_column_label(rating_column),
-                               tags_by_number=_tags_by_number(conn, cid),
                                # без служебного add=1, иначе панель открывалась бы после
                                # каждого автосохранения/массовой операции
                                qs='&'.join(p for p in request.query_string.decode(
@@ -1376,211 +1371,6 @@ def numbers_bulk(cid):
             'without': _without_number_count(conn, cid),
             'next_number': _next_number(conn, cid),
         })
-    finally:
-        conn.close()
-
-
-def bib_tags_template(cid):
-    """Шаблон Excel для импорта меток на номера."""
-    return redirect(url_for('integration_page', cid=cid))
-    conn = get_db()
-    try:
-        comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
-        if not comp:
-            return 'Не найдено', 404
-    finally:
-        conn.close()
-    wb = Workbook()
-    ws = wb.active
-    ws.title = 'Метки'
-    ws.append(['Номер', 'Метка 1', 'Метка 2'])
-    ws.append([1, 'E28011700000020F5A4B0001', ''])
-    ws.append([2, 'E28011700000020F5A4B0002', 'E28011700000020F5A4B0012'])
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-    for i, w in enumerate([10, 34, 34], start=1):
-        ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
-    ws.freeze_panes = 'A2'
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name='metki-shablon.xlsx',
-                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-
-
-def bib_tags_import(cid):
-    """Импорт меток из Excel: проверка и предпросмотр."""
-    return redirect(url_for('integration_page', cid=cid))
-    conn = get_db()
-    try:
-        comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
-        if not comp:
-            return 'Не найдено', 404
-        upload = request.files.get('file')
-        if not upload or not upload.filename:
-            flash('Выберите файл Excel (.xlsx)', 'error')
-            return redirect(url_for('bib_tags_page', cid=cid))
-        try:
-            wb = load_workbook(io.BytesIO(upload.read()), read_only=True, data_only=True)
-            rows = list(wb.active.iter_rows(values_only=True))
-        except Exception as ex:
-            flash(f'Не удалось прочитать файл: {ex}', 'error')
-            return redirect(url_for('bib_tags_page', cid=cid))
-        if not rows:
-            flash('Файл пуст', 'error')
-            return redirect(url_for('bib_tags_page', cid=cid))
-
-        header = [_norm_header(h) for h in rows[0]]
-        cols = {k: _find_header_col(header, aliases) for k, aliases in TAGS_HEADER_ALIASES.items()}
-        if cols['number'] is None or (cols['tag1'] is None and cols['tag2'] is None):
-            flash('В файле нужны колонки «Номер» и «Метка»', 'error')
-            return redirect(url_for('bib_tags_page', cid=cid))
-
-        existing = {}
-        for r in conn.execute('SELECT number, tag FROM bib_tags WHERE competition_id = ?', (cid,)).fetchall():
-            existing[r['tag'].upper()] = r['number']
-        have_numbers = {r['number'] for r in conn.execute(
-            'SELECT number FROM bib_tags WHERE competition_id = ?', (cid,)).fetchall()}
-
-        def cell(idx, row):
-            return row[idx] if idx is not None and idx < len(row) else None
-
-        parsed, seen_tags, ok = [], {}, 0
-        for i, row in enumerate(rows[1:], start=2):
-            if row is None:
-                continue
-            raw_number = cell(cols['number'], row)
-            if raw_number in (None, ''):
-                continue
-            try:
-                number = int(float(str(raw_number).replace(',', '.')))
-            except (TypeError, ValueError):
-                parsed.append({'row': i, 'number': None, 'tags': [], 'status': 'error',
-                               'message': 'Номер не число'})
-                continue
-            if number < 1:
-                parsed.append({'row': i, 'number': number, 'tags': [], 'status': 'error',
-                               'message': 'Номер должен быть больше нуля'})
-                continue
-
-            tags = []
-            for key in ('tag1', 'tag2'):
-                t = re.sub(r'\s+', '', _cell_text(cell(cols[key], row))).upper()
-                if t:
-                    tags.append(t)
-            status, message = ('replace' if number in have_numbers else 'new'), ''
-            if not tags:
-                status, message = 'error', 'Не указана ни одна метка'
-            elif len(tags) != len(set(tags)):
-                status, message = 'error', 'Метка указана дважды в строке'
-            else:
-                for t in tags:
-                    if t in existing and existing[t] != number:
-                        status, message = 'error', f'Метка {t} уже на номере {existing[t]}'
-                        break
-                    if t in seen_tags and seen_tags[t] != number:
-                        status, message = 'error', f'Метка {t} встречается в строке {seen_tags[t]}'
-                        break
-                    if t in seen_tags and seen_tags[t] == number:
-                        status, message = 'error', f'Метка {t} уже была у номера {number} выше'
-                        break
-                if status != 'error':
-                    for t in tags:
-                        seen_tags[t] = number
-            if status != 'error':
-                ok += 1
-            parsed.append({'row': i, 'number': number, 'tags': tags, 'status': status, 'message': message})
-
-        if not parsed:
-            flash('В файле нет строк с метками', 'error')
-            return redirect(url_for('bib_tags_page', cid=cid))
-        return render_template('bib_tags_import.html', competition=comp, rows=parsed, ok=ok)
-    finally:
-        conn.close()
-
-
-def bib_tags_import_confirm(cid):
-    """Записывает проверенные метки из предпросмотра (заменяет метки номера)."""
-    return redirect(url_for('integration_page', cid=cid))
-    conn = get_db()
-    try:
-        comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
-        if not comp:
-            return 'Не найдено', 404
-        numbers = {int(m.group(1)) for k in request.form if (m := re.match(r'row_(\d+)_number$', k))}
-        saved, errors = 0, []
-        for i in sorted(numbers):
-            number = request.form.get(f'row_{i}_number', type=int)
-            if not number or number < 1:
-                continue
-            tags = [request.form.get(f'row_{i}_tag1') or '', request.form.get(f'row_{i}_tag2') or '']
-            ok, err = _save_bib_tags(conn, cid, number, tags)
-            if ok:
-                saved += 1
-            else:
-                errors.append(f'№{number}: {err}')
-        flash(f'Импорт меток: сохранено {saved}' + (f', ошибок {len(errors)}' if errors else ''), 'success' if not errors else 'error')
-        for e in errors[:8]:
-            flash(e, 'error')
-        return redirect(url_for('bib_tags_page', cid=cid))
-    finally:
-        conn.close()
-
-
-def bib_tags_page(cid):
-    """Метки на номерах: номер ↔ RFID-метка (основная и резервная)."""
-    return redirect(url_for('integration_page', cid=cid))
-    conn = get_db()
-    try:
-        comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
-        if not comp:
-            return 'Не найдено', 404
-
-        if request.method == 'POST':
-            action = (request.form.get('action') or 'save').strip()
-            number = request.form.get('number', type=int)
-            if not number or number < 1:
-                flash('Укажите номер', 'error')
-                return redirect(url_for('bib_tags_page', cid=cid))
-            if action == 'delete':
-                with conn:
-                    conn.execute('DELETE FROM bib_tags WHERE competition_id = ? AND number = ?', (cid, number))
-                flash(f'Метки с номера {number} сняты', 'success')
-            else:
-                ok, err = _save_bib_tags(conn, cid, number,
-                                         [request.form.get('tag1') or '', request.form.get('tag2') or ''])
-                if not ok:
-                    flash(err, 'error')
-                elif not (request.form.get('tag1') or '').strip() and not (request.form.get('tag2') or '').strip():
-                    flash(f'Метки номера {number} сняты', 'success')
-                else:
-                    flash(f'Метки номера {number} сохранены', 'success')
-            return redirect(url_for('bib_tags_page', cid=cid))
-
-        rows = conn.execute(
-            'SELECT bt.number, bt.tag, bt.slot, '
-            '       (SELECT p.full_name FROM participants p '
-            '         WHERE p.competition_id = bt.competition_id AND p.number = bt.number) AS full_name, '
-            '       (SELECT p.id FROM participants p '
-            '         WHERE p.competition_id = bt.competition_id AND p.number = bt.number) AS pid '
-            'FROM bib_tags bt WHERE bt.competition_id = ? ORDER BY bt.number, bt.slot', (cid,)).fetchall()
-        grouped, order = {}, []
-        for r in rows:
-            if r['number'] not in grouped:
-                grouped[r['number']] = {'number': r['number'], 'full_name': r['full_name'],
-                                        'pid': r['pid'], 'tags': []}
-                order.append(r['number'])
-            grouped[r['number']]['tags'].append(r['tag'])
-
-        without = conn.execute(
-            'SELECT p.number, p.full_name FROM participants p '
-            'WHERE p.competition_id = ? AND p.number IS NOT NULL '
-            '  AND NOT EXISTS (SELECT 1 FROM bib_tags bt '
-            '                  WHERE bt.competition_id = p.competition_id AND bt.number = p.number) '
-            'ORDER BY p.number', (cid,)).fetchall()
-
-        return render_template('bib_tags.html', competition=comp,
-                               groups=[grouped[n] for n in order], without=without)
     finally:
         conn.close()
 
@@ -1869,7 +1659,6 @@ def participant_delete(pid):
         if p:
             cid = p['competition_id']
             with conn:
-                conn.execute('DELETE FROM auto_laps WHERE race_id IN (SELECT id FROM races WHERE participant_id = ?)', (pid,))
                 conn.execute('DELETE FROM laps WHERE race_id IN (SELECT id FROM races WHERE participant_id = ?)', (pid,))
                 conn.execute('DELETE FROM races WHERE participant_id = ?', (pid,))
                 conn.execute('DELETE FROM heat_participants WHERE participant_id = ?', (pid,))
@@ -1881,8 +1670,8 @@ def participant_delete(pid):
 
 def participants_template(cid):
     wb = Workbook(); ws = wb.active; ws.title = 'Участники'
-    ws.append(['ФИО', 'Год рождения', 'Категория', 'Пол', 'RFID-метка', 'Город', 'Команда'])
-    ws.append(['Иванов Иван Иванович', 1990, 'Мужчины 18+', 'М', '', 'Белгород', 'СШ 4'])
+    ws.append(['ФИО', 'Год рождения', 'Категория', 'Пол', 'Город', 'Команда'])
+    ws.append(['Иванов Иван Иванович', 1990, 'Мужчины 18+', 'М', 'Белгород', 'СШ 4'])
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return send_file(buf, as_attachment=True, download_name='participants_template.xlsx', mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
@@ -1918,14 +1707,12 @@ def participants_import(cid):
         col_year = _find_header_col(header, HEADER_ALIASES['year'])
         col_cat = _find_header_col(header, HEADER_ALIASES['category'])
         col_gender = _find_header_col(header, HEADER_ALIASES['gender'])
-        col_rfid = _find_header_col(header, HEADER_ALIASES['rfid'])
         col_city = _find_header_col(header, HEADER_ALIASES['city'])
         col_team = _find_header_col(header, HEADER_ALIASES['team'])
         col_number = _find_number_col(header)
         if col_fio is None or col_gender is None:
             flash('В файле нет обязательных колонок (ФИО, Пол)', 'error'); return redirect(url_for('participants_import', cid=cid))
         existing_keys = {(_norm_name(ep['full_name']), ep['birth_year']) for ep in conn.execute('SELECT full_name, birth_year FROM participants WHERE competition_id = ?', (cid,)).fetchall()}
-        existing_tags = {r['tag'].upper() for r in conn.execute('SELECT tag FROM bib_tags WHERE competition_id = ?', (cid,)).fetchall() if r['tag']}
         parsed, seen_in_file = [], {}
         for i, row in enumerate(rows[1:], start=2):
             if row is None: continue
@@ -1937,7 +1724,6 @@ def participants_import(cid):
             cat_name = _cell_text(cell(col_cat))
             cat = categories_by_name.get(cat_name.lower()) if cat_name else None
             gender = _normalize_gender(cell(col_gender))
-            rfid_tag = re.sub(r'\s+', '', _cell_text(cell(col_rfid))).upper()
             city = _cell_text(cell(col_city)) or None
             team = _cell_text(cell(col_team)) or None
             # номер не обязателен: если в файле его нет — выдадим на старте
@@ -1952,20 +1738,13 @@ def participants_import(cid):
                     # заведомо не номер старта (например, телефон из формы)
                     row_number = None
 
-            tag_conflict = ''
-            if rfid_tag and rfid_tag in existing_tags:
-                tag_conflict = 'existing'
-
             key = (_norm_name(fio), year)
             dup_kind, dup_msg = None, ''
             if key in existing_keys: dup_kind, dup_msg = 'existing', 'Уже есть в стартовом листе'
             elif key in seen_in_file: dup_kind, dup_msg = 'in_file', f'Дубликат строки {seen_in_file[key]}'
             else: seen_in_file[key] = i
 
-            if rfid_tag and rfid_tag not in existing_tags:
-                existing_tags.add(rfid_tag)
-
-            parsed.append({'row': i, 'number': row_number, 'fio': fio, 'year': year, 'category_name': cat_name, 'category_id': cat['id'] if cat else None, 'gender': gender, 'rfid_tag': rfid_tag or None, 'city': city, 'team': team, 'dup_kind': dup_kind, 'dup_msg': dup_msg, 'tag_conflict': tag_conflict})
+            parsed.append({'row': i, 'number': row_number, 'fio': fio, 'year': year, 'category_name': cat_name, 'category_id': cat['id'] if cat else None, 'gender': gender, 'city': city, 'team': team, 'dup_kind': dup_kind, 'dup_msg': dup_msg})
         if not parsed: flash('В файле нет строк с данными', 'error'); return redirect(url_for('participants_import', cid=cid))
         missing_cats = {p['category_name'] for p in parsed if p['category_name'] and not p['category_id']}
         return render_template('participants_import.html', competition=comp, categories=categories, parsed=parsed, step='preview', missing_categories=sorted(list(missing_cats)))
@@ -1980,11 +1759,10 @@ def participants_import_confirm(cid):
         if not comp: return 'Не найдено', 404
         indices = {int(m.group(1)) for k in request.form if (m := re.match(r'row_(\d+)_fio$', k))}
         existing_keys = {(_norm_name(ep['full_name']), ep['birth_year']) for ep in conn.execute('SELECT full_name, birth_year FROM participants WHERE competition_id = ?', (cid,)).fetchall()}
-        existing_tags = {r['tag'].upper() for r in conn.execute('SELECT tag FROM bib_tags WHERE competition_id = ?', (cid,)).fetchall() if r['tag']}
 
         create_missing = request.form.get('create_missing_categories') == '1'
         newly_created_cats = {}
-        created, skipped, excluded, dup_skipped, tag_skipped = 0, 0, 0, 0, 0
+        created, skipped, excluded, dup_skipped = 0, 0, 0, 0
         errors, report_rows = [], []
         batch = datetime.now().strftime('imp-%Y%m%d-%H%M%S-%f')
 
@@ -2006,7 +1784,6 @@ def participants_import_confirm(cid):
                 year_str = (request.form.get(prefix + 'year') or '').strip()
                 category_id = request.form.get(prefix + 'category_id', type=int)
                 gender = (request.form.get(prefix + 'gender') or '').strip()
-                rfid_tag = (request.form.get(prefix + 'rfid_tag') or '').strip().upper() or None
                 city = (request.form.get(prefix + 'city') or '').strip() or None
                 team = (request.form.get(prefix + 'team') or '').strip() or None
                 cat_name_form = (request.form.get(prefix + 'category_name') or '').strip()
@@ -2081,12 +1858,6 @@ def participants_import_confirm(cid):
                 if category_id is None:
                     category_id = _auto_category(conn, cid, gender, year_val)
 
-                if rfid_tag and rfid_tag in existing_tags:
-                    errors.append(f'Стр. {row_no}: метка {rfid_tag} уже занята')
-                    tag_skipped += 1
-                    note(row_no, fio, 'пропуск', f'метка {rfid_tag} уже занята')
-                    continue
-
                 key = (_norm_name(fio), year_val)
                 if key in existing_keys:
                     dup_skipped += 1
@@ -2100,19 +1871,6 @@ def participants_import_confirm(cid):
                         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         (cid, number_int, fio, year_val, category_id, gender, city, team, batch))
                     existing_keys.add(key)
-                    if rfid_tag:
-                        existing_tags.add(rfid_tag)
-                        if number_int:
-                            # метка из файла привязывается к номеру (второй слот — если номер уже с меткой)
-                            current = [r['tag'] for r in conn.execute(
-                                'SELECT tag FROM bib_tags WHERE competition_id = ? AND number = ? ORDER BY slot',
-                                (cid, number_int)).fetchall()]
-                            ok_tag, tag_err = _save_bib_tags(conn, cid, number_int, (current + [rfid_tag])[:MAX_TAGS_PER_NUMBER])
-                            if not ok_tag:
-                                errors.append(f'Стр. {row_no}: метка не сохранена — {tag_err}')
-                                note(row_no, fio, 'импортирована', f'метка не сохранена — {tag_err}')
-                                created += 1
-                                continue
                     created += 1
                     note(row_no, fio, 'импортирована', f'ID {cur.lastrowid}')
                 except sqlite3.IntegrityError:
@@ -2126,7 +1884,6 @@ def participants_import_confirm(cid):
 
         if created: flash(f'Импортировано: {created}', 'success')
         if dup_skipped: flash(f'Пропущено дубликатов ФИО: {dup_skipped}', 'error')
-        if tag_skipped: flash(f'Пропущено из-за дубликатов меток: {tag_skipped}', 'error')
         if excluded: flash(f'Исключено строк: {excluded}', 'success')
         if skipped: flash(f'Пропущено строк: {skipped}', 'error')
         if errors: flash(f'Ошибок импорта: {len(errors)} — полный список в отчёте', 'error')
@@ -2135,7 +1892,7 @@ def participants_import_confirm(cid):
             step='report',
             report={'batch': batch, 'created': created, 'skipped': skipped,
                     'excluded': excluded, 'dup_skipped': dup_skipped,
-                    'tag_skipped': tag_skipped, 'errors': errors,
+                    'errors': errors,
                     'rows': report_rows})
     finally: conn.close()
 
@@ -2151,14 +1908,11 @@ def participants_import_undo(cid):
             flash('Нет импорта, который можно отменить', 'error')
             return redirect(url_for('participants_import', cid=cid))
         rows = conn.execute(
-            'SELECT id, number FROM participants WHERE competition_id = ? AND reg_source = ?',
+            'SELECT id FROM participants WHERE competition_id = ? AND reg_source = ?',
             (cid, batch)).fetchall()
-        numbers = [r['number'] for r in rows if r['number'] is not None]
         with conn:
             for r in rows:
                 # явные удаления: не зависим от PRAGMA foreign_keys у соединения
-                conn.execute('DELETE FROM auto_laps WHERE race_id IN '
-                             '(SELECT id FROM races WHERE participant_id = ?)', (r['id'],))
                 conn.execute('DELETE FROM race_splits WHERE race_id IN '
                              '(SELECT id FROM races WHERE participant_id = ?)', (r['id'],))
                 conn.execute('DELETE FROM laps WHERE race_id IN '
@@ -2166,16 +1920,11 @@ def participants_import_undo(cid):
                 conn.execute('DELETE FROM races WHERE participant_id = ?', (r['id'],))
                 conn.execute('DELETE FROM heat_participants WHERE participant_id = ?', (r['id'],))
                 conn.execute('DELETE FROM participants WHERE id = ?', (r['id'],))
-            if numbers:
-                ph = ','.join('?' * len(numbers))
-                # метки номера созданы этим же импортом — снимаем вместе с откатом
-                conn.execute(f'DELETE FROM bib_tags WHERE competition_id = ? AND number IN ({ph})',
-                             [cid] + numbers)
             set_cached_setting(conn, 'last_import_batch', '')
         if rows:
             flash(f'Импорт отменён: удалено участников {len(rows)}', 'success')
         else:
-            flash('В последнем импорте не осталось участников — метка снята', 'success')
+            flash('В последнем импорте не осталось участников — метка импорта снята', 'success')
         return redirect(url_for('participants_import', cid=cid))
     finally: conn.close()
 
@@ -2205,10 +1954,6 @@ RULES = [
     ('/competitions/<int:cid>/numbers/issue', 'numbers_issue', numbers_issue, ['POST']),
     ('/competitions/<int:cid>/numbers/search', 'numbers_search', numbers_search, ['GET']),
     ('/competitions/<int:cid>/numbers/bulk', 'numbers_bulk', numbers_bulk, ['POST']),
-    ('/competitions/<int:cid>/tags/template.xlsx', 'bib_tags_template', bib_tags_template, ['GET']),
-    ('/competitions/<int:cid>/tags/import', 'bib_tags_import', bib_tags_import, ['POST']),
-    ('/competitions/<int:cid>/tags/import/confirm', 'bib_tags_import_confirm', bib_tags_import_confirm, ['POST']),
-    ('/competitions/<int:cid>/tags', 'bib_tags_page', bib_tags_page, ['GET', 'POST']),
     ('/competitions/<int:cid>/participants/bulk', 'participants_bulk', participants_bulk, ['POST']),
     ('/competitions/<int:cid>/participants/auto-categories', 'participants_auto_categories',
      participants_auto_categories, ['POST']),

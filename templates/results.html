@@ -43,12 +43,12 @@
 
         {% if target %}
             {% if public_view %}
-            <a href="{{ url_for('public_results_export', slug=public_slug, target=target, include_auto='1' if include_auto else '0') }}"
+            <a href="{{ url_for('public_results_export', slug=public_slug, target=target) }}"
                style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
                 📥 Экспорт в Excel
             </a>
             {% else %}
-            <a href="{{ url_for('results_export', cid=competition.id, target=target, include_auto='1' if include_auto else '0') }}"
+            <a href="{{ url_for('results_export', cid=competition.id, target=target) }}"
                style="display:inline-flex;align-items:center; gap:6px; padding:8px 16px; background:var(--ok, #16a34a); color:#fff; text-decoration:none; border-radius:6px; font-weight:600; font-size:14px;">
                 📥 Экспорт в Excel
             </a>
@@ -90,7 +90,7 @@
     </section>
     <script>
     window.RACE_CHART_API = {{ (url_for('public_results_chart', slug=public_slug) if public_view else url_for('results_chart'))|tojson }};
-    window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target, 'include_auto': '1' if include_auto else '0'}|tojson }};
+    window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target}|tojson }};
     (function () {
         const q = new URLSearchParams(window.RACE_CHART_QUERY).toString();
         const src = {{ url_for('static', filename='race-chart.js')|tojson }};
@@ -220,7 +220,6 @@
     const CID = {{ competition.id if competition else 'null' }};
     let TARGET = {{ target|tojson }};
     const DETAILS_URL = {{ (url_for('public_results_details', slug=public_slug) if public_view else url_for('results_details'))|tojson }};
-    const INCLUDE_AUTO = {{ 'true' if include_auto else 'false' }};
     let PAGE = {{ pagination.page if pagination else 1 }};
     const PER_PAGE = {{ pagination.per_page if pagination else 0 }};
     let isFetching = false;
@@ -248,7 +247,7 @@
 
         try {
             const resp = await fetch(
-                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&include_auto=${INCLUDE_AUTO ? '1' : '0'}&page=${PAGE}&per_page=${PER_PAGE}`,
+                `${DETAILS_URL}?cid=${CID}&target=${encodeURIComponent(TARGET)}&page=${PAGE}&per_page=${PER_PAGE}`,
                 { cache: 'no-store' });
             if (resp.ok) {
                 const heatStatus = resp.headers.get('X-Heat-Status');

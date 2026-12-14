@@ -22,12 +22,6 @@ class NavRegressionTest(ChronoTestCase):
         self.assertIn('Приложение Android', html)
         self.assertIn('/app', html)
 
-    def test_retired_auto_device_redirects_to_integration(self):
-        self.login_admin()
-        resp = self.client.get('/auto/device')
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn('/integration', resp.headers['Location'])
-
 
 class MissingImportsRegressionTest(ChronoTestCase):
     def test_no_missing_module_names(self):

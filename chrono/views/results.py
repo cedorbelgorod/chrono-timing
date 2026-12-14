@@ -28,19 +28,17 @@ def results_page():
     try:
         comp = _get_competition(conn)
         return _results_response(conn, comp['id'],
-                                 request.args.get('target', '').strip(),
-                                 request.args.get('include_auto', '1') == '1')
+                                 request.args.get('target', '').strip())
     finally:
         conn.close()
 
 
 def results_details():
     cid = request.args.get('cid', type=int); target = request.args.get('target', '').strip()
-    include_auto = request.args.get('include_auto', '1') == '1'
     if not cid or not target: return '', 400
     conn = get_db()
     try:
-        _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
+        _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target)
         try:
             page = max(1, request.args.get('page', 1, type=int) or 1)
         except (TypeError, ValueError):
@@ -64,17 +62,16 @@ def results_chart():
     """JSON для автообновления графика гонки."""
     cid = request.args.get('cid', type=int)
     target = request.args.get('target', '').strip()
-    include_auto = request.args.get('include_auto', '1') == '1'
     if not cid or not target:
         return jsonify({'categories': [], 'title': ''})
     conn = get_db()
     try:
-        return jsonify(get_cached_chart_data(conn, cid, target, include_auto))
+        return jsonify(get_cached_chart_data(conn, cid, target))
     finally:
         conn.close()
 
 
-def _results_export_response(conn, cid, target, include_auto):
+def _results_export_response(conn, cid, target):
     """XLSX с результатами старта/категории. None — если данных нет."""
     hid, cat_id = None, None
     if target.startswith('heat:'):
@@ -87,7 +84,7 @@ def _results_export_response(conn, cid, target, include_auto):
             if hrows: hid = [r['id'] for r in hrows]
         except: pass
     if not hid: return None
-    details = _build_results_detail(conn, hid, cat_filter_id=cat_id, include_auto=include_auto)
+    details = _build_results_detail(conn, hid, cat_filter_id=cat_id)
     comp = conn.execute('SELECT name FROM competitions WHERE id = ?', (cid,)).fetchone()
     if isinstance(hid, list):
         cat = conn.execute('SELECT name FROM categories WHERE id = ?', (cat_id,)).fetchone()
@@ -133,7 +130,7 @@ def _results_export_response(conn, cid, target, include_auto):
             for i in range(block['laps_total']):
                 cell_data = row_data['laps'][i]
                 if cell_data:
-                    src = 'AUTO' if cell_data['source'] == 'A' else (cell_data.get('user') or 'M')
+                    src = cell_data.get('user') or 'M'
                     row_vals.append(f"{cell_data['cumulative']} ({cell_data['split']}) [{src}]")
                 else:
                     row_vals.append("")
@@ -150,10 +147,9 @@ def results_export():
     conn = get_db()
     try:
         cid = request.args.get('cid', type=int); target = request.args.get('target', '').strip()
-        include_auto = request.args.get('include_auto', '1') == '1'
         if not cid or not target:
             flash('Не выбраны параметры', 'error'); return redirect(url_for('results_page'))
-        resp = _results_export_response(conn, cid, target, include_auto)
+        resp = _results_export_response(conn, cid, target)
         if resp is None:
             flash('Нет данных', 'error')
             return redirect(url_for('results_page', cid=cid, target=target))
@@ -298,10 +294,6 @@ def summary_page():
 
         s = {
             'participants': one('SELECT COUNT(*) FROM participants WHERE competition_id = ?'),
-            'tagged': one("SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? AND p.number IS NOT NULL "
-                          "AND EXISTS (SELECT 1 FROM bib_tags bt WHERE bt.competition_id = p.competition_id "
-                          "            AND bt.number = p.number)"),
-            'bib_tags': one("SELECT COUNT(*) FROM bib_tags WHERE competition_id = ?"),
             'male': one("SELECT COUNT(*) FROM participants WHERE competition_id = ? AND gender = 'M'"),
             'female': one("SELECT COUNT(*) FROM participants WHERE competition_id = ? AND gender = 'F'"),
             'categories': one('SELECT COUNT(*) FROM categories WHERE competition_id = ?'),
@@ -317,18 +309,12 @@ def summary_page():
             'lapped': one("SELECT COUNT(*) FROM races WHERE competition_id = ? AND status = 'lapped'"),
             'dns': one("SELECT COUNT(*) FROM races WHERE competition_id = ? AND status = 'dns'"),
             'manual_laps': one('SELECT COUNT(*) FROM laps l JOIN races r ON r.id = l.race_id WHERE r.competition_id = ?'),
-            'auto_laps': one('SELECT COUNT(*) FROM auto_laps a JOIN races r ON r.id = a.race_id WHERE r.competition_id = ?'),
             'first_start': conn.execute("SELECT MIN(started_at) FROM heats WHERE competition_id = ? AND started_at IS NOT NULL", (cid,)).fetchone()[0],
             'last_finish': conn.execute("SELECT MAX(finished_at) FROM heats WHERE competition_id = ? AND finished_at IS NOT NULL", (cid,)).fetchone()[0],
-            'last_mark': max(
-                conn.execute('SELECT MAX(l.lap_time) FROM laps l JOIN races r ON r.id = l.race_id WHERE r.competition_id = ?', (cid,)).fetchone()[0] or '',
-                conn.execute('SELECT MAX(a.scan_time) FROM auto_laps a JOIN races r ON r.id = a.race_id WHERE r.competition_id = ?', (cid,)).fetchone()[0] or '',
-            ) or None,
+            'last_mark': conn.execute('SELECT MAX(l.lap_time) FROM laps l JOIN races r ON r.id = l.race_id WHERE r.competition_id = ?', (cid,)).fetchone()[0] or None,
         }
         s['heats'] = s['heats_pending'] + s['heats_running'] + s['heats_finished']
-        s['marks'] = s['manual_laps'] + s['auto_laps']
-        s['auto_share'] = round(s['auto_laps'] * 100 / s['marks']) if s['marks'] else 0
-        s['tagged_share'] = round(s['tagged'] * 100 / s['participants']) if s['participants'] else 0
+        s['marks'] = s['manual_laps']
         s['started_share'] = round(s['started'] * 100 / s['participants']) if s['participants'] else 0
         s['finished_share'] = round(s['finished'] * 100 / s['started']) if s['started'] else 0
         s['unfinished'] = s['running'] + s['lapped']
@@ -340,7 +326,7 @@ def summary_page():
              'count': one("SELECT COUNT(*) FROM heats h WHERE h.competition_id = ? AND NOT EXISTS (SELECT 1 FROM heat_participants hp WHERE hp.heat_id = h.id)"),
              'url': url_for('races_page')},
             {'label': 'Завершённые заезды без отсечек',
-             'count': one("SELECT COUNT(*) FROM races r WHERE r.competition_id = ? AND r.status IN ('ok','lapped') AND NOT EXISTS (SELECT 1 FROM laps l WHERE l.race_id = r.id) AND NOT EXISTS (SELECT 1 FROM auto_laps a WHERE a.race_id = r.id)"),
+             'count': one("SELECT COUNT(*) FROM races r WHERE r.competition_id = ? AND r.status IN ('ok','lapped') AND NOT EXISTS (SELECT 1 FROM laps l WHERE l.race_id = r.id)"),
              'url': url_for('races_page')},
         ]
         issues = [i for i in issues if i['count']]

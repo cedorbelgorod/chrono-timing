@@ -2,15 +2,15 @@
 """Результаты и протоколы: данные страниц, погода, публичные разделы."""
 from datetime import datetime
 import hashlib, json, os, threading, time
-from flask import make_response, redirect, render_template, request, url_for
+from flask import make_response, render_template, request, url_for
 from chrono.catalog import (_scalar, _to_float)
 from chrono.db import (_comp_db_path, _db_key, _get_competition, _registry_find)
 from chrono.settings import PROTOCOL_DEFAULTS, _comp_format, get_cached_setting, set_cached_setting
 from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
-    _load_auto_laps_by_race, _load_laps_by_race, _predict_race, prepare_race,
+    _load_laps_by_race, _predict_race, prepare_race,
 )
-from chrono.utils import (_fmt_eta_10, _speed_kmh, format_secs_short)
+from chrono.utils import (_fmt_eta_10, _speed_kmh)
 from chrono.checkpoints import checkpoint_eta
 from chrono.penalties import has_penalties
 
@@ -47,7 +47,7 @@ def _save_proto_settings(conn):
         if k in request.form:
             set_cached_setting(conn, k, (request.form.get(k) or '').strip())
 
-def _prepare_results_data(conn, cid, target, include_auto=True):
+def _prepare_results_data(conn, cid, target):
     competition = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
     if not competition: return None, [], [], [], {}, None, None
     heats = conn.execute("SELECT * FROM heats WHERE competition_id = ? AND status IN ('running','finished') ORDER BY heat_number", (cid,)).fetchall()
@@ -60,7 +60,7 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
         if selected_heat_id:
             h = conn.execute('SELECT * FROM heats WHERE id = ? AND competition_id = ?', (selected_heat_id, cid)).fetchone()
             if h and h['status'] in ('running', 'finished'):
-                details = _build_results_detail(conn, h['id'], include_auto=include_auto)
+                details = _build_results_detail(conn, h['id'])
                 info = {'mode': 'heat', 'heat': dict(h)}
     elif target.startswith('cat:'):
         try: selected_cat_id = int(target.split(':', 1)[1])
@@ -73,7 +73,7 @@ def _prepare_results_data(conn, cid, target, include_auto=True):
                 hids = [r['id'] for r in hrows]
                 h = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[-1],)).fetchone()
                 cat = conn.execute('SELECT * FROM categories WHERE id = ?', (selected_cat_id,)).fetchone()
-                details = _build_results_detail(conn, hids, cat_filter_id=selected_cat_id, include_auto=include_auto)
+                details = _build_results_detail(conn, hids, cat_filter_id=selected_cat_id)
                 info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 
@@ -177,10 +177,9 @@ def _paginate_details(details, page, per_page):
     return out, total, page, pages
 
 
-def _page_url(page, per_page, target, include_auto, public_view, public_slug):
+def _page_url(page, per_page, target, public_view, public_slug):
     endpoint = 'public_results' if public_view else 'results_page'
-    kwargs = {'page': page, 'per_page': per_page,
-              'target': target, 'include_auto': '1' if include_auto else '0'}
+    kwargs = {'page': page, 'per_page': per_page, 'target': target}
     if public_view:
         kwargs['slug'] = public_slug
     try:
@@ -189,8 +188,7 @@ def _page_url(page, per_page, target, include_auto, public_view, public_slug):
         return '?' + '&'.join(f'{k}={v}' for k, v in kwargs.items())
 
 
-def _pagination_info(page, per_page, total, pages, target, include_auto,
-                     public_view, public_slug):
+def _pagination_info(page, per_page, total, pages, target, public_view, public_slug):
     start = (page - 1) * per_page + 1 if total else 0
     end = min(total, page * per_page)
     links = []
@@ -200,22 +198,22 @@ def _pagination_info(page, per_page, total, pages, target, include_auto,
         nums = sorted(set([1, 2, page - 1, page, page + 1, pages - 1, pages]))
         nums = [n for n in nums if 1 <= n <= pages]
     for n in nums:
-        links.append({'n': n, 'url': _page_url(n, per_page, target, include_auto,
+        links.append({'n': n, 'url': _page_url(n, per_page, target,
                                                 public_view, public_slug),
                       'current': n == page})
     return {
         'page': page, 'per_page': per_page, 'total': total, 'pages': pages,
         'start': start, 'end': end,
-        'prev_url': _page_url(page - 1, per_page, target, include_auto,
+        'prev_url': _page_url(page - 1, per_page, target,
                               public_view, public_slug) if page > 1 else None,
-        'next_url': _page_url(page + 1, per_page, target, include_auto,
+        'next_url': _page_url(page + 1, per_page, target,
                               public_view, public_slug) if page < pages else None,
-        'all_url': _page_url(1, 1000, target, include_auto,
+        'all_url': _page_url(1, 1000, target,
                              public_view, public_slug) if total > per_page else None,
         'links': links,
         'size_links': [
             {'n': n, 'label': str(n),
-             'url': _page_url(1, n, target, include_auto, public_view, public_slug),
+             'url': _page_url(1, n, target, public_view, public_slug),
              'current': n == per_page}
             for n in (25, 50, 100)
         ],
@@ -227,27 +225,27 @@ _RESULTS_CACHE_LOCK = threading.Lock()
 _RESULTS_CACHE_TTL = 30
 
 
-def _results_cache_key(conn, cid, target, include_auto, slug, page=1, per_page=0):
+def _results_cache_key(conn, cid, target, slug, page=1, per_page=0):
     try:
         version = conn.execute('PRAGMA data_version').fetchone()[0]
     except Exception:
         version = 0
-    return (_db_key(conn), _db_stamp(conn), cid, target, bool(include_auto), slug, version, page, per_page)
+    return (_db_key(conn), _db_stamp(conn), cid, target, slug, version, page, per_page)
 
 
 _CHART_CACHE = {}
 _CHART_CACHE_LOCK = threading.Lock()
 
 
-def _chart_cache_key(conn, cid, target, include_auto):
+def _chart_cache_key(conn, cid, target):
     try:
         version = conn.execute('PRAGMA data_version').fetchone()[0]
     except Exception:
         version = 0
-    return (_db_key(conn), _db_stamp(conn), cid, target, bool(include_auto), version)
+    return (_db_key(conn), _db_stamp(conn), cid, target, version)
 
 
-def get_cached_chart_data(conn, cid, target, include_auto):
+def get_cached_chart_data(conn, cid, target):
     """Данные графика с коротким кэшем: на живом старте 3 с, на финише 30 с."""
     if not target:
         return {'title': '', 'mode': '', 'checkpoints': [], 'categories': []}
@@ -261,12 +259,12 @@ def get_cached_chart_data(conn, cid, target, include_auto):
             row = conn.execute('SELECT status FROM heats WHERE id = ?', (hid,)).fetchone()
             if row and row['status'] == 'finished':
                 ttl = 30
-    key = _chart_cache_key(conn, cid, target, include_auto)
+    key = _chart_cache_key(conn, cid, target)
     with _CHART_CACHE_LOCK:
         cached = _CHART_CACHE.get(key)
     if cached and (time.time() - cached[0]) < ttl:
         return cached[1]
-    _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target, include_auto)
+    _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target)
     data = _build_chart_data(conn, details, info)
     with _CHART_CACHE_LOCK:
         _CHART_CACHE[key] = (time.time(), data)
@@ -276,7 +274,7 @@ def get_cached_chart_data(conn, cid, target, include_auto):
     return data
 
 
-def _results_response(conn, cid, target, include_auto, public_view=False, public_slug=None):
+def _results_response(conn, cid, target, public_view=False, public_slug=None):
     """Страница результатов для указанной базы (используется и публично)."""
     # без выбора показываем последний старт — публичная страница должна быть сразу осмысленной
     if not target:
@@ -305,7 +303,7 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
         if hid:
             row = conn.execute('SELECT status FROM heats WHERE id = ?', (hid,)).fetchone()
             cache_ttl = 30 if (row and row['status'] == 'finished') else 2
-            cache_key = _results_cache_key(conn, cid, target, include_auto, public_slug, page, per_page)
+            cache_key = _results_cache_key(conn, cid, target, public_slug, page, per_page)
             with _RESULTS_CACHE_LOCK:
                 cached = _RESULTS_CACHE.get(cache_key)
             if cached and (time.time() - cached[0]) < cache_ttl:
@@ -319,12 +317,12 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
                 resp.headers['Cache-Control'] = policy
                 return resp
 
-    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target, include_auto)
+    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target)
     details, total, page, pages = _paginate_details(details, page, per_page)
-    pagination = _pagination_info(page, per_page, total, pages, target, include_auto,
+    pagination = _pagination_info(page, per_page, total, pages, target,
                                   public_view, public_slug)
     html = render_template('results.html', competition=competition, heats=heats, categories=categories,
-                           details=details, info=info, target=target, include_auto=include_auto,
+                           details=details, info=info, target=target,
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            public_view=public_view, public_slug=public_slug,
                            pagination=pagination,
@@ -348,73 +346,6 @@ def _results_response(conn, cid, target, include_auto, public_view=False, public
                     oldest = min(_RESULTS_CACHE, key=lambda k: _RESULTS_CACHE[k][0])
                     _RESULTS_CACHE.pop(oldest, None)
     return resp
-
-def _read_log_tail(path, lines=40):
-    """Последние строки лог-файла (без чтения всего файла)."""
-    try:
-        with open(path, 'r', encoding='utf-8', errors='replace') as f:
-            f.seek(0, os.SEEK_END)
-            size = f.tell()
-            f.seek(max(0, size - 16384))
-            data = f.read()
-        return data.splitlines()[-lines:]
-    except Exception:
-        return []
-
-def _save_setting(conn, key, val): set_cached_setting(conn, key, val)
-
-def _auto_redirect():
-    """Возврат туда, откуда пришли: на страницу устройства или на общую."""
-    cid = request.form.get('cid', type=int)
-    if request.form.get('back') == 'device':
-        return redirect(url_for('auto_device_page', cid=cid) if cid else url_for('auto_device_page'))
-    return redirect(url_for('auto_page', cid=cid) if cid else url_for('auto_page'))
-
-def _get_auto_rows(conn, hid):
-    races = conn.execute('''
-        SELECT r.*, p.number, p.full_name
-        FROM races r
-        JOIN participants p ON p.id = r.participant_id
-        WHERE r.heat_id = ?
-          AND r.status != 'dns'
-          AND EXISTS (SELECT 1 FROM bib_tags bt
-                      WHERE bt.competition_id = r.competition_id AND bt.number = p.number)
-        ORDER BY p.number
-    ''', (hid,)).fetchall()
-
-    rows = []
-    for r in races:
-        rd = dict(r); start = datetime.fromisoformat(rd['start_time']); rd['manual_laps'], rd['auto_laps'], rd['compare'] = [], [], []
-        prev_dt = start
-        for ml in conn.execute('SELECT * FROM laps WHERE race_id = ? ORDER BY lap_number', (r['id'],)).fetchall():
-            dt = datetime.fromisoformat(ml['lap_time'])
-            rd['manual_laps'].append({'lap': ml['lap_number'], 'time': format_secs_short((dt-start).total_seconds()), 'split': format_secs_short((dt-prev_dt).total_seconds()), 'user': ml['user_login'], '_dt': dt})
-            prev_dt = dt
-        prev_dt = start
-        for al in conn.execute('SELECT * FROM auto_laps WHERE race_id = ? ORDER BY lap_number', (r['id'],)).fetchall():
-            dt = datetime.fromisoformat(al['scan_time'])
-            rd['auto_laps'].append({'lap': al['lap_number'], 'time': format_secs_short((dt-start).total_seconds()), 'split': format_secs_short((dt-prev_dt).total_seconds()), '_dt': dt})
-            prev_dt = dt
-
-        for i in range(max(len(rd['manual_laps']), len(rd['auto_laps']))):
-            m = rd['manual_laps'][i] if i < len(rd['manual_laps']) else None
-            a = rd['auto_laps'][i] if i < len(rd['auto_laps']) else None
-            diff_sec = (a['_dt'] - m['_dt']).total_seconds() if (m and a) else None
-            rd['compare'].append({
-                'lap': i+1,
-                'manual': m['time'] if m else '—',
-                'auto': a['time'] if a else '—',
-                'diff': f'{diff_sec:+.1f}' if diff_sec is not None else '',
-                'diff_sec': diff_sec,
-                'user': m.get('user') if m else None,
-            })
-
-        rd['last_scan_at'] = rd['auto_laps'][-1]['_dt'].strftime('%H:%M:%S') if rd['auto_laps'] else None
-
-        for x in rd['manual_laps'] + rd['auto_laps']:
-            x.pop('_dt', None)
-        rows.append(rd)
-    return rows
 
 def _proto_time(sec):
     """Время в формате протокола: ММ:СС,сс или Ч:ММ:СС,сс."""
@@ -483,13 +414,6 @@ def _build_protocol(conn, cid):
                 (cid,)).fetchall()
         race_ids = [r['id'] for r in races]
         laps_map = _load_laps_by_race(conn, race_ids)
-        auto_map = _load_auto_laps_by_race(conn, race_ids)
-        heat_ids = {r['heat_id'] for r in races if r['heat_id']}
-        min_map = {}
-        if heat_ids:
-            ph = ','.join('?' * len(heat_ids))
-            for hh in conn.execute(f'SELECT id, min_lap_time FROM heats WHERE id IN ({ph})', tuple(heat_ids)).fetchall():
-                min_map[hh['id']] = hh['min_lap_time'] or 0
         prepared, dns_count, dns_races = [], 0, []
         for r in races:
             if r['status'] == 'dns':
@@ -500,8 +424,7 @@ def _build_protocol(conn, cid):
                     'team': r['team'] or '', 'category': cat['name'],
                 })
                 continue
-            prepared.append(prepare_race(r, conn, laps_map.get(r['id'], []), auto_map.get(r['id'], []),
-                                         min_map.get(r['heat_id'], 0), include_auto=True))
+            prepared.append(prepare_race(r, conn, laps_map.get(r['id'], [])))
         prepared.sort(key=lambda r: (0 if r['status'] == 'ok' else 1, r.get('sort_time', float('inf')), r['number']))
 
         place, winner = 0, None

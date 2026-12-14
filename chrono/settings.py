@@ -15,12 +15,6 @@ _settings_lock = threading.Lock()
 
 _settings_cache = {}
 
-RFID_DEFAULTS = {
-    'swrfid_enabled': '0',
-    'swrfid_port': 'COM3',
-    'swrfid_baud': '115200',
-}
-
 COMPETITION_DEFAULTS = {
     'start_date': '',
     'rating_column': '',

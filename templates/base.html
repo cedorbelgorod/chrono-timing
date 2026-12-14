@@ -718,7 +718,6 @@
     {% set ep = request.endpoint or '' %}
     {% set is_start = ep == 'races_page' or ep.startswith('heat_') %}
     {% set is_manual = ep.startswith('manual') %}
-    {% set is_auto = ep.startswith('auto') %}
     {% set is_dash = ep.startswith('dashboard') %}
     {% set is_results = ep.startswith('results') %}
     {% set is_logs = ep.startswith('logs') %}
@@ -734,7 +733,7 @@
         {% if not is_timekeeper %}
         <a class="nav-link {{ 'on' if is_start }}" href="{{ url_for('races_page') }}">Старт</a>
         {% endif %}
-        <a class="nav-link {{ 'on' if is_manual or is_auto }}" href="{{ url_for('manual_page') }}">Хронометраж</a>
+        <a class="nav-link {{ 'on' if is_manual }}" href="{{ url_for('manual_page') }}">Хронометраж</a>
         {% if not is_timekeeper %}
         <a class="nav-link {{ 'on' if is_dash }} {{ 'nav-live' if has_running_heat else 'nav-idle' }}"
            href="{{ url_for('dashboard_page') }}"

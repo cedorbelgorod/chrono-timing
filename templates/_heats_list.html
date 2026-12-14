@@ -217,9 +217,6 @@
                     {% if h.finish_on_leader %}
                         <span class="badge" style="background:var(--leader-bg, #e0e7ff);color:var(--leader-text, #3730a3);border:1px solid var(--leader-border, #a5b4fc);">🏁 Финиш после лидера</span>
                     {% endif %}
-                    {% if h.auto_enabled %}
-                        <span class="badge" style="background:var(--auto-bg, #cffafe);color:var(--auto-text, #0e7490);border:1px solid var(--auto-border, #67e8f9);">📡 Авто</span>
-                    {% endif %}
                     {% if h.min_lap_time > 0 %}
                         <span class="badge" style="background:var(--run-bg, #fef3c7);color:var(--run-text, #92400e);border:1px solid var(--run-border, #fcd34d);">⏱ Мин. круг: {{ h.min_lap_time }} с</span>
                     {% endif %}

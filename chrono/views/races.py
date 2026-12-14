@@ -25,7 +25,7 @@ from chrono.timing import (
 )
 from chrono.utils import (_fmt_start_at, _new_startlist_token, format_secs)
 from chrono.ratings import (_active_rating_column, _rating_for, _ratings_index)
-from chrono.catalog import (_category_participants, _parse_duration, _tags_by_number)
+from chrono.catalog import (_category_participants, _parse_duration)
 from chrono.manual_helpers import (_log_timing)
 from chrono.auth import PUBLIC_ENDPOINTS as _PUBLIC_ENDPOINTS
 from chrono.checkpoints import list_checkpoints, set_heat_checkpoints
@@ -51,7 +51,6 @@ def races_page():
         if _min_lap_default == int(_min_lap_default): _min_lap_default = int(_min_lap_default)
         heat_defaults = {
             'finish_on_leader': get_cached_setting('heat_finish_on_leader', '1') == '1',
-            'auto_enabled': get_cached_setting('heat_auto_enabled', '1') == '1',
             'min_lap_time': _min_lap_default,
             'start_order': 'default',
         }
@@ -66,7 +65,6 @@ def races_page():
                 (selected_cid,)).fetchall()}
             lap_names = {r['id']: r['name'] for r in conn.execute(
                 'SELECT id, name FROM lap_types WHERE competition_id = ?', (selected_cid,)).fetchall()}
-            tags_by_number = _tags_by_number(conn, selected_cid)
             for c in conn.execute('SELECT * FROM categories WHERE competition_id = ? ORDER BY COALESCE(sort_order, id), name', (selected_cid,)).fetchall():
                 cd = dict(c)
                 cd['heat_number'] = used_map.get(c['id'])
@@ -109,8 +107,7 @@ def races_page():
                                 'year': p['birth_year'],
                                 'gender': {'M': 'М', 'F': 'Ж'}.get((p['gender'] or '').upper(), ''),
                                 'rating': _rating_for(rating_index, p['full_name'],
-                                                      p['birth_year'], rating_column),
-                                'rfid': bool(tags_by_number.get(p['number']))}
+                                                      p['birth_year'], rating_column)}
                                for p in cd['participants']],
                 } for cd in categories_data],
             }
@@ -221,7 +218,7 @@ def _split_candidates(heats_data):
 
 def heat_create():
     cid = request.form.get('competition_id', type=int); participant_ids = request.form.getlist('participant_ids', type=int)
-    finish_on_leader = 1 if request.form.get('finish_on_leader') else 0; auto_enabled = 1 if request.form.get('auto_enabled') else 0
+    finish_on_leader = 1 if request.form.get('finish_on_leader') else 0
     min_lap_time = request.form.get('min_lap_time', type=float)
     if min_lap_time is None or min_lap_time < 0: min_lap_time = 5.0
     heat_name = (request.form.get('name') or '').strip()[:120] or None
@@ -269,7 +266,7 @@ def heat_create():
         active_count, dns_count, selected_set = 0, 0, set(participant_ids)
         with conn:
             spec = _parse_sort_spec(get_cached_setting('default_start_order', DEFAULT_START_ORDER))
-            hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, auto_enabled, format, start_order, start_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, auto_enabled, heat_fmt, _format_sort_spec(spec), 'asc')).lastrowid
+            hid = conn.execute('INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, min_lap_time, format, start_order, start_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', (cid, new_num, heat_name, 'pending', finish_on_leader, min_lap_time, heat_fmt, _format_sort_spec(spec), 'asc')).lastrowid
             if checkpoint_ids:
                 set_heat_checkpoints(conn, hid, checkpoint_ids)
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
@@ -288,7 +285,6 @@ def heat_create():
                     else: dns_count += 1
             # запоминаем параметры для следующего старта
             set_cached_setting(conn, 'heat_finish_on_leader', finish_on_leader)
-            set_cached_setting(conn, 'heat_auto_enabled', auto_enabled)
             set_cached_setting(conn, 'heat_min_lap_time', min_lap_time)
         new_label = heat_name or f'Старт №{new_num}'
         if start_now:
@@ -364,11 +360,11 @@ def heat_split():
         with conn:
             new_id = conn.execute(
                 'INSERT INTO heats (competition_id, heat_number, name, status, finish_on_leader, '
-                'min_lap_time, auto_enabled, format, start_order, start_dir) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'min_lap_time, format, start_order, start_dir) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 (cid, new_num, heat_name, 'pending', src['finish_on_leader'],
                  src['min_lap_time'] if src['min_lap_time'] is not None else 5.0,
-                 src['auto_enabled'], src['format'] or 'mass',
+                 src['format'] or 'mass',
                  src['start_order'] or 'number', src['start_dir'] or 'asc')).lastrowid
             # Категории — по фактическим категориям перенесённых участников:
             # в новый старт не попадают категории, которых в нём нет.
@@ -786,7 +782,6 @@ def heat_delete(hid):
         h = conn.execute('SELECT * FROM heats WHERE id = ?', (hid,)).fetchone()
         if h:
             with conn:
-                conn.execute('DELETE FROM auto_laps WHERE race_id IN (SELECT id FROM races WHERE heat_id = ?)', (hid,))
                 conn.execute('DELETE FROM laps WHERE race_id IN (SELECT id FROM races WHERE heat_id = ?)', (hid,))
                 conn.execute('DELETE FROM races WHERE heat_id = ?', (hid,))
                 conn.execute('DELETE FROM heat_participants WHERE heat_id = ?', (hid,))

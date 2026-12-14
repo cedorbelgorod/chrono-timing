@@ -84,11 +84,7 @@
                                 <td class="rt-center">
                                     {% if row.laps[i] %}
                                         <span class="mono" style="font-size:13px">{{ row.laps[i].cumulative }}</span>
-                                        {% if row.laps[i].source == 'A' %}
-                                            <small class="mono rt-source rt-source-auto">AUTO</small>
-                                        {% else %}
-                                            <small class="mono rt-source">{{ row.laps[i].user or 'M' }}</small>
-                                        {% endif %}
+                                        <small class="mono rt-source">{{ row.laps[i].user or 'M' }}</small>
                                         <br>
                                         <small class="mono rt-split">({{ row.laps[i].split }})</small>
                                     {% else %}

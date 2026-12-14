@@ -35,7 +35,7 @@ from chrono.logging_setup import (  # noqa: E402  (после создания �
     handle_exception_hook, log_request_hook,
 )
 from chrono.views import (  # noqa: E402
-    auth as auth_views, auto as auto_views, catalog as catalog_views, checkpoints as checkpoints_views,
+    auth as auth_views, catalog as catalog_views, checkpoints as checkpoints_views,
     manage as manage_views, manual as manual_views, public as public_views,
     offline as offline_views, penalties as penalties_views,
     integration as integration_views,
@@ -211,7 +211,7 @@ def _inject_competition():
 
 _VIEW_MODULES = (
     auth_views, manage_views, users_views, registration_views, catalog_views, checkpoints_views, laps_views,
-    races_views, results_views, auto_views, manual_views, public_views, penalties_views,
+    races_views, results_views, manual_views, public_views, penalties_views,
     offline_views, update_views, sync_views, integration_views,
 )
 for _views in _VIEW_MODULES:
@@ -226,7 +226,6 @@ from chrono.db import (  # noqa: E402,F401
     COMPS_DIR, _comp_db_path, _connect, _create_competition_db, _ensure_registry,
     _registry_load, _registry_save, _rel_db_path, init_db,
 )
-from chrono.rfid import _process_tag_scan  # noqa: E402,F401
 from chrono.settings import _settings_cache, _settings_lock  # noqa: E402,F401
 from chrono.timing import _build_results_detail, _start_heat  # noqa: E402,F401
 

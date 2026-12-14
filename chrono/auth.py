@@ -123,14 +123,12 @@ def _clear_competition(path, name, clear):
     try:
         with conn:
             if 'heats' in clear or 'categories' in clear:
-                conn.execute('DELETE FROM auto_laps')
                 conn.execute('DELETE FROM laps')
                 conn.execute('DELETE FROM races')
                 conn.execute('DELETE FROM heat_participants')
                 conn.execute('DELETE FROM heat_categories')
                 conn.execute('DELETE FROM heats')
             if 'participants' in clear:
-                conn.execute('DELETE FROM auto_laps')
                 conn.execute('DELETE FROM laps')
                 conn.execute('DELETE FROM races')
                 conn.execute('DELETE FROM heat_participants')

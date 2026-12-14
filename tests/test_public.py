@@ -92,7 +92,7 @@ class PublicHubTest(ChronoTestCase):
     def test_results_details_reports_heat_status(self):
         hid, p1, p2 = self.itt_heat(laps=(2, 3))
         cid = self.comp['id']
-        url = f'/results/details?cid={cid}&target=heat:{hid}&include_auto=1'
+        url = f'/results/details?cid={cid}&target=heat:{hid}'
         self.board('begin')
         self.board('start')
         self.assertEqual(self.client.get(url).headers.get('X-Heat-Status'), 'running')
@@ -105,7 +105,7 @@ class PublicHubTest(ChronoTestCase):
         self.board('start')
         self.lap(1)
         anon = self.public_client()
-        url = f"/p/{self.comp['slug']}/results/details?target=heat:{hid}&include_auto=1"
+        url = f"/p/{self.comp['slug']}/results/details?target=heat:{hid}"
         resp = anon.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertIn('Первый Участник', resp.get_data(as_text=True))
@@ -143,7 +143,7 @@ class PublicHubTest(ChronoTestCase):
         self.assertIn(f'/p/{slug}/results/details', html)
         self.assertIn(f'/p/{slug}/results/export', html)
         self.assertNotIn('"DETAILS_URL = "/results/details"', html)
-        xlsx = anon.get(f'/p/{slug}/results/export?target=heat:{hid}&include_auto=1')
+        xlsx = anon.get(f'/p/{slug}/results/export?target=heat:{hid}')
         self.assertEqual(xlsx.status_code, 200)
         self.assertIn('spreadsheetml', xlsx.headers.get('Content-Type', ''))
 

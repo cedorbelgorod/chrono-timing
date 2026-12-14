@@ -21,13 +21,11 @@ _access_logger = _make_file_logger('access', os.path.join(LOG_DIR, 'access.log')
 
 _app_logger = _make_file_logger('chrono', os.path.join(LOG_DIR, 'app.log'), fmt='%(asctime)s %(levelname)s %(message)s')
 
-_swrfid_logger = _make_file_logger('swrfid', os.path.join(LOG_DIR, 'swrfid.log'), fmt='%(asctime)s %(message)s')
-
 # отдельный ротируемый лог необработанных ошибок: не растёт бесконечно
 _error_logger = _make_file_logger('chrono.errors', os.path.join(LOG_DIR, 'error_trace.log'),
                                   fmt='%(message)s', max_bytes=2 * 1024 * 1024, backup_count=3)
 
-_NOISY_PATHS = {'/manual/active', '/auto/detail_rows', '/auto/log', '/results/details', '/finish-screen/data'}
+_NOISY_PATHS = {'/manual/active', '/results/details', '/finish-screen/data'}
 
 
 from flask import g, request

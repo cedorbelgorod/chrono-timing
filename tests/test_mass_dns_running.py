@@ -76,20 +76,6 @@ class MassDnsRunningTest(ChronoTestCase):
         self.assertEqual(self.race_row(pid)['status'], 'running')
         self.assertEqual(self._hp(hid, pid)['status'], 'active')
 
-    def test_dns_refused_when_participant_has_auto_lap(self):
-        hid, pids = self._mass_heat()
-        pid = pids[1]
-        race = self.race_row(pid)
-        now = datetime.now().isoformat(timespec='seconds')
-        with self.conn:
-            self.conn.execute(
-                'INSERT INTO auto_laps (race_id, lap_number, scan_time, rfid_tag) '
-                'VALUES (?, 1, ?, ?)', (race['id'], now, 'TAG-1'))
-        data = self._set_dns(hid, pid)
-        self.assertFalse(data['ok'])
-        self.assertIn('DNF', data['message'])
-        self.assertEqual(self.race_row(pid)['status'], 'running')
-
     def test_dns_refused_when_participant_has_checkpoint_split(self):
         self.login_admin()
         self.set_format('mass')

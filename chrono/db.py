@@ -337,7 +337,7 @@ def get_db():
 
 def init_db(path=None):
     from chrono.settings import (AUTH_PASSWORD, AUTH_USERNAME, COMPETITION_DEFAULTS,
-                                 ITT_DEFAULTS, PROTOCOL_DEFAULTS, RFID_DEFAULTS,
+                                 ITT_DEFAULTS, PROTOCOL_DEFAULTS,
                                  _reload_settings_cache_from_db)
     conn = _connect(path or DB_PATH)
     try:
@@ -409,22 +409,10 @@ def init_db(path=None):
             );
             CREATE INDEX IF NOT EXISTS idx_reg_comp ON registrations(competition_id, id DESC);
             CREATE INDEX IF NOT EXISTS idx_reg_pid ON registrations(participant_id);
-            CREATE TABLE IF NOT EXISTS bib_tags (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                competition_id INTEGER NOT NULL,
-                number INTEGER NOT NULL,
-                tag TEXT NOT NULL,
-                slot INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT,
-                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
-                UNIQUE (competition_id, number, slot),
-                UNIQUE (competition_id, tag)
-            );
-            CREATE INDEX IF NOT EXISTS idx_bib_tags_number ON bib_tags(competition_id, number);
             CREATE TABLE IF NOT EXISTS heats (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, heat_number INTEGER NOT NULL,
                 name TEXT, finish_on_leader INTEGER NOT NULL DEFAULT 0, min_lap_time REAL NOT NULL DEFAULT 5,
-                auto_enabled INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending',
+                status TEXT NOT NULL DEFAULT 'pending',
                 started_at TEXT, finished_at TEXT, format TEXT NOT NULL DEFAULT 'mass',
                 start_order TEXT NOT NULL DEFAULT 'number',
                 start_at TEXT, startlist_token TEXT,
@@ -453,10 +441,6 @@ def init_db(path=None):
                 id INTEGER PRIMARY KEY AUTOINCREMENT, race_id INTEGER NOT NULL, lap_number INTEGER NOT NULL,
                 lap_time TEXT NOT NULL, user_id INTEGER, user_login TEXT,
                 FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE, UNIQUE (race_id, lap_number)
-            );
-            CREATE TABLE IF NOT EXISTS auto_laps (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, race_id INTEGER NOT NULL, lap_number INTEGER NOT NULL,
-                scan_time TEXT NOT NULL, rfid_tag TEXT NOT NULL, FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE, UNIQUE (race_id, lap_number)
             );
             CREATE TABLE IF NOT EXISTS checkpoints (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -560,8 +544,6 @@ def init_db(path=None):
 
         for k, v in ITT_DEFAULTS.items():
             conn.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', (k, v))
-        for k, v in RFID_DEFAULTS.items():
-            conn.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', (k, v))
         for k, v in PROTOCOL_DEFAULTS.items():
             conn.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', (k, v))
         for k, v in COMPETITION_DEFAULTS.items():
@@ -589,7 +571,6 @@ def init_db(path=None):
             CREATE INDEX IF NOT EXISTS idx_races_participant        ON races(participant_id);
             CREATE INDEX IF NOT EXISTS idx_races_heat               ON races(heat_id);
             CREATE INDEX IF NOT EXISTS idx_laps_race                ON laps(race_id);
-            CREATE INDEX IF NOT EXISTS idx_auto_laps_race           ON auto_laps(race_id);
             CREATE INDEX IF NOT EXISTS idx_laps_race_lap            ON laps(race_id, lap_number);
             CREATE INDEX IF NOT EXISTS idx_participants_comp_number ON participants(competition_id, number);
             CREATE INDEX IF NOT EXISTS idx_races_participant_status ON races(participant_id, status);

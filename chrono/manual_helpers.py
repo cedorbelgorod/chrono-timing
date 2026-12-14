@@ -88,7 +88,7 @@ def _get_manual_data(conn, cid, checkpoint_id=None):
             LEFT JOIN categories c ON c.id = p.category_id WHERE r.competition_id = ? AND r.status = 'running' ORDER BY h.heat_number, p.number
         ''', (cid,)).fetchall()
         laps_map = _load_laps_by_race(conn, [r['id'] for r in races_rows])
-        active_races = [prepare_race(r, conn, laps_rows=laps_map.get(r['id'], []), include_auto=True) for r in races_rows]
+        active_races = [prepare_race(r, conn, laps_rows=laps_map.get(r['id'], [])) for r in races_rows]
 
         active_races = [r for r in active_races if r['status'] == 'running']
         if checkpoint_id:

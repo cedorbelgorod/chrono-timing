@@ -2,8 +2,6 @@
 cd /d "%~dp0"
 setlocal
 
-set SWRFID_URL=https://github.com/jasoisjaso/swrfid/archive/refs/heads/main.zip
-
 if not exist ".venv\Scripts\python.exe" (
     where python >nul 2>&1
     if errorlevel 1 (
@@ -20,7 +18,7 @@ echo Активирую окружение...
 call .venv\Scripts\activate.bat
 
 rem Базовые пакеты проверяем по импорту: если всё на месте, pip не запускается.
-python -c "import flask, openpyxl, serial" >nul 2>&1
+python -c "import flask, openpyxl" >nul 2>&1
 if errorlevel 1 (
     echo Устанавливаю зависимости...
     python -m pip install --upgrade pip
@@ -28,7 +26,7 @@ if errorlevel 1 (
     if errorlevel 1 (
         echo.
         echo Полная установка не удалась, ставлю базовые пакеты.
-        python -m pip install Flask openpyxl pyserial keyboard hid
+        python -m pip install Flask openpyxl
     )
 )
 
@@ -44,22 +42,6 @@ python -c "import reportlab" >nul 2>&1
 if errorlevel 1 (
     echo Устанавливаю reportlab...
     python -m pip install "reportlab>=4.0"
-)
-
-rem Библиотека считывателя ставится только если её нет в окружении.
-python -c "import swrfid" >nul 2>&1
-if errorlevel 1 (
-    echo Устанавливаю библиотеку считывателя swrfid...
-    python -m pip install "swrfid @ %SWRFID_URL%"
-    python -c "import swrfid" >nul 2>&1
-    if errorlevel 1 (
-        echo.
-        echo ВНИМАНИЕ: swrfid установить не удалось.
-        echo Автохронометраж по RFID работать не будет.
-        echo Проверьте доступ в интернет и установите вручную:
-        echo     .venv\Scripts\pip install "swrfid @ %SWRFID_URL%"
-        echo.
-    )
 )
 
 echo Запускаю приложение...

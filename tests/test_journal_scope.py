@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """Журналы хронометража не должны перетекать между соревнованиями."""
-from chrono import rfid
-from chrono.db import _db_key
 from tests.support import ChronoTestCase
 
 LOG_ITEM = {'ok': True, 'number': 7, 'time': '10:35:03', 'action': 'Круг 1/2'}
@@ -24,29 +22,3 @@ class ManualJournalScopeTest(ChronoTestCase):
             sess['manual_log'] = [dict(LOG_ITEM)]
         html = self.client.get('/manual').get_data(as_text=True)
         self.assertIn('Круг 1/2', html)
-
-
-class AutoLogScopeTest(ChronoTestCase):
-    def tearDown(self):
-        rfid._auto_log.clear()
-        super().tearDown()
-
-    def test_auto_log_filtered_by_competition(self):
-        self.login_admin()
-        key = _db_key(self.conn)
-        rfid._auto_log.clear()
-        rfid._push_auto_log({'ok': True, 'number': 1, 'message': 'Круг 1/1 (авто)'}, key)
-        rfid._push_auto_log({'ok': True, 'number': 2, 'message': 'ЧУЖОЙ ЖУРНАЛ'}, '/tmp/other.db')
-        resp = self.client.get('/auto')
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn('/integration', resp.headers['Location'])
-
-    def test_auto_log_endpoint_filtered(self):
-        self.login_admin()
-        key = _db_key(self.conn)
-        rfid._auto_log.clear()
-        rfid._push_auto_log({'ok': True, 'number': 3, 'message': 'Свой круг'}, key)
-        rfid._push_auto_log({'ok': True, 'number': 4, 'message': 'Чужой круг'}, '/tmp/other.db')
-        html = self.client.get('/auto/log').get_data(as_text=True)
-        self.assertIn('Свой круг', html)
-        self.assertNotIn('Чужой круг', html)

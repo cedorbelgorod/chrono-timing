@@ -48,7 +48,6 @@ class ServerStartTest(ChronoTestCase):
 
         with mock.patch('werkzeug.serving.make_server', return_value=DummyServer()), \
                 mock.patch.object(server.time, 'sleep', side_effect=KeyboardInterrupt), \
-                mock.patch.object(server, '_people_auto_refresh'), \
-                mock.patch.object(server, 'start_swrfid_listener'):
+                mock.patch.object(server, '_people_auto_refresh'):
             server.run(chrono.app)  # не должно бросить NameError/TypeError
 

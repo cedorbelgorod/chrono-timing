@@ -42,7 +42,7 @@ class PenaltyTest(ChronoTestCase):
         return self.client.post('/penalties/add', data=data)
 
     def _row(self, hid, rid):
-        blocks = _build_results_detail(self.conn, hid, include_auto=False)
+        blocks = _build_results_detail(self.conn, hid)
         for block in blocks:
             for row in block['rows']:
                 if row['race']['id'] == rid:
@@ -105,7 +105,7 @@ class PenaltyTest(ChronoTestCase):
         from io import BytesIO
         from openpyxl import load_workbook
         resp = self.client.get(
-            f'/results/export?cid={self.comp["id"]}&target=heat:{hid}&include_auto=1')
+            f'/results/export?cid={self.comp["id"]}&target=heat:{hid}')
         wb = load_workbook(BytesIO(resp.data))
         return [c.value for c in wb.worksheets[0][1]]
 

@@ -205,11 +205,6 @@
                title="Старты без заданного планового времени «Старт в»">
                 Без планового времени <b>{{ stats.no_start_at }}</b>
             </a>
-            <a class="status-chip readiness-chip"
-               href="{{ url_for('bib_tags_page', cid=competition.id) }}"
-               title="RFID-метки необязательны: хронометраж ручной">
-                Метки <b>{{ stats.tagged }} / {{ stats.numbers }}</b>
-            </a>
         </div>
     </div>
 </section>

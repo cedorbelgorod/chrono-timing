@@ -163,7 +163,7 @@ def setup_test(cfg: dict) -> None:
             "min_lap_time": "5",
             "participant_ids": [num_to_pid[n] for n in heat["numbers"]],
             "checkpoint_id": [str(cp_by_name[n]) for n in heat["checkpoints"]],
-            "finish_on_leader": "0", "auto_enabled": "0", "start_now": "0",
+            "finish_on_leader": "0", "start_now": "0",
         })
     STATE.write_text(json.dumps({"slug": slug}, ensure_ascii=False), encoding="utf-8")
     print(f"OK test: {cfg['test_base']}/c/{slug}")

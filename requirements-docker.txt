@@ -12,6 +12,4 @@ et_xmlfile==2.0.0
 qrcode==8.2
 pillow==13.0.0
 reportlab==5.1.0
-pyserial==3.5
 charset-normalizer==3.5.2
-swrfid @ https://github.com/jasoisjaso/swrfid/archive/7726687f5672805afbd45dac0a3b13eca5b4a333.zip

@@ -43,7 +43,7 @@ class CategoryOrderTest(ChronoTestCase):
 
     def test_results_detail_categories_order(self):
         cid, hid = self._setup()
-        blocks = _build_results_detail(self.conn, hid, include_auto=False)
+        blocks = _build_results_detail(self.conn, hid)
         self.assertEqual([b['category']['name'] for b in blocks], ['Яблоко', 'Апельсин'])
 
     def test_protocol_categories_order(self):

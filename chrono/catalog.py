@@ -1,57 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Участники, категории, номера и метки: подбор категории, выдача номеров, разбор Excel."""
-from datetime import datetime
+"""Участники, категории и номера: подбор категории, выдача номеров, разбор Excel."""
 import re
 import sqlite3
 from flask import redirect, url_for, session
 
 from chrono.utils import _age_range_hint, _age_range_years, _parse_age_range
-
-MAX_TAGS_PER_NUMBER = 2
-
-def _tags_by_number(conn, cid):
-    """{номер: [метка1, метка2]} — для списка участников."""
-    out = {}
-    for r in conn.execute(
-            'SELECT number, tag FROM bib_tags WHERE competition_id = ? ORDER BY number, slot', (cid,)).fetchall():
-        out.setdefault(r['number'], []).append(r['tag'])
-    return out
-
-def _save_bib_tags(conn, cid, number, tags):
-    """Заменяет набор меток номера. tags — список до 2 непустых строк. Возвращает (ok, ошибка)."""
-    cleaned = []
-    for tag in tags:
-        t = re.sub(r'\s+', '', (tag or '')).upper()
-        if not t:
-            continue
-        if t in cleaned:
-            return False, 'Одна и та же метка указана дважды'
-        cleaned.append(t)
-    if len(cleaned) > MAX_TAGS_PER_NUMBER:
-        return False, f'На номере может быть не больше {MAX_TAGS_PER_NUMBER} меток'
-    for t in cleaned:
-        other = conn.execute(
-            'SELECT number FROM bib_tags WHERE competition_id = ? AND tag = ? AND number != ?',
-            (cid, t, number)).fetchone()
-        if other:
-            return False, f'Метка {t} уже наклеена на номер {other["number"]}'
-    with conn:
-        conn.execute('DELETE FROM bib_tags WHERE competition_id = ? AND number = ?', (cid, number))
-        for i, t in enumerate(cleaned, start=1):
-            conn.execute(
-                'INSERT INTO bib_tags (competition_id, number, tag, slot, created_at) VALUES (?, ?, ?, ?, ?)',
-                (cid, number, t, i, datetime.now().isoformat(timespec='seconds')))
-    return True, None
-
-def _participant_by_tag(conn, tag):
-    """Участник, чей номер помечен этой меткой."""
-    if not tag:
-        return None
-    return conn.execute(
-        'SELECT p.id, p.number, p.full_name, p.competition_id, bt.tag AS tag, bt.slot AS slot '
-        'FROM bib_tags bt JOIN participants p '
-        '  ON p.competition_id = bt.competition_id AND p.number = bt.number '
-        'WHERE bt.tag = ?', (tag,)).fetchone()
 
 def _parse_duration(raw):
     """Длительность в секунды: «01:23:45», «23:45», «5025» или «1:02:03,5».
@@ -95,7 +48,6 @@ HEADER_ALIASES = {
     'year':     ['год рождения', 'год рожд', 'год', 'birth year', 'birthyear', 'г р'],
     'category': ['категория', 'категория (группа)', 'группа', 'category', 'кат'],
     'gender':   ['пол', 'gender', 'sex'],
-    'rfid':     ['rfid', 'метка', 'tag', 'epc'],
     'city':     ['город', 'населенный пункт', 'населённый пункт', 'city'],
     'team':     ['команда', 'клуб', 'team', 'организация'],
 }
@@ -139,9 +91,8 @@ def _find_number_col(header):
 def _find_header_col(header, aliases):
     """Ищет колонку: точное имя, затем отдельное слово, затем вхождение в слово.
 
-    Нужно, чтобы «RFID-метка», «RFID-метка (EPC)», «Номер метки» и т.п.
-    находились, а не только точные имена из списка. Вхождение засчитывается
-    только с начала слова — иначе «Отметка времени» попала бы в RFID.
+    Вхождение засчитывается только с начала слова — иначе «Отметка времени»
+    попадала бы в похожий по названию столбец.
     """
     for a in aliases:
         if a in header: return header.index(a)
@@ -276,7 +227,7 @@ def _race_score(conn, race):
 def _merge_race_rows(conn, keep_id, first, second):
     """Сливает два заезда одного участника в одном старте.
 
-    Круги, авто-отметки и отсечки переносятся на более полный заезд; при
+    Круги и отсечки переносятся на более полный заезд; при
     совпадении номера круга сохраняется результат «сильнейшего» заезда.
     Возвращает id оставшегося заезда.
     """
@@ -286,7 +237,6 @@ def _merge_race_rows(conn, keep_id, first, second):
         target, other = second, first
     for table, key_cols in (
             ('laps', ('lap_number',)),
-            ('auto_laps', ('lap_number',)),
             ('race_splits', ('checkpoint_id', 'lap_number'))):
         where = ' AND '.join(f'{c} = ?' for c in key_cols)
         for row in conn.execute(f'SELECT * FROM {table} WHERE race_id = ?',
@@ -321,7 +271,7 @@ def _merge_race_rows(conn, keep_id, first, second):
 def _merge_participants(conn, cid, keep_id, drop_ids):
     """Сливает записи-дубли в keep_id, не теряя историю заездов.
 
-    Переносит heat_participants, races, laps/auto_laps/race_splits,
+    Переносит heat_participants, races, laps/race_splits,
     регистрации и незаполненные поля; лишние записи удаляет. Всё — одной
     транзакцией. Возвращает (ok, error, stats).
     """
@@ -601,13 +551,6 @@ def _participants_redirect(cid, back, q=''):
         from urllib.parse import quote
         parts.append('q=' + quote(q))
     return redirect(url + ('?' + '&'.join(parts) if parts else ''))
-
-TAGS_HEADER_ALIASES = {
-    'number': ['номер', 'номер на старте', 'стартовый номер', 'bib', 'number'],
-    'tag1': ['метка', 'метка 1', 'основная метка', 'основная', 'tag', 'tag1', 'epc'],
-    'tag2': ['метка 2', 'резервная метка', 'резервная', 'tag2', 'epc 2'],
-}
-
 
 from chrono.auth import _is_read_only
 from chrono.db import (_get_competition, get_db)
