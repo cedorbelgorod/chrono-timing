@@ -440,15 +440,11 @@
                     : (s.status === 'finished' ? 'завершён'
                         : 'ждёт старта: ' + s.eligible + ' / ' + s.pending);
                 var btn = '';
-                if (s.start_mode === 'mass' && s.ord > 1 && s.eligible > 0) {
-                    btn = '<button type="button" class="start-btn" style="margin:0 0 0 auto;width:auto;padding:10px 14px;font-size:14px;border-radius:10px" ' +
-                        'data-mass-stage="' + s.id + '" data-stage-ord="' + s.ord + '">▶ Старт этапа ' + s.ord + '</button>';
-                }
                 return '<div class="queue-row" style="align-items:center">' +
                     '<span class="q-num">Э' + s.ord + '/' + count + '</span>' +
                     '<span class="q-name">' + escapeHtml(s.sport_label) +
                     '<span class="q-cat">' + escapeHtml(statusText) +
-                    (s.start_mode === 'mass' ? ' · массовый' : ' · индивидуально') + '</span></span>' +
+                    (s.start_mode === 'mass' && s.ord === 1 ? ' · массовый' : ' · индивидуально') + '</span></span>' +
                     btn + '</div>';
             }).join('') || '<div class="empty">Этапов нет</div>';
         }
@@ -590,34 +586,6 @@
                 buzz([60, 40, 60]);
                 toast('Нет связи с сервером', true);
             });
-    }
-
-    function actStage(stageId, stageOrd) {
-        var form = new FormData();
-        form.append('competition_id', cid);
-        form.append('action', 'mass_stage_start');
-        form.append('stage_id', stageId || '');
-        form.append('stage_ord', stageOrd || '');
-        fetch('/manual/start/action', {method: 'POST', body: form, cache: 'no-store'})
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-                toast(data.message || '', !data.ok);
-                buzz(data.ok ? 30 : [60, 40, 60]);
-                refreshNow();
-            })
-            .catch(function () {
-                buzz([60, 40, 60]);
-                toast('Нет связи с сервером', true);
-            });
-    }
-
-    if (el.triStages) {
-        el.triStages.addEventListener('click', function (e) {
-            var btn = e.target.closest('[data-mass-stage]');
-            if (!btn) return;
-            e.preventDefault();
-            actStage(btn.dataset.massStage, btn.dataset.stageOrd);
-        });
     }
 
     el.start.addEventListener('click', function () { act('start'); });

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Ф1 триатлона: аддитивная схема, хелперы этапов, редактор старта."""
-import json
 import os
 import sqlite3
 import unittest
@@ -86,8 +85,17 @@ class TriathlonMigrationTest(unittest.TestCase):
         try:
             tables = {r['name'] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'")}
-            for table in ('heat_stages', 'category_stage_laps', 'race_stages'):
+            for table in ('comp_stages', 'comp_category_stage_laps',
+                          'heat_stages', 'category_stage_laps', 'race_stages'):
                 self.assertIn(table, tables)
+            comp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(competitions)')}
+            self.assertTrue({'kind', 'transit_mode', 'auto_next_start'} <= comp_cols)
+            comp_stage_cols = {r['name'] for r in conn.execute('PRAGMA table_info(comp_stages)')}
+            self.assertTrue({'id', 'competition_id', 'ord', 'sport', 'label', 'length_km',
+                             'laps_default', 'transit_after'} <= comp_stage_cols)
+            comp_laps_cols = {r['name'] for r in conn.execute(
+                'PRAGMA table_info(comp_category_stage_laps)')}
+            self.assertTrue({'category_id', 'comp_stage_id', 'laps'} <= comp_laps_cols)
             heat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heats)')}
             self.assertTrue({'kind', 'transit_mode', 'auto_next_start'} <= heat_cols)
             laps_cols = {r['name'] for r in conn.execute('PRAGMA table_info(laps)')}
@@ -123,12 +131,20 @@ class TriathlonMigrationTest(unittest.TestCase):
         try:
             heat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heats)')}
             self.assertTrue({'kind', 'transit_mode', 'auto_next_start', 'start_dir'} <= heat_cols)
+            comp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(competitions)')}
+            self.assertTrue({'kind', 'transit_mode', 'auto_next_start'} <= comp_cols)
             laps_cols = {r['name'] for r in conn.execute('PRAGMA table_info(laps)')}
             self.assertIn('stage_id', laps_cols)
             tables = {r['name'] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'")}
-            for table in ('heat_stages', 'category_stage_laps', 'race_stages'):
+            for table in ('comp_stages', 'comp_category_stage_laps',
+                          'heat_stages', 'category_stage_laps', 'race_stages'):
                 self.assertIn(table, tables)
+            comp = conn.execute(
+                'SELECT kind, transit_mode, auto_next_start FROM competitions WHERE id = 1'
+            ).fetchone()
+            self.assertEqual((comp['kind'], comp['transit_mode'], comp['auto_next_start']),
+                             ('single', 'skip', 0))
             heat = conn.execute(
                 'SELECT kind, transit_mode, auto_next_start FROM heats WHERE id = 1').fetchone()
             self.assertEqual((heat['kind'], heat['transit_mode'], heat['auto_next_start']),
@@ -207,17 +223,22 @@ class TriathlonHelpersTest(ChronoTestCase):
         self.assertTrue(triathlon.validate_stages([_stage(1, laps_default=0), _stage(2)]))
         # формат старта этапа
         self.assertTrue(triathlon.validate_stages([_stage(1, start_mode='wave'), _stage(2)]))
+        # mass допустим только для этапа 1; этапы 2+ всегда индивидуальные
+        self.assertEqual(triathlon.validate_stages(
+            [_stage(1, start_mode='mass'), _stage(2)]), [])
+        self.assertTrue(triathlon.validate_stages(
+            [_stage(1), _stage(2, start_mode='mass')]))
         # normalize поднимает TriathlonError
         with self.assertRaises(triathlon.TriathlonError):
             triathlon.normalize_stages([_stage(1)])
         normalized = triathlon.normalize_stages([
-            _stage(2, sport='bike', start_mode='mass', transit_after=0),
+            _stage(2, sport='bike', transit_after=0),
             _stage(1, sport='other', label=' Скалолазание ', length_km='1.5'),
         ])
         self.assertEqual([s['ord'] for s in normalized], [1, 2])
         self.assertEqual(normalized[0]['label'], 'Скалолазание')
         self.assertEqual(normalized[0]['length_km'], '1.5')
-        self.assertEqual(normalized[1]['start_mode'], 'mass')
+        self.assertEqual(normalized[1]['start_mode'], 'individual')
         self.assertEqual(normalized[1]['transit_after'], 0)
 
     def test_matrix_normalization(self):
@@ -236,22 +257,36 @@ class TriathlonCreateTest(ChronoTestCase):
         p2 = self.add_participant(2, 'Второй Участник', cat_b)
         return cat_a, cat_b, p1, p2
 
+    def _save_template(self, stages, matrix=None, transit_mode='record',
+                       auto_next_start='1', kind='triathlon'):
+        data = {
+            'kind': kind,
+            'transit_mode': transit_mode,
+            'auto_next_start': auto_next_start,
+            'stage_count': str(len(stages or [])),
+        }
+        for i, s in enumerate(stages or [], 1):
+            data['stage%d_sport' % i] = s.get('sport', 'run')
+            data['stage%d_label' % i] = s.get('label', '') or ''
+            data['stage%d_length_km' % i] = s.get('length_km', '') or ''
+            data['stage%d_laps_default' % i] = str(s.get('laps_default', 1))
+            if s.get('transit_after', 1):
+                data['stage%d_transit_after' % i] = '1'
+        for ord_key, row in (matrix or {}).items():
+            for cat_id, laps in row.items():
+                data['matrix_%s_%s' % (ord_key, cat_id)] = str(laps)
+        return self.client.post('/competition/triathlon', data=data)
+
     def _create(self, kind, stages=None, matrix=None, start_now='0'):
+        if kind == 'triathlon':
+            self._save_template(stages, matrix)
         data = {
             'competition_id': str(self.comp['id']),
             'participant_ids': [str(self.pid1), str(self.pid2)],
             'name': 'Тест',
             'min_lap_time': '0',
-            'kind': kind,
             'start_now': start_now,
         }
-        if kind == 'triathlon':
-            data.update({
-                'stages_json': json.dumps(stages or []),
-                'stage_laps_json': json.dumps(matrix or {}),
-                'transit_mode': 'record',
-                'auto_next_start': '1',
-            })
         return self.client.post('/races/create_heat', data=data)
 
     def setUp(self):
@@ -275,7 +310,7 @@ class TriathlonCreateTest(ChronoTestCase):
     def test_triathlon_heat_saved_with_stages_and_matrix(self):
         stages = [
             _stage(1, sport='swim', laps_default=2, transit_after=1),
-            _stage(2, sport='bike', laps_default=3, start_mode='mass'),
+            _stage(2, sport='bike', laps_default=3),
         ]
         matrix = {'1': {str(self.cat_a): '5'}}
         resp = self._create('triathlon', stages, matrix)
@@ -289,7 +324,9 @@ class TriathlonCreateTest(ChronoTestCase):
             'SELECT * FROM heat_stages WHERE heat_id = ? ORDER BY ord', (heat['id'],)).fetchall()
         self.assertEqual([r['ord'] for r in rows], [1, 2])
         self.assertEqual([r['sport'] for r in rows], ['swim', 'bike'])
-        self.assertEqual(rows[1]['start_mode'], 'mass')
+        # формат mass: этап 1 — общий старт, этап 2 — всегда индивидуально
+        self.assertEqual(rows[0]['start_mode'], 'mass')
+        self.assertEqual(rows[1]['start_mode'], 'individual')
         self.assertEqual(rows[0]['transit_after'], 1)
         self.assertEqual(rows[1]['transit_after'], 1)
         override = self.conn.execute(
@@ -319,14 +356,24 @@ class TriathlonCreateTest(ChronoTestCase):
         self.assertEqual((race_b['laps_total'], race_b['planned_laps']), (5, 5))
 
     def test_invalid_triathlon_stage_count_rejected(self):
-        one_stage = [_stage(1, sport='run')]
-        self._create('triathlon', one_stage)
+        # Шаблон соревнования принимает только 2–5 этапов.
+        resp = self._save_template([_stage(1, sport='run')])
+        self.assertEqual(resp.status_code, 302)
+        resp = self._save_template([_stage(i) for i in range(1, 7)])
+        self.assertEqual(resp.status_code, 302)
         self.assertEqual(self.conn.execute(
-            'SELECT COUNT(*) FROM heats').fetchone()[0], 0)
-        six = [_stage(i) for i in range(1, 7)]
-        self._create('triathlon', six)
+            'SELECT COUNT(*) FROM comp_stages').fetchone()[0], 0)
         self.assertEqual(self.conn.execute(
-            'SELECT COUNT(*) FROM heats').fetchone()[0], 0)
+            'SELECT kind FROM competitions WHERE id = ?',
+            (self.comp['id'],)).fetchone()['kind'], 'single')
+        # без шаблона старт остаётся обычным
+        self._create('single')
+        heat = self.conn.execute(
+            'SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
+        self.assertEqual(heat['kind'], 'single')
+        self.assertEqual(self.conn.execute(
+            'SELECT COUNT(*) FROM heat_stages WHERE heat_id = ?',
+            (heat['id'],)).fetchone()[0], 0)
 
     def test_create_and_start_now_uses_sum_of_stages(self):
         stages = [_stage(1, sport='run', laps_default=4),

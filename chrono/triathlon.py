@@ -92,6 +92,40 @@ def heat_kind(conn, heat_id):
     return (row['kind'] or 'single').strip() or 'single'
 
 
+def comp_kind(conn, comp_id):
+    """Вид соревнования: single|triathlon."""
+    try:
+        row = conn.execute('SELECT kind FROM competitions WHERE id = ?', (comp_id,)).fetchone()
+    except sqlite3.OperationalError:
+        return 'single'
+    if not row:
+        return 'single'
+    return (row['kind'] or 'single').strip() or 'single'
+
+
+def stages_of_comp(conn, comp_id):
+    """Этапы-шаблон соревнования по порядку."""
+    try:
+        return conn.execute(
+            'SELECT * FROM comp_stages WHERE competition_id = ? ORDER BY ord, id',
+            (comp_id,)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+
+
+def comp_matrix_by_ord(conn, comp_id):
+    """Матрица кругов шаблона: {ord: {category_id: laps}}."""
+    rows = conn.execute(
+        'SELECT csl.category_id, csl.laps, cs.ord '
+        'FROM comp_category_stage_laps csl '
+        'JOIN comp_stages cs ON cs.id = csl.comp_stage_id '
+        'WHERE cs.competition_id = ?', (comp_id,)).fetchall()
+    result = {}
+    for r in rows:
+        result.setdefault(int(r['ord']), {})[int(r['category_id'])] = int(r['laps'])
+    return result
+
+
 def category_laps_total(conn, category_id):
     """Прежние круги категории (fallback для single)."""
     if category_id is None:
@@ -182,6 +216,13 @@ def validate_stages(stages):
         start_mode = str(stage.get('start_mode') or 'individual').strip()
         if start_mode not in START_MODES:
             errors.append('Этап %d: неверный формат старта' % idx)
+        elif start_mode == 'mass':
+            try:
+                stage_ord = _to_int(stage.get('ord'))
+            except (TypeError, ValueError):
+                stage_ord = None
+            if stage_ord is not None and stage_ord >= 2:
+                errors.append('Этап %d: этапы 2+ всегда индивидуальные' % idx)
         lap_type_id = stage.get('lap_type_id')
         if not _is_blank(lap_type_id):
             try:
@@ -292,6 +333,151 @@ def save_heat_stages(conn, heat_id, stages, matrix=None):
     return mapping
 
 
+def save_comp_stages(conn, comp_id, stages, matrix=None):
+    """Записывает шаблон этапов соревнования и матрицу кругов (замена целиком).
+
+    Возвращает {ord: comp_stage_id}. Коммит делает вызывающий код.
+    """
+    normalized = normalize_stages(stages)
+    matrix = normalize_matrix(matrix or {})
+    ords = {s['ord'] for s in normalized}
+    bad_ords = [o for o in matrix if o not in ords]
+    if bad_ords:
+        raise TriathlonError('Матрица кругов: нет этапа %d' % bad_ords[0])
+    allowed_cats = {r['id'] for r in conn.execute(
+        'SELECT id FROM categories WHERE competition_id = ?', (comp_id,)).fetchall()}
+    for row in matrix.values():
+        for cat_id in row:
+            if cat_id not in allowed_cats:
+                raise TriathlonError('Матрица кругов: категория не из соревнования')
+    conn.execute('DELETE FROM comp_stages WHERE competition_id = ?', (comp_id,))
+    mapping = {}
+    for stage in normalized:
+        cur = conn.execute(
+            'INSERT INTO comp_stages (competition_id, ord, sport, label, length_km, '
+            'laps_default, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            (comp_id, stage['ord'], stage['sport'], stage['label'], stage['length_km'],
+             stage['laps_default'], stage['transit_after']))
+        mapping[stage['ord']] = cur.lastrowid
+    for ord_, row in matrix.items():
+        for cat_id, laps in row.items():
+            conn.execute(
+                'INSERT OR REPLACE INTO comp_category_stage_laps '
+                '(category_id, comp_stage_id, laps) VALUES (?, ?, ?)',
+                (cat_id, mapping[ord_], laps))
+    return mapping
+
+
+def copy_comp_stages_to_heat(conn, comp_id, heat_id, heat_format='mass'):
+    """Копирует шаблон соревнования в новый старт.
+
+    start_mode: этап 1 — mass при формате mass, иначе individual;
+    этапы 2+ — ВСЕГДА individual. Коммит делает вызывающий код.
+    Возвращает {ord: heat_stage_id}.
+    """
+    stages = stages_of_comp(conn, comp_id)
+    if not stages:
+        return {}
+    if conn.execute('SELECT 1 FROM heat_stages WHERE heat_id = ? LIMIT 1',
+                    (heat_id,)).fetchone():
+        raise TriathlonError('У старта уже заданы этапы')
+    allowed_cats = {r['category_id'] for r in conn.execute(
+        'SELECT category_id FROM heat_categories WHERE heat_id = ?', (heat_id,)).fetchall()}
+    mapping = {}
+    for s in stages:
+        mode = 'mass' if (int(s['ord']) == 1 and heat_format == 'mass') else 'individual'
+        cur = conn.execute(
+            'INSERT INTO heat_stages (heat_id, ord, sport, label, length_km, laps_default, '
+            'lap_type_id, transit_after, start_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (heat_id, s['ord'], s['sport'], s['label'], s['length_km'], s['laps_default'],
+             None, s['transit_after'], mode))
+        mapping[int(s['ord'])] = cur.lastrowid
+    if mapping:
+        ids = [r['id'] for r in stages]
+        placeholders = ','.join('?' * len(ids))
+        rows = conn.execute(
+            'SELECT category_id, comp_stage_id, laps FROM comp_category_stage_laps '
+            'WHERE comp_stage_id IN (%s)' % placeholders, tuple(ids)).fetchall()
+        ord_by_comp_stage = {r['id']: int(r['ord']) for r in stages}
+        for r in rows:
+            if r['category_id'] not in allowed_cats:
+                continue
+            hs_id = mapping.get(ord_by_comp_stage.get(r['comp_stage_id']))
+            if not hs_id:
+                continue
+            conn.execute(
+                'INSERT OR REPLACE INTO category_stage_laps (category_id, heat_stage_id, laps) '
+                'VALUES (?, ?, ?)', (r['category_id'], hs_id, r['laps']))
+    return mapping
+
+
+def backfill_competition_template(conn):
+    """Миграция: у соревнования с триатлон-стартами появляется шаблон и настройки.
+
+    Копирует этапы/матрицу из первого триатлонного старта, если у
+    соревнования ещё нет шаблона. heat_stages/race_stages не меняются.
+    Возвращает True, если что-то изменено.
+    """
+    try:
+        comp = conn.execute('SELECT * FROM competitions ORDER BY id LIMIT 1').fetchone()
+    except sqlite3.OperationalError:
+        return False
+    if not comp:
+        return False
+    try:
+        if (comp['kind'] or 'single') != 'single':
+            return False
+        if conn.execute('SELECT 1 FROM comp_stages WHERE competition_id = ? LIMIT 1',
+                        (comp['id'],)).fetchone():
+            return False
+        heat = conn.execute(
+            "SELECT * FROM heats WHERE competition_id = ? AND kind = 'triathlon' "
+            'ORDER BY heat_number, id LIMIT 1', (comp['id'],)).fetchone()
+    except sqlite3.OperationalError:
+        return False
+    if not heat:
+        return False
+    stage_rows = conn.execute(
+        'SELECT * FROM heat_stages WHERE heat_id = ? ORDER BY ord, id',
+        (heat['id'],)).fetchall()
+    id_map = {}
+    if stage_rows:
+        for s in stage_rows:
+            cur = conn.execute(
+                'INSERT INTO comp_stages (competition_id, ord, sport, label, length_km, '
+                'laps_default, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                (comp['id'], s['ord'], s['sport'], s['label'], s['length_km'],
+                 s['laps_default'], s['transit_after']))
+            id_map[s['id']] = cur.lastrowid
+        placeholders = ','.join('?' * len(id_map))
+        rows = conn.execute(
+            'SELECT category_id, heat_stage_id, laps FROM category_stage_laps '
+            'WHERE heat_stage_id IN (%s)' % placeholders, tuple(id_map)).fetchall()
+        for r in rows:
+            conn.execute(
+                'INSERT OR REPLACE INTO comp_category_stage_laps '
+                '(category_id, comp_stage_id, laps) VALUES (?, ?, ?)',
+                (r['category_id'], id_map[r['heat_stage_id']], r['laps']))
+    conn.execute(
+        'UPDATE competitions SET kind = ?, transit_mode = ?, auto_next_start = ? WHERE id = ?',
+        ('triathlon', heat['transit_mode'] or 'skip',
+         1 if heat['auto_next_start'] else 0, comp['id']))
+    return True
+
+
+def effective_start_mode(stage):
+    """Формат старта этапа: этапы 2+ ВСЕГДА индивидуальные."""
+    ord_ = _row_get(stage, 'ord', 1)
+    try:
+        ord_int = int(ord_) if ord_ is not None else 1
+    except (TypeError, ValueError):
+        ord_int = 1
+    if ord_int >= 2:
+        return 'individual'
+    mode = _row_get(stage, 'start_mode', 'individual')
+    return (mode or 'individual').strip() or 'individual'
+
+
 def copy_heat_stages(conn, src_heat_id, dst_heat_id):
     """Копирует этапы и матрицу при разделении старта на два заезда."""
     src_stages = stages_of_heat(conn, src_heat_id)
@@ -305,7 +491,8 @@ def copy_heat_stages(conn, src_heat_id, dst_heat_id):
             'INSERT INTO heat_stages (heat_id, ord, sport, label, length_km, laps_default, '
             'lap_type_id, transit_after, start_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             (dst_heat_id, s['ord'], s['sport'], s['label'], s['length_km'], s['laps_default'],
-             s['lap_type_id'], s['transit_after'], s['start_mode']))
+             s['lap_type_id'], s['transit_after'],
+             'individual' if int(s['ord']) >= 2 else (s['start_mode'] or 'individual')))
         id_map[s['id']] = cur.lastrowid
     if id_map:
         placeholders = ','.join('?' * len(id_map))
@@ -538,7 +725,7 @@ def finish_current_stage(conn, race, heat=None, now_iso=None):
         }
     transit_after = bool(cur['transit_after'])
     transit_mode = _heat_transit_mode(heat)
-    next_mode = nxt['start_mode'] or 'individual'
+    next_mode = effective_start_mode(nxt)
     transit_in = False
     started_next = False
     if transit_after and transit_mode == 'record':
@@ -599,7 +786,7 @@ def transit_out_stage(conn, race, heat=None, now_iso=None):
     conn.execute('UPDATE race_stages SET transit_out_time = ? WHERE id = ?',
                  (now_iso, cur['race_stage_id']))
     started_next = False
-    if nxt and nxt['status'] == 'pending' and (nxt['start_mode'] or 'individual') != 'mass':
+    if nxt and nxt['status'] == 'pending' and effective_start_mode(nxt) != 'mass':
         conn.execute(
             "UPDATE race_stages SET status = 'running', start_time = ? WHERE id = ?",
             (now_iso, nxt['race_stage_id']))
@@ -636,7 +823,7 @@ def start_pending_stage(conn, race, heat=None, now_iso=None):
     pending = next((r for r in rows if r['status'] == 'pending'), None)
     if not pending:
         return {'ok': False, 'message': 'Нет ожидающего этапа'}
-    if (pending['start_mode'] or 'individual') == 'mass':
+    if effective_start_mode(pending) == 'mass':
         return {'ok': False, 'message': 'Этап массовый — используйте общий старт этапа'}
     idx = rows.index(pending)
     prev = rows[idx - 1] if idx > 0 else None
@@ -672,7 +859,10 @@ def mass_start_stage(conn, heat, stage_id=None, ord_=None, now_iso=None):
         stage = None
     if not stage:
         return {'ok': False, 'message': 'Этап не найден'}
-    if (stage['start_mode'] or 'individual') != 'mass':
+    if int(stage['ord']) >= 2:
+        return {'ok': False,
+                'message': 'Массовый старт этапов 2+ запрещён: этапы 2+ всегда индивидуальные'}
+    if effective_start_mode(stage) != 'mass':
         return {'ok': False, 'message': 'Этап не массовый'}
     candidates = conn.execute(
         'SELECT rs.id AS race_stage_id, rs.race_id FROM race_stages rs '

@@ -46,6 +46,7 @@ def races_page():
         selected_cid = competition['id']
         categories_data, heat_data, heats_data, next_heat_number = [], None, [], 1
         split_heats = []
+        comp_kind, comp_stages = 'single', []
         has_available_categories = False
         try: _min_lap_default = float(get_cached_setting('heat_min_lap_time', '5') or 5)
         except (TypeError, ValueError): _min_lap_default = 5.0
@@ -114,11 +115,13 @@ def races_page():
             }
             heats_data = _build_races_heats(conn, selected_cid)
             split_heats = _split_candidates(heats_data)
-            # Справочник видов этапов для конструктора триатлона.
-            heat_data['triathlon_sports'] = [
-                {'value': sport, 'label': triathlon.SPORT_LABELS[sport]}
-                for sport in triathlon.SPORTS
-            ]
+            # Шаблон триатлона задаётся на соревновании — старты наследуют копию.
+            comp_kind = triathlon.comp_kind(conn, selected_cid)
+            comp_stages = []
+            for s in triathlon.stages_of_comp(conn, selected_cid):
+                item = dict(s)
+                item['sport_label'] = triathlon.stage_sport_label(s['sport'], s['label'])
+                comp_stages.append(item)
         return render_template('races.html', competition=competition,
                                categories_data=categories_data, heat_data=heat_data,
                                next_heat_number=next_heat_number, heat_defaults=heat_defaults,
@@ -127,6 +130,8 @@ def races_page():
                                without_category=without_category if competition else 0,
                                not_in_heats=not_in_heats if competition else 0,
                                split_heats=split_heats,
+                               comp_kind=comp_kind,
+                               comp_stages=comp_stages,
                                itt_interval=_itt_interval(),
                                race_format=_comp_format(competition),
                                checkpoints=list_checkpoints(conn, selected_cid, active_only=True) if competition else [],
@@ -222,35 +227,6 @@ def _split_candidates(heats_data):
     return candidates
 
 
-def _triathlon_create_settings():
-    """Разбирает тип старта и настройки этапов из формы создания старта."""
-    kind = (request.form.get('kind') or 'single').strip()
-    if kind not in ('single', 'triathlon'):
-        kind = 'single'
-    transit_mode = (request.form.get('transit_mode') or 'skip').strip()
-    if transit_mode not in triathlon.TRANSIT_MODES:
-        transit_mode = 'skip'
-    auto_next_raw = (request.form.get('auto_next_start') or '0').strip().lower()
-    auto_next_start = 1 if auto_next_raw in ('1', 'true', 'on', 'yes') else 0
-    stages, matrix = [], {}
-    if kind == 'triathlon':
-        try:
-            raw_stages = json.loads(request.form.get('stages_json') or '[]')
-        except (TypeError, ValueError):
-            raise triathlon.TriathlonError('Не удалось разобрать этапы')
-        stages = triathlon.normalize_stages(raw_stages)
-        try:
-            raw_matrix = json.loads(request.form.get('stage_laps_json') or '{}')
-        except (TypeError, ValueError):
-            raise triathlon.TriathlonError('Не удалось разобрать матрицу кругов')
-        matrix = triathlon.normalize_matrix(raw_matrix)
-        ords = {s['ord'] for s in stages}
-        bad_ords = [o for o in matrix if o not in ords]
-        if bad_ords:
-            raise triathlon.TriathlonError('Матрица кругов: нет этапа %d' % bad_ords[0])
-    return kind, transit_mode, auto_next_start, stages, matrix
-
-
 def heat_create():
     cid = request.form.get('competition_id', type=int); participant_ids = request.form.getlist('participant_ids', type=int)
     finish_on_leader = 1 if request.form.get('finish_on_leader') else 0
@@ -260,15 +236,22 @@ def heat_create():
     checkpoint_ids = request.form.getlist('checkpoint_id', type=int)
     start_now = request.form.get('start_now') == '1'
     if not cid or not participant_ids: flash('Выберите хотя бы одного участника', 'error'); return redirect(url_for('races_page', cid=cid))
-    try:
-        kind, transit_mode, auto_next_start, tri_stages, tri_matrix = _triathlon_create_settings()
-    except triathlon.TriathlonError as exc:
-        flash(str(exc), 'error')
-        return redirect(url_for('races_page', cid=cid))
     conn = get_db()
     try:
         comp = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
         heat_fmt = _comp_format(comp)
+        # Вид старта и параметры транзита — снимок с соревнования.
+        kind = triathlon.comp_kind(conn, cid)
+        if kind == 'triathlon':
+            if not triathlon.stages_of_comp(conn, cid):
+                flash('У соревнования не заданы этапы триатлона — заполните настройки соревнования', 'error')
+                return redirect(url_for('races_page', cid=cid))
+            transit_mode = (comp['transit_mode'] if 'transit_mode' in comp.keys() else '') or 'skip'
+            if transit_mode not in triathlon.TRANSIT_MODES:
+                transit_mode = 'skip'
+            auto_next_start = 1 if (comp['auto_next_start'] if 'auto_next_start' in comp.keys() else 0) else 0
+        else:
+            transit_mode, auto_next_start = 'skip', 0
         if heat_fmt == 'itt':
             finish_on_leader = 0
         placeholders = ','.join('?' * len(participant_ids))
@@ -311,7 +294,7 @@ def heat_create():
                 set_heat_checkpoints(conn, hid, checkpoint_ids)
             for cat_id in category_ids: conn.execute('INSERT INTO heat_categories (heat_id, category_id) VALUES (?, ?)', (hid, cat_id))
             if kind == 'triathlon':
-                triathlon.save_heat_stages(conn, hid, tri_stages, tri_matrix)
+                triathlon.copy_comp_stages_to_heat(conn, cid, hid, heat_fmt)
             group_ids = list(category_ids) + ([0] if has_no_category else [])
             rating_column = _active_rating_column()
             rating_index = _ratings_index() if rating_column else None

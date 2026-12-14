@@ -76,7 +76,7 @@ class TriathlonTimingTest(ChronoTestCase):
     def test_itt_board_start_creates_stage_and_dns_stages(self):
         self.set_format('itt')
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 1, 'mass')],
+            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 1, 'individual')],
             fmt='itt', transit='skip')
         self.board('begin')
         self.assertEqual(self.heat(hid)['status'], 'running')
@@ -84,7 +84,7 @@ class TriathlonTimingTest(ChronoTestCase):
         state = self.board_state()
         self.assertTrue(state['triathlon'])
         self.assertEqual([s['ord'] for s in state['stages']], [1, 2])
-        self.assertEqual(state['stages'][1]['start_mode'], 'mass')
+        self.assertEqual(state['stages'][1]['start_mode'], 'individual')
         html = self.client.get('/manual?mode=start').get_data(as_text=True)
         self.assertIn('id="tri-panel"', html)
 
@@ -252,10 +252,12 @@ class TriathlonTimingTest(ChronoTestCase):
         self.assertEqual(rows[1]['status'], 'running')
         self.assertEqual(rows[1]['start_time'], rows[0]['finish_time'])
 
-    # ---------- массовый старт этапа ----------
-    def test_mass_stage_start_all_pending(self):
+    # ---------- массовый старт этапа 2+ запрещён ----------
+    def test_mass_stage_start_forbidden_for_stage_two_and_later(self):
+        # Даже legacy-этап 2 с start_mode='mass' не запускается общим стартом:
+        # этапы 2+ всегда индивидуальные.
         hid, cat, pids = self._make_heat(
-            stages=[(1, 'run', 1, 0, 'individual'), (2, 'bike', 1, 0, 'mass')],
+            stages=[(1, 'run', 1, 1, 'individual'), (2, 'bike', 1, 0, 'mass')],
             fmt='mass', transit='skip', auto=0)
         self._start_heat(hid)
         races = self.conn.execute(
@@ -273,23 +275,27 @@ class TriathlonTimingTest(ChronoTestCase):
             'stage_id': str(hs1)}).get_json()
         self.assertFalse(res['ok'])
 
-        res = self.client.post('/manual/stage/mass_start', data={
-            'competition_id': str(self.comp['id']), 'heat_id': str(hid),
-            'stage_id': str(hs2)}).get_json()
-        self.assertTrue(res['ok'], res)
-        self.assertEqual(res['started'], 2)
-        starts = []
-        for race in races:
-            rows = self._race_stages(race['id'])
-            self.assertEqual(rows[1]['status'], 'running')
-            starts.append(rows[1]['start_time'])
-        self.assertIsNotNone(starts[0])
-        self.assertEqual(starts[0], starts[1])
-        # все уже стартовали — повторный массовый старт некого запускать
+        # mass для этапа 2+ запрещён
         res = self.client.post('/manual/stage/mass_start', data={
             'competition_id': str(self.comp['id']), 'heat_id': str(hid),
             'stage_id': str(hs2)}).get_json()
         self.assertFalse(res['ok'])
+        self.assertIn('запрещён', res['message'].lower())
+
+        # legacy-этап 2 с mass ведёт себя как индивидуальный: при auto=1
+        # стартует по финишу предыдущего этапа
+        hid2, cat2, pids2 = self._make_heat(
+            stages=[(1, 'run', 1, 0, 'individual'), (2, 'bike', 1, 0, 'mass')],
+            fmt='mass', transit='skip', auto=1, heat_number=2,
+            cat_name='Общая 2',
+            participants=((3, 'Третий Участник'), (4, 'Четвёртый Участник')))
+        self._start_heat(hid2)
+        race = self.race_row(pids2[0])
+        res = self._finish(race['id'])
+        self.assertTrue(res['ok'], res)
+        self.assertTrue(res['started_next'])
+        rows = self._race_stages(race['id'])
+        self.assertEqual(rows[1]['status'], 'running')
 
     # ---------- DNF ----------
     def test_stage_dnf_marks_overall_dnf_and_keeps_finished(self):

@@ -182,6 +182,10 @@ def _migrate_schema(conn):
     heat_cols = {r['name'] for r in conn.execute('PRAGMA table_info(heats)').fetchall()}
     if 'start_dir' not in heat_cols:
         conn.execute("ALTER TABLE heats ADD COLUMN start_dir TEXT NOT NULL DEFAULT 'asc'")
+    # триатлон на соревновании: вид/структура, режим транзита и авто-старт
+    _add_column_if_missing(conn, 'competitions', 'kind', "TEXT NOT NULL DEFAULT 'single'")
+    _add_column_if_missing(conn, 'competitions', 'transit_mode', "TEXT NOT NULL DEFAULT 'skip'")
+    _add_column_if_missing(conn, 'competitions', 'auto_next_start', 'INTEGER NOT NULL DEFAULT 0')
     # триатлон: тип старта, режим транзита и авто-старт следующего этапа
     _add_column_if_missing(conn, 'heats', 'kind', "TEXT NOT NULL DEFAULT 'single'")
     _add_column_if_missing(conn, 'heats', 'transit_mode', "TEXT NOT NULL DEFAULT 'skip'")
@@ -283,6 +287,23 @@ def _migrate_lap_types(conn):
             pass
 
 
+def _migrate_comp_triathlon(conn):
+    """Backfill шаблона триатлона на соревновании из существующих стартов.
+
+    Для старых баз: если у соревнования есть триатлон-старт, а шаблона ещё нет,
+    настройки и этапы копируются из первого такого старта. Только аддитивно:
+    heat_stages/race_stages не меняются.
+    """
+    try:
+        from chrono.triathlon import backfill_competition_template
+        backfill_competition_template(conn)
+    except Exception:
+        try:
+            log.exception('Backfill триатлона не удался')
+        except Exception:
+            pass
+
+
 def _sqlite_lower(value):
     """lower() для SQLite на Python: регистронезависим для кириллицы."""
     if value is None:
@@ -374,7 +395,10 @@ def init_db(path=None):
             );
             CREATE TABLE IF NOT EXISTS competitions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
-                format TEXT NOT NULL DEFAULT 'mass'
+                format TEXT NOT NULL DEFAULT 'mass',
+                kind TEXT NOT NULL DEFAULT 'single',
+                transit_mode TEXT NOT NULL DEFAULT 'skip',
+                auto_next_start INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS lap_types (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -452,6 +476,26 @@ def init_db(path=None):
                 sort_order INTEGER,
                 PRIMARY KEY (heat_id, participant_id), FOREIGN KEY (heat_id) REFERENCES heats(id) ON DELETE CASCADE,
                 FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS comp_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                competition_id INTEGER NOT NULL,
+                ord INTEGER NOT NULL,
+                sport TEXT NOT NULL,
+                label TEXT,
+                length_km TEXT,
+                laps_default INTEGER NOT NULL DEFAULT 1,
+                transit_after INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                UNIQUE (competition_id, ord)
+            );
+            CREATE TABLE IF NOT EXISTS comp_category_stage_laps (
+                category_id INTEGER NOT NULL,
+                comp_stage_id INTEGER NOT NULL,
+                laps INTEGER NOT NULL,
+                PRIMARY KEY (category_id, comp_stage_id),
+                FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE,
+                FOREIGN KEY (comp_stage_id) REFERENCES comp_stages(id) ON DELETE CASCADE
             );
             CREATE TABLE IF NOT EXISTS heat_stages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -612,6 +656,7 @@ def init_db(path=None):
 
         _migrate_age_ranges(conn)
         _migrate_lap_types(conn)
+        _migrate_comp_triathlon(conn)
 
         if not conn.execute('SELECT 1 FROM users LIMIT 1').fetchone():
             conn.execute(
@@ -643,6 +688,8 @@ def init_db(path=None):
             CREATE INDEX IF NOT EXISTS idx_heat_stages_heat ON heat_stages(heat_id);
             CREATE INDEX IF NOT EXISTS idx_race_stages_race ON race_stages(race_id);
             CREATE INDEX IF NOT EXISTS idx_category_stage_laps_stage ON category_stage_laps(heat_stage_id);
+            CREATE INDEX IF NOT EXISTS idx_comp_stages_comp ON comp_stages(competition_id);
+            CREATE INDEX IF NOT EXISTS idx_comp_category_stage_laps_stage ON comp_category_stage_laps(comp_stage_id);
 
             -- Совместимость: любой путь создания заезда (в т.ч. судейское табло)
             -- для триатлона сразу получает laps_total = Σ эффективных кругов этапов.

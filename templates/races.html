@@ -43,14 +43,6 @@
                            placeholder="Старт №{{ heat_data.next_number }}"
                            title="По умолчанию — «Старт №N». Попадает в карточку старта и заголовок протокола">
                 </label>
-                <label class="ch-name ch-kind">
-                    <span>Тип старта</span>
-                    <select name="kind" id="ch-kind"
-                            title="Обычный старт — один отрезок; триатлон — 2–5 этапов с транзитами">
-                        <option value="single">Обычный</option>
-                        <option value="triathlon">Триатлон (2–5 этапов)</option>
-                    </select>
-                </label>
             </div>
 
             <div class="ch-body">
@@ -1523,7 +1515,8 @@ function initCreateHeat() {
         });
     }
 
-    /* ====== Триатлон: конструктор этапов и матрица кругов ====== */
+{# Конструктор этапов/матрицы убран из формы старта: шаблон задаётся на соревновании. #}
+    {# ====== Триатлон: конструктор этапов и матрица кругов (перенесён в настройки соревнования) ====== */
     const kindSel = el('ch-kind');
     const triBox = el('ch-tri');
     const triRows = el('ch-tri-rows');
@@ -1866,13 +1859,12 @@ function initCreateHeat() {
         toggleTriVisibility();
         syncTriHidden();
     }
+    #}
 
     function render() {
         renderCats();
         renderPeople();
         renderSummary();
-        renderTriMatrix();
-        syncTriHidden();
     }
 
     searchInput.addEventListener('input', () => {

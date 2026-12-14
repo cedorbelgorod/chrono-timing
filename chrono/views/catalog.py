@@ -36,6 +36,7 @@ from chrono.ratings import (
 )
 from chrono.registration_helpers import (_next_reg_number)
 from chrono.results_helpers import (_base_url)
+from chrono import triathlon
 
 
 
@@ -119,13 +120,37 @@ def competitions_list():
             with conn:
                 set_cached_setting(conn, 'rating_column', DEFAULT_RATING_COLUMN)
             settings['rating_column'] = DEFAULT_RATING_COLUMN
+        # Шаблон триатлона на соревновании (этапы 2–5 + матрица кругов).
+        comp_kind = triathlon.comp_kind(conn, cid)
+        comp_stage_matrix = triathlon.comp_matrix_by_ord(conn, cid)
+        comp_stage_map = {}
+        for s in triathlon.stages_of_comp(conn, cid):
+            item = dict(s)
+            item['sport_label'] = triathlon.stage_sport_label(s['sport'], s['label'])
+            item['laps'] = comp_stage_matrix.get(int(s['ord']), {})
+            comp_stage_map[int(s['ord'])] = item
+        triathlon_categories = [
+            dict(r) for r in conn.execute(
+                'SELECT id, name FROM categories WHERE competition_id = ? '
+                'ORDER BY COALESCE(sort_order, id), name', (cid,)).fetchall()]
+        triathlon_sports = [
+            {'value': sport, 'label': triathlon.SPORT_LABELS[sport]}
+            for sport in triathlon.SPORTS]
         return render_template('competitions.html', competition=comp, stats=stats,
                                settings=settings, race_format=_comp_format(comp),
                                formats=RACE_FORMATS, protocol_filled=protocol_filled,
                                rating_columns=rating_columns, rating_count=rating_count,
                                rating_updated=rating_updated,
                                default_rating_column=DEFAULT_RATING_COLUMN,
-                               default_sort_spec=default_sort_spec)
+                               default_sort_spec=default_sort_spec,
+                               comp_kind=comp_kind,
+                               comp_stage_map=comp_stage_map,
+                               comp_stage_matrix=comp_stage_matrix,
+                               triathlon_categories=triathlon_categories,
+                               triathlon_sports=triathlon_sports,
+                               comp_transit_mode=(comp['transit_mode'] or 'skip'),
+                               comp_auto_next=1 if comp['auto_next_start'] else 0,
+                               triathlon_stage_count=min(5, max(2, len(comp_stage_map) or 3)))
     finally: conn.close()
 
 
@@ -151,6 +176,65 @@ def competition_format_save():
         _invalidate_competition_meta()
         _app_logger.info('ITT settings: interval=%s sound=%s', interval, sound)
         flash(f'Параметры разделки сохранены: интервал {interval} с', 'success')
+    finally:
+        conn.close()
+    return redirect(url_for('competitions_list'))
+
+
+def competition_triathlon_save():
+    """Вид соревнования и шаблон триатлона: этапы 2–5, матрица кругов, транзит."""
+    conn = get_db()
+    try:
+        comp = _get_competition(conn)
+        cid = comp['id']
+        kind = (request.form.get('kind') or 'single').strip()
+        if kind not in ('single', 'triathlon'):
+            kind = 'single'
+        transit_mode = (request.form.get('transit_mode') or 'skip').strip()
+        if transit_mode not in triathlon.TRANSIT_MODES:
+            transit_mode = 'skip'
+        auto_raw = (request.form.get('auto_next_start') or '0').strip().lower()
+        auto_next_start = 1 if auto_raw in ('1', 'true', 'on', 'yes') else 0
+        stages, matrix = [], {}
+        if kind == 'triathlon':
+            count = request.form.get('stage_count', type=int) or 0
+            if count < triathlon.MIN_STAGES or count > triathlon.MAX_STAGES:
+                flash('Нужно от %d до %d этапов' % (triathlon.MIN_STAGES, triathlon.MAX_STAGES),
+                      'error')
+                return redirect(url_for('competitions_list'))
+            cats = [r['id'] for r in conn.execute(
+                'SELECT id FROM categories WHERE competition_id = ?', (cid,)).fetchall()]
+            for i in range(1, count + 1):
+                stages.append({
+                    'ord': i,
+                    'sport': (request.form.get('stage%d_sport' % i) or '').strip(),
+                    'label': (request.form.get('stage%d_label' % i) or '').strip(),
+                    'length_km': (request.form.get('stage%d_length_km' % i) or '').strip(),
+                    'laps_default': (request.form.get('stage%d_laps_default' % i) or '1').strip(),
+                    'transit_after': 1 if request.form.get('stage%d_transit_after' % i) else 0,
+                })
+            for i in range(1, count + 1):
+                row = {}
+                for cat_id in cats:
+                    val = request.form.get('matrix_%d_%d' % (i, cat_id))
+                    if val is not None and str(val).strip() != '':
+                        row[str(cat_id)] = str(val).strip()
+                if row:
+                    matrix[str(i)] = row
+        try:
+            with conn:
+                conn.execute(
+                    'UPDATE competitions SET kind = ?, transit_mode = ?, auto_next_start = ? '
+                    'WHERE id = ?', (kind, transit_mode, auto_next_start, cid))
+                if kind == 'triathlon':
+                    triathlon.save_comp_stages(conn, cid, stages, matrix)
+        except triathlon.TriathlonError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('competitions_list'))
+        if kind == 'triathlon':
+            flash('Триатлон сохранён: этапы и круги категорий обновлены', 'success')
+        else:
+            flash('Вид соревнования сохранён: обычный', 'success')
     finally:
         conn.close()
     return redirect(url_for('competitions_list'))
@@ -1932,6 +2016,7 @@ def participants_import_undo(cid):
 RULES = [
     ('/competitions', 'competitions_list', competitions_list, ['GET']),
     ('/competition/format', 'competition_format_save', competition_format_save, ['POST']),
+    ('/competition/triathlon', 'competition_triathlon_save', competition_triathlon_save, ['POST']),
     ('/competition/board', 'competition_board_save', competition_board_save, ['POST']),
     ('/competition/start-order', 'competition_start_order_save', competition_start_order_save, ['POST']),
     ('/competition/rating', 'competition_rating_save', competition_rating_save, ['POST']),
