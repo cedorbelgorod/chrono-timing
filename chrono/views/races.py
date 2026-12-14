@@ -77,9 +77,11 @@ def races_page():
             without_number = conn.execute(
                 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND number IS NULL',
                 (selected_cid,)).fetchone()[0]
-            # C9: «потеряшки» — без категории и без активного участия в незавершённых
-            # стартах. Считаем теми же условиями, что и фильтры списка участников
+            # C9: «потеряшки» — без категории и без членства ни в одном старте.
+            # Считаем теми же условиями, что и фильтры списка участников
             # (cat=0 / noheat=1), чтобы ссылка вела ровно в тот же список.
+            # Важно: учитываем ЛЮБОЙ старт (включая finished) и любой статус
+            # участия — иначе после финиша все участники ложно попадали в «без старта».
             without_category = conn.execute(
                 'SELECT COUNT(*) FROM participants WHERE competition_id = ? AND category_id IS NULL',
                 (selected_cid,)).fetchone()[0]
@@ -87,9 +89,8 @@ def races_page():
                 "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? "
                 "AND NOT EXISTS (SELECT 1 FROM heat_participants hp "
                 "                JOIN heats h ON h.id = hp.heat_id "
-                "                WHERE hp.participant_id = p.id AND hp.status = 'active' "
-                "                AND h.competition_id = p.competition_id "
-                "                AND h.status IN ('pending', 'running'))",
+                "                WHERE hp.participant_id = p.id "
+                "                AND h.competition_id = p.competition_id)",
                 (selected_cid,)).fetchone()[0]
             # участники без группы в стартах не показываются — сначала назначьте им группу
             next_heat_number = conn.execute('SELECT COALESCE(MAX(heat_number), 0) FROM heats WHERE competition_id = ?', (selected_cid,)).fetchone()[0] + 1

@@ -205,3 +205,54 @@ class SplitHeatTest(ChronoTestCase):
         self.assertEqual(self.heat(heat['id'])['status'], 'running')
         for pid in pids:
             self.assertEqual(self.race_row(pid)['status'], 'running')
+
+
+class NoGapAfterFinishTest(ChronoTestCase):
+    """Регресс: после финиша всех участников плашка «без старта» не висит.
+
+    Раньше счётчик смотрел только pending/running старты, и финишировавшие
+    (лежащие в finished-старте) ложно попадали в «без старта».
+    """
+
+    def _finish_all(self):
+        self.login_admin()
+        cat = self.add_category('Категория А', 1)
+        p1 = self.add_participant(1, 'Финишёр Первый', cat)
+        p2 = self.add_participant(2, 'Финишёр Второй', cat)
+        hid = self.add_heat(1, 'mass')
+        self.add_to_heat(hid, [p1, p2])
+        with self.conn:
+            for pid in (p1, p2):
+                self.conn.execute(
+                    "INSERT INTO races (participant_id, competition_id, heat_id, laps_total, planned_laps, "
+                    "start_time, finish_time, status) VALUES (?,?,?,1,1,"
+                    "'2026-12-14T07:00:00','2026-12-14T07:10:00','ok')",
+                    (pid, self.comp['id'], hid))
+            self.conn.execute("UPDATE heats SET status='finished' WHERE id=?", (hid,))
+
+    def test_banner_hidden_after_finish(self):
+        self._finish_all()
+        html = self.client.get('/races').get_data(as_text=True)
+        self.assertNotIn('без старта:', html)
+
+    def test_readiness_not_in_heats_zero_after_finish(self):
+        self._finish_all()
+        from chrono.views.catalog import _readiness_stats
+        st = _readiness_stats(self.conn, self.comp['id'])
+        self.assertEqual(st['not_in_heats'], 0)
+
+    def test_noheat_filter_empty_after_finish(self):
+        self._finish_all()
+        html = self.client.get(
+            '/competitions/%s?noheat=1' % self.comp['id']).get_data(as_text=True)
+        self.assertNotIn('Финишёр Первый', html)
+        self.assertNotIn('Финишёр Второй', html)
+
+    def test_unplaced_still_flagged(self):
+        self._finish_all()
+        self.add_participant(3, 'Потеряшка', self.conn.execute(
+            'SELECT id FROM categories LIMIT 1').fetchone()['id'])
+        html = self.client.get('/races').get_data(as_text=True)
+        m = re.search(r'без старта:\s*<b>(\d+)</b>', html)
+        self.assertIsNotNone(m)
+        self.assertEqual(int(m.group(1)), 1)

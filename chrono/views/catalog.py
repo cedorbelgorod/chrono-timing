@@ -85,9 +85,8 @@ def _readiness_stats(conn, cid):
             "SELECT COUNT(*) FROM participants p WHERE p.competition_id = ? "
             "AND NOT EXISTS (SELECT 1 FROM heat_participants hp "
             "                JOIN heats h ON h.id = hp.heat_id "
-            "                WHERE hp.participant_id = p.id AND hp.status = 'active' "
-            "                AND h.competition_id = p.competition_id "
-            "                AND h.status IN ('pending', 'running'))", (cid,)),
+            "                WHERE hp.participant_id = p.id "
+            "                AND h.competition_id = p.competition_id)", (cid,)),
         'mismatch': mismatch,
         'empty_heats': count(
             "SELECT COUNT(*) FROM heats h WHERE h.competition_id = ? "
@@ -1079,12 +1078,13 @@ def participants_list(cid):
         if nonum:
             where.append('p.number IS NULL')
         if noheat:
+            # «без старта» = нет членства ни в одном старте (включая finished),
+            # иначе финишировавшие ложно считались бы не размещёнными.
             where.append(
                 "NOT EXISTS (SELECT 1 FROM heat_participants hp "
                 "JOIN heats h ON h.id = hp.heat_id "
-                "WHERE hp.participant_id = p.id AND hp.status = 'active' "
-                "AND h.competition_id = p.competition_id "
-                "AND h.status IN ('pending', 'running'))")
+                "WHERE hp.participant_id = p.id "
+                "AND h.competition_id = p.competition_id)")
 
         y1, y2 = _parse_year(year1_raw), _parse_year(year2_raw)
         if y1 is not None:
