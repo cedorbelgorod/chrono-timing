@@ -28,7 +28,8 @@ def results_page():
     try:
         comp = _get_competition(conn)
         return _results_response(conn, comp['id'],
-                                 request.args.get('target', '').strip())
+                                 request.args.get('target', '').strip(),
+                                 competition=comp)
     finally:
         conn.close()
 
@@ -50,7 +51,7 @@ def results_details():
         per_page = 1000 if per_page >= 1000 else max(10, min(500, per_page))
         details, _, _, _ = _paginate_details(details, page, per_page)
         resp = make_response(render_template('_results_details.html', details=details,
-                                             has_penalties=has_penalties(conn, cid)))
+                                             has_penalties=bool((info or {}).get('has_penalties'))))
         heat = (info or {}).get('heat') or {}
         if heat.get('status'):
             resp.headers['X-Heat-Status'] = heat['status']

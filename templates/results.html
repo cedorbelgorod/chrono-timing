@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Результаты — Хронометраж{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='race-chart.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='race-chart.css') }}?v={{ ui_version }}">
 {% endblock %}
 {% block content %}
 <h2>
@@ -91,23 +91,12 @@
     <script>
     window.RACE_CHART_API = {{ (url_for('public_results_chart', slug=public_slug) if public_view else url_for('results_chart'))|tojson }};
     window.RACE_CHART_QUERY = {{ {'cid': competition.id if competition else None, 'target': target}|tojson }};
-    (function () {
-        const q = new URLSearchParams(window.RACE_CHART_QUERY).toString();
-        const src = {{ url_for('static', filename='race-chart.js')|tojson }};
-        fetch(window.RACE_CHART_API + '?' + q, {credentials: 'same-origin'})
-            .then(function (r) { if (!r.ok) throw new Error('chart ' + r.status); return r.json(); })
-            .then(function (data) {
-                window.RACE_CHART_DATA = data;
-                const s = document.createElement('script');
-                s.src = src;
-                document.body.appendChild(s);
-            })
-            .catch(function () {
-                const note = document.getElementById('race-chart-note');
-                if (note) note.textContent = 'Не удалось загрузить график. Таблица результатов доступна ниже.';
-            });
-    })();
+    /* Данные и отрисовку график грузит сам — лениво, при появлении карточки
+       в вьюпорте (PERF-10). При live-смене цели results.html вызывает
+       window.RaceChart.reset(target) — полная переинициализация (E4). */
+    window.RACE_CHART_DATA = null;
     </script>
+    <script src="{{ url_for('static', filename='race-chart.js') }}?v={{ ui_version }}" defer></script>
     {% endif %}
 
     <div id="results-head">
@@ -317,13 +306,17 @@
             const nextChart = doc.getElementById('race-chart');
             const chart = document.getElementById('race-chart');
             if (!nextBox || !box) throw new Error('no results block');
-            /* график подключает свой скрипт при загрузке страницы: если он
-               появляется впервые — перезагружаемся, иначе только убираем */
+            /* График уже стоит на странице — его скрипт загружен, поэтому
+               переинициализируем его на месте (E4). Если карточка графика
+               появляется впервые, разметку рендерит сервер — перезагружаемся. */
             if (nextChart && !chart) {
                 window.location.assign(url.toString());
                 return;
             }
-            if (!nextChart && chart) chart.remove();
+            if (!nextChart && chart) {
+                if (window.RaceChart) window.RaceChart.destroy();
+                chart.remove();
+            }
             if (nextHead && head) head.innerHTML = nextHead.innerHTML;
             box.innerHTML = nextBox.innerHTML;
 
@@ -337,6 +330,17 @@
 
             if (window.RACE_CHART_QUERY) window.RACE_CHART_QUERY.target = sel.value;
             if (window.__resultsSetTarget) window.__resultsSetTarget(sel.value);
+            if (nextChart && chart) {
+                /* Полный сброс серий/подписей/режима и загрузка новой цели.
+                   Если график ещё не был виден, reset только запомнит цель —
+                   данные загрузятся лениво при появлении (PERF-10). */
+                if (window.RaceChart && typeof window.RaceChart.reset === 'function') {
+                    window.RaceChart.reset(sel.value);
+                } else {
+                    window.location.assign(url.toString());
+                    return;
+                }
+            }
             history.replaceState(null, '', url.pathname + url.search);
 
             document.querySelectorAll('a[href*="export"]').forEach(function (a) {

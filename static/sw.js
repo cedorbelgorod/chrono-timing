@@ -8,7 +8,7 @@
  * Версия кэша: при релизе, меняющем static/* или разметку, увеличьте CACHE_NAME.
  * activate удаляет старые кэши chrono-*, поэтому устаревший HTML не всплывёт.
  */
-const CACHE_NAME = 'chrono-v1';
+const CACHE_NAME = 'chrono-v2';
 const CACHE_PREFIX = 'chrono-';
 
 /* Лёгкая оболочка. Страницы и данные сюда не кладём: они кэшируются только
@@ -19,6 +19,8 @@ const PRECACHE_URLS = [
   '/static/icon-512.png',
   '/static/timers.js',
   '/static/wakelock.js',
+  '/static/chrono-ui.css',
+  '/static/chrono-ui.js',
   '/static/manifest.json'
 ];
 
@@ -113,6 +115,9 @@ self.addEventListener('fetch', function (event) {
 async function cacheFirst(request) {
   try {
     var cached = await caches.match(request);
+    // Каркасные CSS/JS подключаются с ?v=<версия>, а в прекэше лежат без
+    // query — без ignoreSearch офлайн-оболочка не нашла бы их.
+    if (!cached) cached = await caches.match(request, { ignoreSearch: true });
     if (cached) return cached;
   } catch (e) { /* повреждённый кэш — просто идём в сеть */ }
 

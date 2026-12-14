@@ -9,6 +9,7 @@
 import re
 
 from tests.support import ChronoTestCase
+from tests.ui_assets import ui_css
 
 
 def _media_block(html, query):
@@ -73,6 +74,8 @@ class BaseMobileCssTest(ChronoTestCase):
         super().setUp()
         self.login_admin()
         self.html = self.client.get('/competitions').get_data(as_text=True)
+        # каркасный CSS вынесен в static/chrono-ui.css (E4-perf)
+        self.css = ui_css()
 
     # ---------- viewport ----------
     def test_viewport_has_viewport_fit_cover(self):
@@ -82,13 +85,13 @@ class BaseMobileCssTest(ChronoTestCase):
 
     # ---------- coarse: кнопки ----------
     def test_coarse_covers_action_buttons(self):
-        rules = _rules(_media_block(self.html, '@media (pointer: coarse)'))
+        rules = _rules(_media_block(self.css, '@media (pointer: coarse)'))
         for selector in ('.btn', '.btn-primary', '.btn-danger'):
             self.assertIn(selector, rules, selector)
             self.assertIn('min-height: 44px', _norm(rules[selector]), selector)
 
     def test_coarse_covers_icon_btn(self):
-        rules = _rules(_media_block(self.html, '@media (pointer: coarse)'))
+        rules = _rules(_media_block(self.css, '@media (pointer: coarse)'))
         self.assertIn('.icon-btn', rules)
         body = _norm(rules['.icon-btn'])
         self.assertIn('min-height: 44px', body)
@@ -96,7 +99,7 @@ class BaseMobileCssTest(ChronoTestCase):
 
     # ---------- coarse + узкий экран: шапка ----------
     def test_coarse_covers_header_links(self):
-        rules = _rules(_media_block(self.html, '@media (pointer: coarse)'))
+        rules = _rules(_media_block(self.css, '@media (pointer: coarse)'))
         for selector in ('header nav > a', '.nav-toggle'):
             self.assertIn(selector, rules, selector)
             self.assertIn('min-height: 44px', _norm(rules[selector]), selector)
@@ -104,7 +107,7 @@ class BaseMobileCssTest(ChronoTestCase):
     def test_narrow_header_links_have_44px(self):
         """Блок 600px идёт позже coarse и задаёт padding; min-height должен
         быть объявлен в нём самом, иначе 28px-цель остаётся."""
-        css = self.html
+        css = self.css
         coarse_pos = css.find('@media (pointer: coarse)')
         narrow_pos = css.find('@media (max-width: 600px)')
         self.assertGreaterEqual(coarse_pos, 0)

@@ -8,6 +8,7 @@
 from datetime import datetime
 
 from tests.support import ChronoTestCase, chrono
+from tests.ui_assets import ui_js
 from chrono.timing import _heat_startlist_data
 
 
@@ -190,10 +191,12 @@ class MassDnsRunningTest(ChronoTestCase):
 
     def test_finish_dialog_offers_dns(self):
         hid, pids = self._mass_heat()
-        html = self.client.get('/races').get_data(as_text=True)
-        self.assertIn('dns_race_ids', html)
-        self.assertIn('DNS (не стартовал)', html)
-        self.assertIn('finish-status', html)
+        # диалог завершения вынесен в static/chrono-ui.js (E4-perf):
+        # там и сбор dns_race_ids/dnf_race_ids, и option «DNS (не стартовал)».
+        js = ui_js()
+        self.assertIn('dns_race_ids', js)
+        self.assertIn('DNS (не стартовал)', js)
+        self.assertIn('finish-status', js)
         # dashboard использует тот же data-finish-check — не сломан
         dash = self.client.get('/dashboard')
         self.assertEqual(dash.status_code, 200)

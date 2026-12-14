@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
 """Единый вид: токены, общие компоненты, терминология."""
 from tests.support import ChronoTestCase
+from tests.ui_assets import page_with_assets, ui_css, ui_js
 
 
 class UiTokensTest(ChronoTestCase):
     def test_tokens_present_in_base(self):
         self.login_admin()
+        css = ui_css()  # токены вынесены в static/chrono-ui.css (E4-perf)
+        self.assertIn('--primary: #2563eb', css)
+        self.assertIn('--radius: 8px', css)
         for url in ('/competitions', f'/competitions/{self.comp["id"]}', '/races'):
             html = self.client.get(url).get_data(as_text=True)
-            self.assertIn('--primary: #2563eb', html, url)
-            self.assertIn('--radius: 8px', html, url)
+            # каждая страница наследует base и подключает общий CSS
+            self.assertIn('chrono-ui.css', html, url)
 
     def test_common_button_classes(self):
         self.login_admin()
@@ -76,12 +80,13 @@ class UiSettingsLayoutTest(ChronoTestCase):
 class UiSettingsAutosaveTest(ChronoTestCase):
     def test_settings_markup(self):
         self.login_admin()
-        html = self.client.get('/competitions').get_data(as_text=True)
+        html = page_with_assets(self.client.get('/competitions').get_data(as_text=True))
         self.assertIn('data-autosave-url', html)
         self.assertIn('id="settings-status"', html)
         self.assertIn('id="start-date-input"', html)
         self.assertIn('id="date-confirm"', html)
-        self.assertIn('data-autosave-url', self.client.get('/races').get_data(as_text=True))
+        races = page_with_assets(self.client.get('/races').get_data(as_text=True))
+        self.assertIn('data-autosave-url', races)
 
     def test_name_saved_by_fetch(self):
         self.login_admin()
@@ -198,11 +203,12 @@ class UiTerminologyTest(ChronoTestCase):
 
     def test_nav_menu_opens_one_at_a_time(self):
         self.login_admin()
-        html = self.client.get('/competitions').get_data(as_text=True)
-        self.assertIn("group.addEventListener('mouseenter'", html)
-        self.assertIn("menu.classList.add('right')", html)
+        # поведение меню вынесено в static/chrono-ui.js (E4-perf)
+        js = ui_js()
+        self.assertIn("group.addEventListener('mouseenter'", js)
+        self.assertIn("menu.classList.add('right')", js)
         # :focus-within держал бы первое меню открытым после клика
-        self.assertNotIn('.nav-group:focus-within .nav-menu', html)
+        self.assertNotIn('.nav-group:focus-within .nav-menu', js)
 
     def test_heading_without_emoji(self):
         self.login_admin()

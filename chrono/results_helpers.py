@@ -8,7 +8,8 @@ from chrono.db import (_comp_db_path, _db_key, _get_competition, _registry_find)
 from chrono.settings import PROTOCOL_DEFAULTS, _comp_format, get_cached_setting, set_cached_setting
 from chrono.timing import (
     _build_heat_view, _build_results_detail, _count_races, _heat_participant_counts,
-    _load_laps_by_race, _predict_race, prepare_race,
+    _load_laps_by_race, _load_penalties_by_comp, _load_splits_by_race, _predict_race,
+    prepare_race,
 )
 from chrono.utils import (_fmt_eta_10, _speed_kmh)
 from chrono.checkpoints import checkpoint_eta
@@ -47,34 +48,80 @@ def _save_proto_settings(conn):
         if k in request.form:
             set_cached_setting(conn, k, (request.form.get(k) or '').strip())
 
-def _prepare_results_data(conn, cid, target):
-    competition = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
-    if not competition: return None, [], [], [], {}, None, None
-    heats = conn.execute("SELECT * FROM heats WHERE competition_id = ? AND status IN ('running','finished') ORDER BY heat_number", (cid,)).fetchall()
-    categories = conn.execute('''SELECT DISTINCT c.id, c.name FROM categories c JOIN heat_categories hc ON hc.category_id = c.id JOIN heats h ON h.id = hc.heat_id WHERE c.competition_id = ? AND h.status IN ('running','finished') ORDER BY COALESCE(c.sort_order, c.id), c.name''', (cid,)).fetchall()
+def _prepare_results_data(conn, cid, target, competition=None):
+    """Данные страницы результатов: «шапка» одним запросом + пакетные круги/штрафы.
+
+    competition можно передать, если вызывающий уже получил его (страница
+    результатов знает cid) — тогда не делаем лишний SELECT.
+    """
+    if competition is None:
+        competition = conn.execute('SELECT * FROM competitions WHERE id = ?', (cid,)).fetchone()
+    if not competition:
+        return None, [], [], [], {}, None, None
+    # Старты и категории (вместе со связями категория → старт) — один запрос.
+    selector_rows = conn.execute('''
+        SELECT 'heat' AS kind, h.id AS id, h.heat_number AS heat_number,
+               h.name AS name, h.status AS status, h.format AS format,
+               NULL AS category_id, NULL AS heat_id, NULL AS sort_order
+        FROM heats h
+        WHERE h.competition_id = ? AND h.status IN ('running','finished')
+        UNION ALL
+        SELECT 'cat', c.id, NULL, c.name, NULL, NULL, c.id, h.id,
+               COALESCE(c.sort_order, c.id)
+        FROM categories c
+        JOIN heat_categories hc ON hc.category_id = c.id
+        JOIN heats h ON h.id = hc.heat_id
+        WHERE c.competition_id = ? AND h.status IN ('running','finished')
+    ''', (cid, cid)).fetchall()
+    heats, cat_items, cat_heats = [], {}, {}
+    for row in selector_rows:
+        if row['kind'] == 'heat':
+            heats.append({'id': row['id'], 'heat_number': row['heat_number'],
+                          'name': row['name'], 'status': row['status'],
+                          'format': row['format']})
+        else:
+            cat_id = row['category_id']
+            cat = cat_items.get(cat_id)
+            if cat is None:
+                cat = {'id': cat_id, 'name': row['name'],
+                       'sort_order': row['sort_order']}
+                cat_items[cat_id] = cat
+            cat_heats.setdefault(cat_id, []).append(row['heat_id'])
+    heats.sort(key=lambda h: (h['heat_number'] is None, h['heat_number'] or 0))
+    categories = [{'id': c['id'], 'name': c['name']}
+                  for c in sorted(cat_items.values(),
+                                  key=lambda c: (c['sort_order'], c['name']))]
+    heats_by_id = {h['id']: h for h in heats}
     details, info, selected_heat_id, selected_cat_id = [], {}, None, None
 
     if target.startswith('heat:'):
         try: selected_heat_id = int(target.split(':', 1)[1])
-        except: pass
-        if selected_heat_id:
-            h = conn.execute('SELECT * FROM heats WHERE id = ? AND competition_id = ?', (selected_heat_id, cid)).fetchone()
-            if h and h['status'] in ('running', 'finished'):
-                details = _build_results_detail(conn, h['id'])
-                info = {'mode': 'heat', 'heat': dict(h)}
+        except (TypeError, ValueError): pass
+        h = heats_by_id.get(selected_heat_id)
+        if h is not None:
+            penalties_map, has_pen = _load_penalties_by_comp(conn, cid)
+            details = _build_results_detail(conn, h['id'], heat_row=h,
+                                            penalties_map=penalties_map)
+            info = {'mode': 'heat', 'heat': dict(h),
+                    'has_penalties': has_pen}
     elif target.startswith('cat:'):
         try: selected_cat_id = int(target.split(':', 1)[1])
-        except: pass
+        except (TypeError, ValueError): pass
         if selected_cat_id:
             # C9: категория может быть в нескольких стартах (разделение группы) —
             # объединяем все её running/finished старты, а не только последний.
-            hrows = conn.execute('''SELECT h.id FROM heats h JOIN heat_categories hc ON hc.heat_id = h.id WHERE hc.category_id = ? AND h.competition_id = ? AND h.status IN ('running','finished') ORDER BY h.id''', (selected_cat_id, cid)).fetchall()
-            if hrows:
-                hids = [r['id'] for r in hrows]
-                h = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[-1],)).fetchone()
-                cat = conn.execute('SELECT * FROM categories WHERE id = ?', (selected_cat_id,)).fetchone()
-                details = _build_results_detail(conn, hids, cat_filter_id=selected_cat_id)
-                info = {'mode': 'category', 'heat': dict(h), 'category': dict(cat) if cat else None}
+            hids = sorted(cat_heats.get(selected_cat_id) or [])
+            if hids:
+                penalties_map, has_pen = _load_penalties_by_comp(conn, cid)
+                h = heats_by_id.get(hids[-1])
+                cat = cat_items.get(selected_cat_id)
+                details = _build_results_detail(conn, hids, cat_filter_id=selected_cat_id,
+                                                heat_row=heats_by_id.get(hids[0]),
+                                                penalties_map=penalties_map)
+                info = {'mode': 'category',
+                        'heat': dict(h) if h is not None else None,
+                        'category': dict(cat) if cat is not None else None,
+                        'has_penalties': has_pen}
     return competition, heats, categories, details, info, selected_heat_id, selected_cat_id
 
 def _build_chart_data(conn, details, info):
@@ -90,6 +137,11 @@ def _build_chart_data(conn, details, info):
             'JOIN heat_checkpoints hc ON hc.checkpoint_id = c.id '
             'WHERE hc.heat_id = ? AND c.active = 1 ORDER BY c.sort_order, c.id', (heat_id,)).fetchall()]
     categories = []
+    # отсечки всех заездов страницы — одним запросом, а не по строке
+    race_ids = [item['race']['id'] for block in details or []
+                for item in (block.get('rows') or [])
+                if (item.get('race') or {}).get('id') is not None]
+    splits_map = _load_splits_by_race(conn, race_ids) if checkpoints else {}
     for block in details or []:
         rows = []
         for item in block.get('rows') or []:
@@ -109,9 +161,7 @@ def _build_chart_data(conn, details, info):
                     finish = round(float(st), 3)
             marks = []
             if checkpoints:
-                for mark in conn.execute(
-                        'SELECT checkpoint_id, lap_number, time FROM race_splits '
-                        'WHERE race_id = ? ORDER BY lap_number, checkpoint_id', (race.get('id'),)).fetchall():
+                for mark in splits_map.get(race.get('id'), []):
                     try:
                         sec = (datetime.fromisoformat(mark['time'])
                                - datetime.fromisoformat(race.get('start_time'))).total_seconds()
@@ -264,7 +314,8 @@ def get_cached_chart_data(conn, cid, target):
         cached = _CHART_CACHE.get(key)
     if cached and (time.time() - cached[0]) < ttl:
         return cached[1]
-    _, _, _, details, info, _, _ = _prepare_results_data(conn, cid, target)
+    _, _, _, details, info, _, _ = _prepare_results_data(
+        conn, cid, target, competition={'id': cid})
     data = _build_chart_data(conn, details, info)
     with _CHART_CACHE_LOCK:
         _CHART_CACHE[key] = (time.time(), data)
@@ -274,7 +325,8 @@ def get_cached_chart_data(conn, cid, target):
     return data
 
 
-def _results_response(conn, cid, target, public_view=False, public_slug=None):
+def _results_response(conn, cid, target, public_view=False, public_slug=None,
+                      competition=None):
     """Страница результатов для указанной базы (используется и публично)."""
     # без выбора показываем последний старт — публичная страница должна быть сразу осмысленной
     if not target:
@@ -317,7 +369,8 @@ def _results_response(conn, cid, target, public_view=False, public_slug=None):
                 resp.headers['Cache-Control'] = policy
                 return resp
 
-    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = _prepare_results_data(conn, cid, target)
+    competition, heats, categories, details, info, selected_heat_id, selected_cat_id = \
+        _prepare_results_data(conn, cid, target, competition=competition)
     details, total, page, pages = _paginate_details(details, page, per_page)
     pagination = _pagination_info(page, per_page, total, pages, target,
                                   public_view, public_slug)
@@ -326,7 +379,7 @@ def _results_response(conn, cid, target, public_view=False, public_slug=None):
                            selected_heat_id=selected_heat_id, selected_cat_id=selected_cat_id,
                            public_view=public_view, public_slug=public_slug,
                            pagination=pagination,
-                           has_penalties=has_penalties(conn, cid),
+                           has_penalties=bool((info or {}).get('has_penalties')),
                            chart_available=bool(details))
     resp = make_response(html)
     if public_view and cache_ttl:
@@ -391,6 +444,7 @@ def _build_protocol(conn, cid):
         cats.append({'id': 0, 'name': 'Без категории', 'laps_total': 1, 'lap_length': None,
                      'route_length': None, 'hd': None, 'ms': None, 'ts': None})
     blocks = []
+    penalties_map, _ = _load_penalties_by_comp(conn, cid)
     for cat in cats:
         # маршрут = круг × кругов
         lap = _to_float(cat['lap_length'])
@@ -424,7 +478,8 @@ def _build_protocol(conn, cid):
                     'team': r['team'] or '', 'category': cat['name'],
                 })
                 continue
-            prepared.append(prepare_race(r, conn, laps_map.get(r['id'], [])))
+            prepared.append(prepare_race(r, conn, laps_map.get(r['id'], []),
+                                         penalties_map.get(r['id'], [])))
         prepared.sort(key=lambda r: (0 if r['status'] == 'ok' else 1, r.get('sort_time', float('inf')), r['number']))
 
         place, winner = 0, None

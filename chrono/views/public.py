@@ -9,7 +9,6 @@ from flask import (current_app, jsonify, make_response, redirect, render_templat
 from chrono.db import (_comp_db_path, _connect, _ensure_registry, _get_competition, get_db)
 from chrono.settings import (_reload_settings_cache_from_db)
 from chrono.timing import (_heat_startlist_data)
-from chrono.penalties import has_penalties
 from chrono.results_helpers import (
     _paginate_details, get_cached_chart_data,
     _build_chart_data, _build_dashboard_heats, _finish_screen_data_response,
@@ -123,7 +122,8 @@ def public_results(slug):
             return 'Соревнование не найдено', 404
         return _results_response(conn, comp['id'],
                                  request.args.get('target', '').strip(),
-                                 public_view=True, public_slug=slug)
+                                 public_view=True, public_slug=slug,
+                                 competition=comp)
     finally:
         conn.close()
 
@@ -143,7 +143,8 @@ def public_results_details(slug):
         target = request.args.get('target', '').strip()
         if not target:
             return '', 400
-        _, _, _, details, info, _, _ = _prepare_results_data(conn, comp['id'], target)
+        _, _, _, details, info, _, _ = _prepare_results_data(
+            conn, comp['id'], target, competition=comp)
         try:
             page = max(1, request.args.get('page', 1, type=int) or 1)
         except (TypeError, ValueError):
@@ -155,7 +156,7 @@ def public_results_details(slug):
         per_page = 1000 if per_page >= 1000 else max(10, min(500, per_page))
         details, _, _, _ = _paginate_details(details, page, per_page)
         resp = make_response(render_template('_results_details.html', details=details,
-                                             has_penalties=has_penalties(conn, comp['id'])))
+                                             has_penalties=bool((info or {}).get('has_penalties'))))
         heat = (info or {}).get('heat') or {}
         if heat.get('status'):
             resp.headers['X-Heat-Status'] = heat['status']

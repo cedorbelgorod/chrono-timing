@@ -13,6 +13,7 @@
 import re
 
 from tests.support import ChronoTestCase
+from tests.ui_assets import ui_css, ui_js
 
 
 def _style_text(html):
@@ -88,9 +89,11 @@ class C8LayoutTest(ChronoTestCase):
         super().setUp()
         self.login_admin()
         self.html = self.client.get('/competitions').get_data(as_text=True)
+        # каркасный CSS вынесен в static/chrono-ui.css (E4-perf)
+        self.css = ui_css()
 
     def test_main_width_raised_for_tables(self):
-        css = _style_text(self.html)
+        css = self.css
         m = re.search(r'\bmain\s*\{([^}]*)\}', css)
         self.assertIsNotNone(m, 'не найдено правило main')
         body = m.group(1)
@@ -101,7 +104,7 @@ class C8LayoutTest(ChronoTestCase):
         self.assertIn('margin: 24px auto', _norm(body), 'центрирование main')
 
     def test_narrow_main_keeps_margins(self):
-        narrow = _media_block(_style_text(self.html), '@media (max-width: 600px)')
+        narrow = _media_block(self.css, '@media (max-width: 600px)')
         rules = _rules(narrow)
         self.assertIn('main', rules)
         self.assertIn('margin', _norm(rules['main']))
@@ -138,7 +141,7 @@ class E4MobileHeaderTest(ChronoTestCase):
         self.html = self.client.get('/competitions').get_data(as_text=True)
 
     def test_brand_comp_visible_in_narrow_block(self):
-        narrow = _media_block(_style_text(self.html), '@media (max-width: 600px)')
+        narrow = _media_block(ui_css(), '@media (max-width: 600px)')
         rules = _rules(narrow)
         self.assertIn('.brand-comp', rules, 'нет правила .brand-comp в 600px')
         body = _norm(rules['.brand-comp'])
@@ -151,8 +154,7 @@ class E4MobileHeaderTest(ChronoTestCase):
         self.assertIn('Администратор', header)
 
     def test_role_badge_is_compact(self):
-        css = _style_text(self.html)
-        body = _rule_for(css, '.brand-role')
+        body = _rule_for(ui_css(), '.brand-role')
         self.assertIsNotNone(body)
         self.assertIn('var(--nav-link)', body)
         self.assertIn('font-size', body)
@@ -169,13 +171,14 @@ class E4AccessibilityTest(ChronoTestCase):
     def test_nav_toggle_aria(self):
         self.assertIn('aria-haspopup="true"', self.html)
         self.assertIn('aria-expanded="false"', self.html)
-        # состояние обновляется при открытии/закрытии
-        self.assertIn("setAttribute('aria-expanded'", self.html)
+        # состояние обновляется при открытии/закрытии (JS вынесен в chrono-ui.js)
+        self.assertIn("setAttribute('aria-expanded'", ui_js())
         self.assertGreaterEqual(self.html.count('aria-haspopup="true"'), 3)
 
     def test_live_regions(self):
-        self.assertIn("'.save-status, #offline-msg'", self.html)
-        self.assertIn("setAttribute('aria-live', 'polite')", self.html)
+        js = ui_js()
+        self.assertIn("'.save-status, #offline-msg'", js)
+        self.assertIn("setAttribute('aria-live', 'polite')", js)
 
 
 class E4RoleNavTest(ChronoTestCase):

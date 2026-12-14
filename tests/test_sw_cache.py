@@ -19,11 +19,13 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 SW_PATH = BASE / 'static' / 'sw.js'
+UI_JS_PATH = BASE / 'static' / 'chrono-ui.js'
 BASE_HTML_PATH = BASE / 'templates' / 'base.html'
 MANUAL_HTML_PATH = BASE / 'templates' / 'manual.html'
 MANUAL_START_PATH = BASE / 'templates' / 'manual_start.html'
 
 SW = SW_PATH.read_text(encoding='utf-8')
+UI_JS = UI_JS_PATH.read_text(encoding='utf-8')
 BASE_HTML = BASE_HTML_PATH.read_text(encoding='utf-8')
 MANUAL_HTML = MANUAL_HTML_PATH.read_text(encoding='utf-8')
 MANUAL_START_HTML = MANUAL_START_PATH.read_text(encoding='utf-8')
@@ -200,22 +202,31 @@ class SwNeverCacheMutationsTest(unittest.TestCase):
 
 
 class BaseServiceWorkerTest(unittest.TestCase):
-    """Глобальная регистрация в base.html и сохранность прежних блоков."""
+    """Глобальная регистрация через base.html и сохранность прежних блоков.
+
+    E4-perf: JS каркаса вынесен в static/chrono-ui.js, поэтому base.html
+    подключает его, а сам register('/sw.js') проверяем в этом файле.
+    """
 
     def test_base_registers_service_worker(self):
-        self.assertIn("'serviceWorker' in navigator", BASE_HTML)
-        self.assertIn("navigator.serviceWorker.register('/sw.js')", BASE_HTML)
+        self.assertIn('chrono-ui.js', BASE_HTML)
+        self.assertIn("'serviceWorker' in navigator", UI_JS)
+        self.assertIn("navigator.serviceWorker.register('/sw.js')", UI_JS)
 
     def test_base_registration_has_catch(self):
-        self.assertRegex(BASE_HTML, r"register\('/sw\.js'\)\.catch")
+        self.assertRegex(UI_JS, r"register\('/sw\.js'\)\.catch")
+        self.assertIn('chrono-ui.js', BASE_HTML)
 
     def test_base_registration_is_single(self):
-        self.assertEqual(BASE_HTML.count('navigator.serviceWorker.register'), 1)
+        self.assertEqual(UI_JS.count('navigator.serviceWorker.register'), 1)
 
     def test_base_registration_before_body_end(self):
-        pos = BASE_HTML.index("navigator.serviceWorker.register('/sw.js')")
+        """Каркасный скрипт подключён после </main> и до </body>."""
+        pos = BASE_HTML.index('chrono-ui.js')
         self.assertLess(pos, BASE_HTML.index('</body>'))
-        self.assertGreater(pos, BASE_HTML.index('</main>') if '</main>' in BASE_HTML else 0)
+        self.assertGreater(pos, BASE_HTML.index('</main>'))
+        # сама регистрация — в вынесенном скрипте
+        self.assertIn("navigator.serviceWorker.register('/sw.js')", UI_JS)
 
     def test_base_does_not_duplicate_manual_registration_code(self):
         """В base.html нет копии load-обёртки из manual.html."""
@@ -224,13 +235,15 @@ class BaseServiceWorkerTest(unittest.TestCase):
     def test_existing_net_strip_not_broken(self):
         self.assertIn('id="net-strip"', BASE_HTML)
         self.assertIn('Нет связи — изменения не сохраняются', BASE_HTML)
-        self.assertIn('window.addEventListener(\'offline\'', BASE_HTML)
-        self.assertIn('window.addEventListener(\'online\'', BASE_HTML)
+        # слушатели переехали в static/chrono-ui.js (E4-perf)
+        self.assertIn("window.addEventListener('offline'", UI_JS)
+        self.assertIn("window.addEventListener('online'", UI_JS)
 
     def test_existing_scripts_still_present(self):
         self.assertIn("filename='wakelock.js'", BASE_HTML)
         self.assertIn("filename='timers.js'", BASE_HTML)
-        self.assertIn('data-autosave-url', BASE_HTML)
+        # декларативный атрибут автосохранения обрабатывается вынесенным JS
+        self.assertIn('data-autosave-url', UI_JS)
 
 
 class ManualRegistrationIntactTest(unittest.TestCase):
@@ -249,9 +262,14 @@ class ManualRegistrationIntactTest(unittest.TestCase):
         self.assertEqual(MANUAL_HTML.count('navigator.serviceWorker.register'), 1)
 
     def test_manual_and_base_use_same_script_url(self):
-        """Повторный register одного и того же /sw.js идемпотентен (тот же scope)."""
+        """Повторный register одного и того же /sw.js идемпотентен (тот же scope).
+
+        base.html подключает chrono-ui.js, где register('/sw.js'); manual.html
+        по-прежнему регистрирует SW своим inline-скриптом — URL общий.
+        """
         self.assertIn("register('/sw.js')", MANUAL_HTML)
-        self.assertIn("register('/sw.js')", BASE_HTML)
+        self.assertIn("register('/sw.js')", UI_JS)
+        self.assertIn('chrono-ui.js', BASE_HTML)
 
     def test_manual_still_extends_base(self):
         self.assertIn('{% extends "base.html" %}', MANUAL_HTML)

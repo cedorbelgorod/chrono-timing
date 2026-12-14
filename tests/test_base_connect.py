@@ -11,6 +11,7 @@
 import re
 
 from tests.support import ChronoTestCase
+from tests.ui_assets import ui_css, ui_js
 
 
 def _style_text(html):
@@ -95,8 +96,9 @@ class BaseConnectStripTest(ChronoTestCase):
         self.assertRegex(tag, r'\shidden(?:\s|>|=)')
         # hidden должен реально прятать: у .net-strip задан display:flex,
         # который иначе перебил бы пользовательское правило [hidden].
-        self.assertIn('.net-strip[hidden]', _style_text(self.html))
-        rules = dict(_net_strip_rules(_style_text(self.html)))
+        # Каркасный CSS теперь в static/chrono-ui.css (E4-perf).
+        self.assertIn('.net-strip[hidden]', ui_css())
+        rules = dict(_net_strip_rules(ui_css()))
         body = ' '.join(rules.get('.net-strip[hidden]', '').split())
         self.assertIn('display: none', body)
 
@@ -109,17 +111,20 @@ class BaseConnectStripTest(ChronoTestCase):
 
     # ---------- слушатели ----------
     def test_online_offline_listeners(self):
-        self.assertIn("window.addEventListener('offline'", self.html)
-        self.assertIn("window.addEventListener('online'", self.html)
-        self.assertIn('navigator.onLine', self.html)
+        # Слушатели вынесены в static/chrono-ui.js (E4-perf).
+        js = ui_js()
+        self.assertIn("window.addEventListener('offline'", js)
+        self.assertIn("window.addEventListener('online'", js)
+        self.assertIn('navigator.onLine', js)
 
     def test_initial_offline_state_is_rendered(self):
-        self.assertIn('if (navigator.onLine === false) showOffline();', self.html)
+        self.assertIn('if (navigator.onLine === false) showOffline();', ui_js())
 
     def test_restored_notice_is_short(self):
         """Возврат связи — короткое сообщение и автоскрытие, без спама."""
-        self.assertIn('Связь восстановлена', self.html)
-        self.assertIn('setTimeout', self.html)
+        js = ui_js()
+        self.assertIn('Связь восстановлена', js)
+        self.assertIn('setTimeout', js)
 
     def test_autosave_block_untouched(self):
         """Индикатор не подменяет логику автосохранения."""
@@ -133,7 +138,7 @@ class BaseConnectCssTest(ChronoTestCase):
     def setUp(self):
         super().setUp()
         self.login_admin()
-        self.css = _style_text(self.client.get('/competitions').get_data(as_text=True))
+        self.css = ui_css()  # каркасный CSS вынесен в static/chrono-ui.css (E4-perf)
 
     def test_css_uses_design_tokens(self):
         rules = _net_strip_rules(self.css)
@@ -161,7 +166,7 @@ class BaseReducedMotionTest(ChronoTestCase):
     def setUp(self):
         super().setUp()
         self.login_admin()
-        self.css = _style_text(self.client.get('/competitions').get_data(as_text=True))
+        self.css = ui_css()  # каркасный CSS вынесен в static/chrono-ui.css (E4-perf)
 
     def test_reduced_motion_media_present(self):
         self.assertIn('@media (prefers-reduced-motion: reduce)', self.css)

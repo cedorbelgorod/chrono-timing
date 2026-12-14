@@ -27,6 +27,7 @@ for _stream in (sys.stdout, sys.stderr):
 from chrono.auth import SESSION_DAYS, require_auth_hook
 from chrono.catalog import inject_competition_hook
 from chrono.db import DATA_DIR, LOG_DIR
+from chrono.version import VERSION
 
 # каталог логов нужен до настройки логгеров (иначе первые записи теряются)
 os.makedirs(LOG_DIR, exist_ok=True)
@@ -203,6 +204,12 @@ def _handle_exception(e):
 @app.context_processor
 def _inject_competition():
     return inject_competition_hook()
+
+
+@app.context_processor
+def _inject_ui_version():
+    # E4: версия для cache-busting вынесенных каркасных CSS/JS (?v=...).
+    return {'ui_version': VERSION}
 
 
 # ======================= МАРШРУТЫ =======================

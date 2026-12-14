@@ -101,7 +101,61 @@ def _load_laps_by_race(conn, race_ids):
     for r in rows: out.setdefault(r['race_id'], []).append(r)
     return out
 
-def prepare_race(row, conn, laps_rows=None):
+def _load_splits_by_race(conn, race_ids):
+    """Отсечки всех заездов страницы одним запросом (вместо запроса на строку)."""
+    if not race_ids: return {}
+    placeholders = ','.join('?' * len(race_ids))
+    rows = conn.execute(
+        f'SELECT race_id, checkpoint_id, lap_number, time FROM race_splits '
+        f'WHERE race_id IN ({placeholders}) '
+        f'ORDER BY race_id, lap_number, checkpoint_id', race_ids).fetchall()
+    out = {}
+    for r in rows: out.setdefault(r['race_id'], []).append(r)
+    return out
+
+
+def _load_penalties_by_comp(conn, cid):
+    """Штрафы соревнования одним запросом: ({race_id: [строки]}, есть_ли_штрафы).
+
+    Заменяет запрос на каждый заезд в prepare_race() и отдельный has_penalties().
+    Таблица штрафов может отсутствовать в старой базе — тогда штрафов нет.
+    """
+    if not cid:
+        return {}, False
+    try:
+        rows = conn.execute(
+            'SELECT race_id, type, value_seconds FROM penalties WHERE competition_id = ?',
+            (cid,)).fetchall()
+    except sqlite3.OperationalError:
+        return {}, False
+    out = {}
+    for r in rows:
+        out.setdefault(r['race_id'], []).append(r)
+    return out, bool(rows)
+
+
+class _PenaltyRowsConn:
+    """Соединение-заглушка для apply_penalties(): штрафы уже загружены пакетно."""
+    __slots__ = ('_rows',)
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def execute(self, _sql, _params=()):
+        return _PenaltyRowsCursor(self._rows)
+
+
+class _PenaltyRowsCursor:
+    __slots__ = ('_rows',)
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchall(self):
+        return self._rows
+
+
+def prepare_race(row, conn, laps_rows=None, penalties_rows=None):
     d = dict(row)
     d['min_lap_time'] = d.get('min_lap_time') or 0
     # planned_laps — дистанция по регламенту (из категории). laps_total может быть
@@ -189,8 +243,9 @@ def prepare_race(row, conn, laps_rows=None):
         d['status_display'] = f'+{d.get("laps_behind", 0)} кр.'; d['result_display'] = d['status_display']
     else:
         d['status_display'] = '—'; d['result_display'] = ''
-    return apply_penalties(conn, d)
-    return apply_penalties(conn, d)
+    if penalties_rows is None:
+        return apply_penalties(conn, d)
+    return apply_penalties(_PenaltyRowsConn(penalties_rows), d)
 
 def _predict_race(race, now=None, fallback_lap_secs=None):
     if now is None: now = datetime.now()
@@ -729,12 +784,17 @@ def _find_heat_by_token(token):
             conn.close()
     return None
 
-def _build_results_detail(conn, hid, cat_filter_id=None):
+def _build_results_detail(conn, hid, cat_filter_id=None, heat_row=None,
+                          penalties_map=None):
     # hid может быть списком: после разделения группы (C9) одна категория может
     # жить в нескольких стартах — тогда объединяем их результаты в один протокол.
     hids = list(hid) if isinstance(hid, (list, tuple)) else [hid]
-    heat_row = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[0],)).fetchone()
+    if heat_row is None:
+        heat_row = conn.execute('SELECT * FROM heats WHERE id = ?', (hids[0],)).fetchone()
     heat_fmt = _heat_format(heat_row)
+    if penalties_map is None and heat_row is not None:
+        penalties_map, _ = _load_penalties_by_comp(conn, heat_row['competition_id'])
+    penalties_map = penalties_map or {}
     ph = ','.join('?' * len(hids))
     q = f'''SELECT r.*, p.number, p.full_name, p.birth_year, p.gender, c.id AS category_id, c.name AS category_name, c.laps_total AS category_laps, c.sort_order AS category_sort
            FROM races r JOIN participants p ON p.id = r.participant_id LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id IN ({ph})'''
@@ -747,7 +807,8 @@ def _build_results_detail(conn, hid, cat_filter_id=None):
 
     grouped = {}
     for row in rows:
-        prepared = prepare_race(row, conn, laps_map.get(row['id'], []))
+        prepared = prepare_race(row, conn, laps_map.get(row['id'], []),
+                                penalties_map.get(row['id'], []))
         cat_id = row['category_id']; cat_name = row['category_name'] or 'Без категории'; cat_laps = row['category_laps'] or prepared['laps_total'] or 1
         key = cat_id if cat_id is not None else 0
         if key not in grouped:
@@ -834,6 +895,8 @@ def _build_results_detail(conn, hid, cat_filter_id=None):
 
 def _build_races_heats(conn, cid):
     """Старты со всеми заездами — для страницы «Старт» и её автообновления."""
+    # штрафы всего соревнования — один запрос на страницу вместо запроса на заезд
+    penalties_map, _ = _load_penalties_by_comp(conn, cid)
     heats_data = []
     for h in conn.execute('SELECT * FROM heats WHERE competition_id = ? ORDER BY heat_number', (cid,)).fetchall():
         hd = dict(h)
@@ -872,7 +935,9 @@ def _build_races_heats(conn, cid):
             'LEFT JOIN categories c ON c.id = p.category_id WHERE r.heat_id = ? ORDER BY p.number', (h['id'],)).fetchall()
 
         laps_map = _load_laps_by_race(conn, [r['id'] for r in race_rows])
-        hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], [])) for r in race_rows]
+        hd['races'] = [prepare_race(r, conn, laps_map.get(r['id'], []),
+                                    penalties_map.get(r['id'], []))
+                       for r in race_rows]
 
         hd['category_groups'] = []
         if h['status'] == 'finished':
@@ -996,10 +1061,12 @@ def _build_heat_view(conn, h):
 
     race_ids = [r['id'] for r in races]
     laps_map = _load_laps_by_race(conn, race_ids)
+    penalties_map, _ = _load_penalties_by_comp(conn, h['competition_id'])
     prepared = []
     for r in races:
         if r['status'] == 'dns': continue
-        pr = prepare_race(r, conn, laps_map.get(r['id'], []))
+        pr = prepare_race(r, conn, laps_map.get(r['id'], []),
+                          penalties_map.get(r['id'], []))
         pr['laps_count'] = len(pr['laps'])
         prepared.append(pr)
 

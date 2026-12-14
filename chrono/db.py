@@ -575,6 +575,10 @@ def init_db(path=None):
             CREATE INDEX IF NOT EXISTS idx_participants_comp_number ON participants(competition_id, number);
             CREATE INDEX IF NOT EXISTS idx_races_participant_status ON races(participant_id, status);
             CREATE INDEX IF NOT EXISTS idx_races_heat_status        ON races(heat_id, status);
+            CREATE INDEX IF NOT EXISTS idx_races_comp_status        ON races(competition_id, status);
+            CREATE INDEX IF NOT EXISTS idx_race_splits_checkpoint   ON race_splits(checkpoint_id);
+            CREATE INDEX IF NOT EXISTS idx_participants_comp_category ON participants(competition_id, category_id);
+            CREATE INDEX IF NOT EXISTS idx_heat_participants_participant ON heat_participants(participant_id);
         ''')
 
         conn.commit()
