@@ -41,7 +41,7 @@ from chrono.views import (  # noqa: E402
     offline as offline_views, penalties as penalties_views,
     integration as integration_views,
     laps as laps_views, races as races_views, registration as registration_views,
-    results as results_views, sync as sync_views, update as update_views,
+    results as results_views, stages as stages_views, sync as sync_views, update as update_views,
     users as users_views,
 )
 
@@ -218,7 +218,7 @@ def _inject_ui_version():
 
 _VIEW_MODULES = (
     auth_views, manage_views, users_views, registration_views, catalog_views, checkpoints_views, laps_views,
-    races_views, results_views, manual_views, public_views, penalties_views,
+    stages_views, races_views, results_views, manual_views, public_views, penalties_views,
     offline_views, update_views, sync_views, integration_views,
 )
 for _views in _VIEW_MODULES:

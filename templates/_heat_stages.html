@@ -9,8 +9,8 @@
         <span class="badge badge--info">{{ comp_stages|length }} этап(а)</span>
     </div>
     <p class="set-hint">
-        Этапы, виды и круги по категориям задаются в
-        <a href="{{ url_for('competitions_list') }}#comp-triathlon">настройках соревнования</a>.
+        Этапы, их круги, виды и дистанция категорий задаются на странице
+        <a href="{{ url_for('stages_page', cid=competition.id) }}">«Этапы»</a>.
         Каждый новый старт получает копию шаблона.
     </p>
     {% if comp_stages %}
@@ -20,7 +20,7 @@
                 <tr>
                     <th>№</th>
                     <th>Вид</th>
-                    <th>Название</th>
+                    <th>Круг</th>
                     <th>Длина, км</th>
                     <th title="Круги по умолчанию для категорий без индивидуальной настройки">Кругов</th>
                     <th title="Есть ли транзитная зона после этапа">Транзит</th>
@@ -32,7 +32,7 @@
                 <tr>
                     <td class="num-cell">{{ s.ord }}</td>
                     <td>{{ s.sport_label }}</td>
-                    <td>{{ s.label or '—' }}</td>
+                    <td>{{ s.lap_name or s.label or '—' }}</td>
                     <td>{{ s.length_km or '—' }}</td>
                     <td>{{ s.laps_default }}</td>
                     <td>{{ 'да' if s.transit_after else 'нет' }}</td>

@@ -3,6 +3,7 @@
 from tests.support import ChronoTestCase
 
 from chrono import db as chrono_db
+from chrono import triathlon
 
 
 def _stage(ord_, sport='run', **kw):
@@ -24,25 +25,37 @@ class TriathlonInheritTest(ChronoTestCase):
         self.pid_b = self.add_participant(2, 'Второй Участник', self.cat_b)
 
     # ---------- помощники ----------
+    def _ensure_lap(self, sport, label='', length=''):
+        name = (label or triathlon.SPORT_LABELS.get(sport, sport)).strip()
+        length = (length or '').strip() or None
+        row = self.conn.execute(
+            'SELECT id FROM lap_types WHERE competition_id = ? AND name = ?',
+            (self.comp['id'], name)).fetchone()
+        if row:
+            return row['id']
+        with self.conn:
+            return self.conn.execute(
+                'INSERT INTO lap_types (competition_id, name, length_km, sports, sort_order) '
+                'VALUES (?, ?, ?, ?, 0)', (self.comp['id'], name, length, sport)).lastrowid
+
     def _save_template(self, stages, matrix=None, kind='triathlon',
                        transit_mode='record', auto_next_start='1'):
-        data = {
-            'kind': kind,
-            'transit_mode': transit_mode,
-            'auto_next_start': auto_next_start,
-            'stage_count': str(len(stages or [])),
-        }
+        self.client.post('/competition/triathlon', data={
+            'kind': kind, 'transit_mode': transit_mode,
+            'auto_next_start': auto_next_start})
+        data = {'stage_count': str(len(stages or []))}
         for i, s in enumerate(stages or [], 1):
+            lap_id = s.get('lap_type_id') or self._ensure_lap(
+                s.get('sport', 'run'), s.get('label', ''), s.get('length_km', ''))
+            data['stage%d_lap_type_id' % i] = str(lap_id)
             data['stage%d_sport' % i] = s.get('sport', 'run')
-            data['stage%d_label' % i] = s.get('label', '') or ''
-            data['stage%d_length_km' % i] = s.get('length_km', '') or ''
             data['stage%d_laps_default' % i] = str(s.get('laps_default', 1))
             if s.get('transit_after', 1):
                 data['stage%d_transit_after' % i] = '1'
         for ord_key, row in (matrix or {}).items():
             for cat_id, laps in row.items():
                 data['matrix_%s_%s' % (ord_key, cat_id)] = str(laps)
-        return self.client.post('/competition/triathlon', data=data)
+        return self.client.post('/competitions/%s/stages' % self.comp['id'], data=data)
 
     def _create_heat(self, **extra):
         data = {
@@ -89,6 +102,12 @@ class TriathlonInheritTest(ChronoTestCase):
         self.assertEqual([r['sport'] for r in rows], ['swim', 'bike', 'other'])
         self.assertEqual(rows[2]['label'], 'Скалолазание')
         self.assertEqual(rows[0]['length_km'], '0.75')
+        comp_stages = self.conn.execute(
+            'SELECT * FROM comp_stages WHERE competition_id = ? ORDER BY ord',
+            (self.comp['id'],)).fetchall()
+        self.assertEqual([r['lap_type_id'] for r in rows],
+                         [r['lap_type_id'] for r in comp_stages])
+        self.assertTrue(all(r['lap_type_id'] for r in rows))
         self.assertEqual([r['laps_default'] for r in rows], [2, 3, 1])
         self.assertEqual([r['transit_after'] for r in rows], [1, 1, 0])
         # формат mass: этап 1 массовый, этапы 2+ всегда индивидуальные
@@ -212,10 +231,17 @@ class TriathlonInheritTest(ChronoTestCase):
             _stage(2, sport='bike', label='', length_km='20', laps_default=3),
         ], {'1': {str(self.cat_a): '5'}})
         html = self.client.get('/competitions').get_data(as_text=True)
-        self.assertIn('Вид соревнования и этапы триатлона', html)
-        self.assertIn('comp-stage-count', html)
-        self.assertIn('matrix_1_%d' % self.cat_a, html)
+        # Настройки: вид, транзит, авто-старт и ссылка на «Этапы»; конструктора нет.
         self.assertIn('name="transit_mode"', html)
+        self.assertIn('name="auto_next_start"', html)
+        self.assertIn('/competitions/%s/stages' % self.comp['id'], html)
+        self.assertNotIn('comp-stage-count', html)
+        self.assertNotIn('matrix_1_%d' % self.cat_a, html)
+        # Конструктор и матрица — на отдельной странице «Этапы».
+        stages_html = self.client.get(
+            '/competitions/%s/stages' % self.comp['id']).get_data(as_text=True)
+        self.assertIn('name="stage_count"', stages_html)
+        self.assertIn('matrix_1_%d' % self.cat_a, stages_html)
 
     def test_single_competition_stays_single(self):
         self._save_template([], kind='single', transit_mode='skip', auto_next_start='0')

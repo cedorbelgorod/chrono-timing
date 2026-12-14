@@ -32,6 +32,47 @@ MAX_STAGES = 5
 _INT_RE = re.compile(r'^[+-]?\d+$')
 
 
+def normalize_lap_sports(value):
+    """Строка/список видов круга → 'run,bike' ('' = любые виды).
+
+    Неизвестные виды отбрасываются, дубли и пробелы убираются.
+    """
+    if value is None:
+        return ''
+    if isinstance(value, str):
+        parts = value.split(',')
+    elif isinstance(value, (list, tuple, set)):
+        parts = list(value)
+    else:
+        parts = str(value).split(',')
+    seen = []
+    for part in parts:
+        sport = str(part or '').strip()
+        if sport in SPORTS and sport not in seen:
+            seen.append(sport)
+    return ','.join(seen)
+
+
+def lap_sports(lap):
+    """Список видов, допустимых для круга (пустой = любые)."""
+    if lap is None:
+        return []
+    try:
+        raw = lap['sports']
+    except (KeyError, IndexError, TypeError):
+        raw = ''
+    return [s for s in normalize_lap_sports(raw).split(',') if s]
+
+
+def lap_allows_sport(lap, sport):
+    """Допустим ли вид для круга: пустой список видов = любой."""
+    sport = (sport or '').strip()
+    if sport not in SPORTS:
+        return False
+    allowed = lap_sports(lap)
+    return not allowed or sport in allowed
+
+
 class TriathlonError(ValueError):
     """Ошибка валидации этапов/матрицы кругов."""
 
@@ -104,10 +145,18 @@ def comp_kind(conn, comp_id):
 
 
 def stages_of_comp(conn, comp_id):
-    """Этапы-шаблон соревнования по порядку."""
+    """Этапы-шаблон соревнования по порядку.
+
+    Длина и название источника — круг (LEFT JOIN lap_types); для legacy-строк
+    без круга остаются значения колонок comp_stages.
+    """
     try:
         return conn.execute(
-            'SELECT * FROM comp_stages WHERE competition_id = ? ORDER BY ord, id',
+            'SELECT cs.*, lt.name AS lap_name, lt.length_km AS lap_length, '
+            '       lt.sports AS lap_sports '
+            'FROM comp_stages cs '
+            'LEFT JOIN lap_types lt ON lt.id = cs.lap_type_id '
+            'WHERE cs.competition_id = ? ORDER BY cs.ord, cs.id',
             (comp_id,)).fetchall()
     except sqlite3.OperationalError:
         return []
@@ -242,8 +291,9 @@ def normalize_stages(stages):
     result = []
     for stage in stages:
         sport = str(stage.get('sport')).strip()
-        label = None
-        if sport == 'other':
+        raw_label = stage.get('label')
+        label = None if _is_blank(raw_label) else str(raw_label).strip()
+        if sport == 'other' and not label:
             label = str(stage.get('label')).strip()
         length_km = stage.get('length_km')
         length_km = None if _is_blank(length_km) else str(length_km).strip()
@@ -333,12 +383,51 @@ def save_heat_stages(conn, heat_id, stages, matrix=None):
     return mapping
 
 
+def _normalize_comp_stages(conn, comp_id, stages):
+    """Проверяет этапы шаблона с учётом кругов соревнования.
+
+    Круг обязателен и должен принадлежать соревнованию; вид должен входить в
+    sports круга (пустой список = любой). Длина и название этапа берутся из круга.
+    """
+    if not isinstance(stages, list):
+        raise TriathlonError('Этапы должны быть списком')
+    enriched = []
+    for idx, stage in enumerate(stages, start=1):
+        if not isinstance(stage, dict):
+            raise TriathlonError('Этап %d: неверный формат' % idx)
+        lap_type_id = stage.get('lap_type_id')
+        if _is_blank(lap_type_id):
+            raise TriathlonError('Этап %d: выберите круг' % idx)
+        try:
+            lap_type_id = _to_int(lap_type_id)
+        except (TypeError, ValueError):
+            raise TriathlonError('Этап %d: неверный круг' % idx)
+        lap = conn.execute(
+            'SELECT * FROM lap_types WHERE id = ? AND competition_id = ?',
+            (lap_type_id, comp_id)).fetchone()
+        if not lap:
+            raise TriathlonError('Этап %d: круг не найден' % idx)
+        sport = str(stage.get('sport') or '').strip()
+        if sport in SPORTS and not lap_allows_sport(lap, sport):
+            raise TriathlonError(
+                'Этап %d: вид «%s» не предусмотрен кругом «%s»'
+                % (idx, SPORT_LABELS.get(sport, sport), lap['name']))
+        item = dict(stage)
+        item['lap_type_id'] = lap_type_id
+        # Источник длины и названия — круг (колонки comp_stages остаются для
+        # совместимости и заполняются снимком круга).
+        item['label'] = lap['name']
+        item['length_km'] = lap['length_km']
+        enriched.append(item)
+    return normalize_stages(enriched)
+
+
 def save_comp_stages(conn, comp_id, stages, matrix=None):
     """Записывает шаблон этапов соревнования и матрицу кругов (замена целиком).
 
     Возвращает {ord: comp_stage_id}. Коммит делает вызывающий код.
     """
-    normalized = normalize_stages(stages)
+    normalized = _normalize_comp_stages(conn, comp_id, stages)
     matrix = normalize_matrix(matrix or {})
     ords = {s['ord'] for s in normalized}
     bad_ords = [o for o in matrix if o not in ords]
@@ -355,9 +444,9 @@ def save_comp_stages(conn, comp_id, stages, matrix=None):
     for stage in normalized:
         cur = conn.execute(
             'INSERT INTO comp_stages (competition_id, ord, sport, label, length_km, '
-            'laps_default, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'laps_default, lap_type_id, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             (comp_id, stage['ord'], stage['sport'], stage['label'], stage['length_km'],
-             stage['laps_default'], stage['transit_after']))
+             stage['laps_default'], stage['lap_type_id'], stage['transit_after']))
         mapping[stage['ord']] = cur.lastrowid
     for ord_, row in matrix.items():
         for cat_id, laps in row.items():
@@ -386,11 +475,19 @@ def copy_comp_stages_to_heat(conn, comp_id, heat_id, heat_format='mass'):
     mapping = {}
     for s in stages:
         mode = 'mass' if (int(s['ord']) == 1 and heat_format == 'mass') else 'individual'
+        lap_type_id = _row_get(s, 'lap_type_id')
+        lap_name = _row_get(s, 'lap_name')
+        label = lap_name or s['label']
+        length_km = s['length_km']
+        if lap_type_id:
+            lap_length = _row_get(s, 'lap_length')
+            if lap_length is not None:
+                length_km = lap_length
         cur = conn.execute(
             'INSERT INTO heat_stages (heat_id, ord, sport, label, length_km, laps_default, '
             'lap_type_id, transit_after, start_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            (heat_id, s['ord'], s['sport'], s['label'], s['length_km'], s['laps_default'],
-             None, s['transit_after'], mode))
+            (heat_id, s['ord'], s['sport'], label, length_km, s['laps_default'],
+             lap_type_id, s['transit_after'], mode))
         mapping[int(s['ord'])] = cur.lastrowid
     if mapping:
         ids = [r['id'] for r in stages]
@@ -445,9 +542,9 @@ def backfill_competition_template(conn):
         for s in stage_rows:
             cur = conn.execute(
                 'INSERT INTO comp_stages (competition_id, ord, sport, label, length_km, '
-                'laps_default, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'laps_default, lap_type_id, transit_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 (comp['id'], s['ord'], s['sport'], s['label'], s['length_km'],
-                 s['laps_default'], s['transit_after']))
+                 s['laps_default'], _row_get(s, 'lap_type_id'), s['transit_after']))
             id_map[s['id']] = cur.lastrowid
         placeholders = ','.join('?' * len(id_map))
         rows = conn.execute(

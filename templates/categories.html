@@ -2,10 +2,13 @@
 {% block title %}Категории — {{ competition.name }}{% endblock %}
 {% block content %}
 {% set comp_nav_active = 'categories' %}
+{% set is_tri = triathlon %}
 <div class="page-head">
     <div class="page-head-text">
         <h2>Категории <small>— {{ competition.name }}</small></h2>
-        <p class="page-intro">Пол, возраст и порядок категорий.</p>
+        <p class="page-intro">Пол, возраст и порядок категорий.
+            {% if is_tri %}Дистанция категории = этапы: круги задаются на странице
+            <a href="{{ url_for('stages_page', cid=competition.id) }}">«Этапы»</a>.{% endif %}</p>
     </div>
 </div>
 {% include '_competition_nav.html' %}
@@ -30,6 +33,7 @@
     <input type="text" name="name" placeholder="Название категории" required style="min-width:220px"
            value="{{ form.name }}"
            class="{{ 'input-error' if error_field == 'name' else '' }}">
+    {% if not is_tri %}
     <input type="number" name="laps_total" placeholder="Кругов" value="{{ form.laps_total }}" min="1" required style="width:100px"
            class="{{ 'input-error' if error_field == 'laps_total' else '' }}">
     <select name="lap_type_id" required style="min-width:150px" title="Какой круг едет категория">
@@ -41,6 +45,9 @@
     <div class="cat-no-laps">
         Сначала создайте круг → <a href="{{ url_for('laps_list', cid=competition.id) }}">Круги</a>
     </div>
+    {% endif %}
+    {% else %}
+    <span class="set-hint">Дистанция = этапы</span>
     {% endif %}
     <span class="g-pick">
         <label class="g"><input type="checkbox" name="gender" value="M" {% if 'M' in form.gender %}checked{% endif %}> М</label>
@@ -89,7 +96,7 @@
                 <th class="th-sel"><input type="checkbox" id="sel-all-cats" title="Выбрать все категории"></th>
                 <th class="th-sort">Сортировка</th>
                 <th class="th-name">Название</th>
-                <th class="th-laps">Кругов</th>
+                <th class="th-laps">{{ 'Дистанция' if is_tri else 'Кругов' }}</th>
                 <th class="th-cnt" title="Сколько участников в категории. Пустая — красная, меньше 3 — жёлтая">Участники</th>
                 <th class="th-act" aria-label="Действия"></th>
             </tr>
@@ -132,15 +139,21 @@
                     {% if age_hint %}
                         <div class="cat-age">{{ age_hint }}</div>
                     {% endif %}
+                    {% if not is_tri %}
                     {% set cat_lap = (laps|selectattr('id', 'equalto', cat.lap_type_id)|list|first) if cat.lap_type_id else none %}
                     {% if cat_lap %}
                         <div class="cat-age cat-lap-name" data-cat-lap>Круг: {{ cat_lap.name }}</div>
+                    {% endif %}
                     {% endif %}
                     {% if ov %}
                         <div class="cat-overlap">⚠ условия пересекаются: {{ ov|join(', ') }}</div>
                     {% endif %}
                 </td>
-                <td class="td-laps" data-label="Кругов">
+                <td class="td-laps" data-label="{{ 'Дистанция' if is_tri else 'Кругов' }}">
+                    {% if is_tri %}
+                    <a class="badge badge--info" href="{{ url_for('stages_page', cid=competition.id) }}"
+                       title="Дистанция категории задаётся этапами и кругами на них">Дистанция = этапы</a>
+                    {% else %}
                     <span class="stepper">
                         <button type="button" class="step-btn" data-step="-1" tabindex="-1"
                                 aria-label="Меньше кругов">−</button>
@@ -150,6 +163,7 @@
                         <button type="button" class="step-btn" data-step="1" tabindex="-1"
                                 aria-label="Больше кругов">+</button>
                     </span>
+                    {% endif %}
                 </td>
                 <td class="td-cnt" data-label="Участники">
                     <a class="badge {{ 'badge--danger' if not cnt else ('badge--warn' if cnt < 3 else 'badge--neutral') }}"
@@ -199,7 +213,11 @@
                 <div class="m-cat-title-wrap">
                     <h3 class="m-cat-title">{{ cat.name }}</h3>
                     <div class="m-cat-meta">
+                        {% if is_tri %}
+                        <span class="m-cat-badge lap">Дистанция = этапы</span>
+                        {% else %}
                         <span class="m-cat-badge lap">{{ cat.laps_total }} кр.</span>
+                        {% endif %}
                         {% if cat.age_range %}<span class="m-cat-badge">{{ cat.age_range }} лет</span>{% endif %}
                         <span class="m-cat-badge">{{ 'М' if cat.gender == 'M' else ('Ж' if cat.gender == 'F' else 'М/Ж') }}</span>
                     </div>
@@ -258,6 +276,7 @@
                         {% set modal_hint = age_hints.get(cat.id) %}
                         {% if modal_hint %}<span class="cat-age">{{ modal_hint }}</span>{% endif %}
                     </label>
+                    {% if not is_tri %}
                     <label class="fld wide"><span>Круг</span>
                         <select name="cat_{{ cat.id }}_lap_id" required>
                             {% for lap in laps %}
@@ -268,6 +287,7 @@
                             {% endfor %}
                         </select>
                     </label>
+                    {% endif %}
                 </div>
                 <div class="cat-modal-foot">
                     
@@ -292,7 +312,7 @@
                 <label class="cat-fld"><span>Название</span>
                     <input type="text" id="cat-edit-name" autocomplete="off">
                 </label>
-                <div class="cat-fld-row">
+                <div class="cat-fld-row" {% if is_tri %}hidden{% endif %}>
                     <label class="cat-fld"><span>Кругов</span>
                         <div class="cat-stepper">
                             <button type="button" data-cat-step="-1">−</button>
@@ -350,12 +370,12 @@
             <label class="cat-fld"><span>Название</span>
                 <input type="text" name="name" placeholder="Например, Юноши 12–14" required>
             </label>
-            <div class="cat-fld-row">
+            <div class="cat-fld-row" {% if is_tri %}hidden{% endif %}>
                 <label class="cat-fld"><span>Кругов</span>
-                    <input type="number" name="laps_total" value="3" min="1" required>
+                    <input type="number" name="laps_total" value="3" min="1" required {% if is_tri %}disabled{% endif %}>
                 </label>
                 <label class="cat-fld"><span>Круг</span>
-                    <select name="lap_type_id" required>
+                    <select name="lap_type_id" required {% if is_tri %}disabled{% endif %}>
                         {% for lap in laps %}
                         <option value="{{ lap.id }}">{{ lap.name }}</option>
                         {% endfor %}
@@ -1226,6 +1246,7 @@ body.modal-open { overflow: hidden; }
 <script>
 /* Мобильная страница категорий */
 (function () {
+    const IS_TRI = {{ 'true' if is_tri else 'false' }};
     const list = document.getElementById('m-cat-list');
     const addSheet = document.getElementById('mobile-cat-add-sheet');
     const overlay = document.getElementById('cat-sheet-overlay');
@@ -1385,9 +1406,10 @@ body.modal-open { overflow: hidden; }
             const meta = currentCard.querySelector('.m-cat-meta');
             meta.innerHTML = '';
             const lapOption = fLap.options[fLap.selectedIndex];
-            [fLaps.value + ' кр.', (fAge.value.trim() || 'без возраста'), (fM.checked && fF.checked ? 'М/Ж' : (fM.checked ? 'М' : 'Ж'))].forEach(t => {
+            const firstBadge = IS_TRI ? 'Дистанция = этапы' : (fLaps.value + ' кр.');
+            [firstBadge, (fAge.value.trim() || 'без возраста'), (fM.checked && fF.checked ? 'М/Ж' : (fM.checked ? 'М' : 'Ж'))].forEach(t => {
                 const s = document.createElement('span');
-                s.className = 'm-cat-badge' + (t === fLaps.value + ' кр.' ? ' lap' : '');
+                s.className = 'm-cat-badge' + (t === firstBadge ? ' lap' : '');
                 s.textContent = t;
                 meta.appendChild(s);
             });

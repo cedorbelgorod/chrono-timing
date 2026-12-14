@@ -90,9 +90,11 @@ class TriathlonMigrationTest(unittest.TestCase):
                 self.assertIn(table, tables)
             comp_cols = {r['name'] for r in conn.execute('PRAGMA table_info(competitions)')}
             self.assertTrue({'kind', 'transit_mode', 'auto_next_start'} <= comp_cols)
+            lap_type_cols = {r['name'] for r in conn.execute('PRAGMA table_info(lap_types)')}
+            self.assertIn('sports', lap_type_cols)
             comp_stage_cols = {r['name'] for r in conn.execute('PRAGMA table_info(comp_stages)')}
             self.assertTrue({'id', 'competition_id', 'ord', 'sport', 'label', 'length_km',
-                             'laps_default', 'transit_after'} <= comp_stage_cols)
+                             'laps_default', 'lap_type_id', 'transit_after'} <= comp_stage_cols)
             comp_laps_cols = {r['name'] for r in conn.execute(
                 'PRAGMA table_info(comp_category_stage_laps)')}
             self.assertTrue({'category_id', 'comp_stage_id', 'laps'} <= comp_laps_cols)
@@ -135,6 +137,10 @@ class TriathlonMigrationTest(unittest.TestCase):
             self.assertTrue({'kind', 'transit_mode', 'auto_next_start'} <= comp_cols)
             laps_cols = {r['name'] for r in conn.execute('PRAGMA table_info(laps)')}
             self.assertIn('stage_id', laps_cols)
+            lap_type_cols = {r['name'] for r in conn.execute('PRAGMA table_info(lap_types)')}
+            self.assertIn('sports', lap_type_cols)
+            comp_stage_cols = {r['name'] for r in conn.execute('PRAGMA table_info(comp_stages)')}
+            self.assertIn('lap_type_id', comp_stage_cols)
             tables = {r['name'] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'")}
             for table in ('comp_stages', 'comp_category_stage_laps',
@@ -257,25 +263,38 @@ class TriathlonCreateTest(ChronoTestCase):
         p2 = self.add_participant(2, 'Второй Участник', cat_b)
         return cat_a, cat_b, p1, p2
 
+    def _ensure_lap(self, sport, label='', length=''):
+        """Круг для этапа: имя/длина из этапа, вид — спорт этапа."""
+        name = (label or triathlon.SPORT_LABELS.get(sport, sport)).strip()
+        length = (length or '').strip() or None
+        row = self.conn.execute(
+            'SELECT id FROM lap_types WHERE competition_id = ? AND name = ?',
+            (self.comp['id'], name)).fetchone()
+        if row:
+            return row['id']
+        with self.conn:
+            return self.conn.execute(
+                'INSERT INTO lap_types (competition_id, name, length_km, sports, sort_order) '
+                'VALUES (?, ?, ?, ?, 0)', (self.comp['id'], name, length, sport)).lastrowid
+
     def _save_template(self, stages, matrix=None, transit_mode='record',
                        auto_next_start='1', kind='triathlon'):
-        data = {
-            'kind': kind,
-            'transit_mode': transit_mode,
-            'auto_next_start': auto_next_start,
-            'stage_count': str(len(stages or [])),
-        }
+        self.client.post('/competition/triathlon', data={
+            'kind': kind, 'transit_mode': transit_mode,
+            'auto_next_start': auto_next_start})
+        data = {'stage_count': str(len(stages or []))}
         for i, s in enumerate(stages or [], 1):
+            lap_id = s.get('lap_type_id') or self._ensure_lap(
+                s.get('sport', 'run'), s.get('label', ''), s.get('length_km', ''))
+            data['stage%d_lap_type_id' % i] = str(lap_id)
             data['stage%d_sport' % i] = s.get('sport', 'run')
-            data['stage%d_label' % i] = s.get('label', '') or ''
-            data['stage%d_length_km' % i] = s.get('length_km', '') or ''
             data['stage%d_laps_default' % i] = str(s.get('laps_default', 1))
             if s.get('transit_after', 1):
                 data['stage%d_transit_after' % i] = '1'
         for ord_key, row in (matrix or {}).items():
             for cat_id, laps in row.items():
                 data['matrix_%s_%s' % (ord_key, cat_id)] = str(laps)
-        return self.client.post('/competition/triathlon', data=data)
+        return self.client.post('/competitions/%s/stages' % self.comp['id'], data=data)
 
     def _create(self, kind, stages=None, matrix=None, start_now='0'):
         if kind == 'triathlon':
@@ -363,17 +382,10 @@ class TriathlonCreateTest(ChronoTestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(self.conn.execute(
             'SELECT COUNT(*) FROM comp_stages').fetchone()[0], 0)
+        # без шаблона триатлонный старт не создаётся
+        self._create('triathlon', [])
         self.assertEqual(self.conn.execute(
-            'SELECT kind FROM competitions WHERE id = ?',
-            (self.comp['id'],)).fetchone()['kind'], 'single')
-        # без шаблона старт остаётся обычным
-        self._create('single')
-        heat = self.conn.execute(
-            'SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
-        self.assertEqual(heat['kind'], 'single')
-        self.assertEqual(self.conn.execute(
-            'SELECT COUNT(*) FROM heat_stages WHERE heat_id = ?',
-            (heat['id'],)).fetchone()[0], 0)
+            'SELECT COUNT(*) FROM heats').fetchone()[0], 0)
 
     def test_create_and_start_now_uses_sum_of_stages(self):
         stages = [_stage(1, sport='run', laps_default=4),

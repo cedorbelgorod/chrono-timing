@@ -2,7 +2,23 @@
 """Круги соревнования: параметры трассы, общие для категорий."""
 from flask import flash, jsonify, redirect, render_template, request, url_for
 
+from chrono import triathlon
 from chrono.db import get_db
+
+
+def _lap_sports_form():
+    """Виды спорта круга из формы (чекбоксы) → 'run,bike'."""
+    raw = request.form.getlist('sports')
+    if not raw and request.form.get('sports'):
+        raw = request.form.get('sports')
+    return triathlon.normalize_lap_sports(raw)
+
+
+def _lap_in_stages(conn, lap_id):
+    """Используется ли круг в этапах-шаблоне соревнования."""
+    row = conn.execute(
+        'SELECT COUNT(*) FROM comp_stages WHERE lap_type_id = ?', (lap_id,)).fetchone()
+    return row[0] if row else 0
 
 
 def _sync_categories(conn, lap):
@@ -22,6 +38,7 @@ def laps_list(cid):
             name = (request.form.get('name') or '').strip()
             fields = {
                 'length_km': (request.form.get('length_km') or '').strip() or None,
+                'sports': _lap_sports_form(),
                 'hd': (request.form.get('hd') or '').strip() or None,
                 'ms': (request.form.get('ms') or '').strip() or None,
                 'ts': (request.form.get('ts') or '').strip() or None,
@@ -32,6 +49,8 @@ def laps_list(cid):
                     'SELECT COUNT(*) FROM categories WHERE lap_type_id = ?', (lap_id,)).fetchone()[0]
                 if used:
                     flash('Нельзя удалить круг: он выбран в категориях', 'error')
+                elif _lap_in_stages(conn, lap_id):
+                    flash('Нельзя удалить круг: он используется в этапах', 'error')
                 else:
                     with conn:
                         conn.execute('DELETE FROM lap_types WHERE id = ? AND competition_id = ?',
@@ -46,10 +65,10 @@ def laps_list(cid):
                     if action == 'update':
                         lap_id = request.form.get('lap_id', type=int)
                         conn.execute(
-                            'UPDATE lap_types SET name = ?, length_km = ?, hd = ?, ms = ?, ts = ? '
-                            'WHERE id = ? AND competition_id = ?',
-                            (name, fields['length_km'], fields['hd'], fields['ms'], fields['ts'],
-                             lap_id, cid))
+                            'UPDATE lap_types SET name = ?, length_km = ?, sports = ?, '
+                            'hd = ?, ms = ?, ts = ? WHERE id = ? AND competition_id = ?',
+                            (name, fields['length_km'], fields['sports'], fields['hd'],
+                             fields['ms'], fields['ts'], lap_id, cid))
                         lap = conn.execute('SELECT * FROM lap_types WHERE id = ?', (lap_id,)).fetchone()
                         if lap:
                             _sync_categories(conn, lap)
@@ -59,10 +78,10 @@ def laps_list(cid):
                             'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM lap_types '
                             'WHERE competition_id = ?', (cid,)).fetchone()[0]
                         conn.execute(
-                            'INSERT INTO lap_types (competition_id, name, length_km, hd, ms, ts, sort_order) '
-                            'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            (cid, name, fields['length_km'], fields['hd'], fields['ms'],
-                             fields['ts'], order))
+                            'INSERT INTO lap_types (competition_id, name, length_km, sports, '
+                            'hd, ms, ts, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                            (cid, name, fields['length_km'], fields['sports'], fields['hd'],
+                             fields['ms'], fields['ts'], order))
                         flash('Круг добавлен', 'success')
             except Exception as exc:  # noqa: BLE001 — показываем причину
                 flash(f'Не удалось сохранить круг: {exc}', 'error')
@@ -95,15 +114,17 @@ def laps_row_save(cid):
             return jsonify({'ok': False, 'error': 'Введите название круга'})
         fields = {
             'length_km': (request.form.get('length_km') or '').strip() or None,
+            'sports': _lap_sports_form(),
             'hd': (request.form.get('hd') or '').strip() or None,
             'ms': (request.form.get('ms') or '').strip() or None,
             'ts': (request.form.get('ts') or '').strip() or None,
         }
         with conn:
             conn.execute(
-                'UPDATE lap_types SET name = ?, length_km = ?, hd = ?, ms = ?, ts = ? '
-                'WHERE id = ? AND competition_id = ?',
-                (name, fields['length_km'], fields['hd'], fields['ms'], fields['ts'], lap_id, cid))
+                'UPDATE lap_types SET name = ?, length_km = ?, sports = ?, '
+                'hd = ?, ms = ?, ts = ? WHERE id = ? AND competition_id = ?',
+                (name, fields['length_km'], fields['sports'], fields['hd'], fields['ms'],
+                 fields['ts'], lap_id, cid))
             lap = conn.execute('SELECT * FROM lap_types WHERE id = ?', (lap_id,)).fetchone()
             _sync_categories(conn, lap)
         used = conn.execute(
@@ -126,6 +147,8 @@ def laps_delete(cid, lap_id):
             'SELECT COUNT(*) FROM categories WHERE lap_type_id = ?', (lap_id,)).fetchone()[0]
         if used:
             flash('Нельзя удалить круг: он выбран в категориях', 'error')
+        elif _lap_in_stages(conn, lap_id):
+            flash('Нельзя удалить круг: он используется в этапах', 'error')
         else:
             with conn:
                 conn.execute('DELETE FROM lap_types WHERE id = ? AND competition_id = ?', (lap_id, cid))

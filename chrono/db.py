@@ -186,6 +186,11 @@ def _migrate_schema(conn):
     _add_column_if_missing(conn, 'competitions', 'kind', "TEXT NOT NULL DEFAULT 'single'")
     _add_column_if_missing(conn, 'competitions', 'transit_mode', "TEXT NOT NULL DEFAULT 'skip'")
     _add_column_if_missing(conn, 'competitions', 'auto_next_start', 'INTEGER NOT NULL DEFAULT 0')
+    # круг: допустимые виды спорта через запятую ('' = любые)
+    _add_column_if_missing(conn, 'lap_types', 'sports', "TEXT NOT NULL DEFAULT ''")
+    # этап шаблона ссылается на круг, из которого берутся длина и название
+    _add_column_if_missing(conn, 'comp_stages', 'lap_type_id',
+                           'INTEGER REFERENCES lap_types(id) ON DELETE SET NULL')
     # триатлон: тип старта, режим транзита и авто-старт следующего этапа
     _add_column_if_missing(conn, 'heats', 'kind', "TEXT NOT NULL DEFAULT 'single'")
     _add_column_if_missing(conn, 'heats', 'transit_mode', "TEXT NOT NULL DEFAULT 'skip'")
@@ -405,6 +410,7 @@ def init_db(path=None):
                 competition_id INTEGER NOT NULL,
                 name TEXT NOT NULL,
                 length_km TEXT,
+                sports TEXT NOT NULL DEFAULT '',
                 hd TEXT, ms TEXT, ts TEXT,
                 sort_order INTEGER,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
@@ -485,8 +491,10 @@ def init_db(path=None):
                 label TEXT,
                 length_km TEXT,
                 laps_default INTEGER NOT NULL DEFAULT 1,
+                lap_type_id INTEGER,
                 transit_after INTEGER NOT NULL DEFAULT 1,
                 FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
+                FOREIGN KEY (lap_type_id) REFERENCES lap_types(id) ON DELETE SET NULL,
                 UNIQUE (competition_id, ord)
             );
             CREATE TABLE IF NOT EXISTS comp_category_stage_laps (

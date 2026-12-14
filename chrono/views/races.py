@@ -120,7 +120,11 @@ def races_page():
             comp_stages = []
             for s in triathlon.stages_of_comp(conn, selected_cid):
                 item = dict(s)
-                item['sport_label'] = triathlon.stage_sport_label(s['sport'], s['label'])
+                item['sport_label'] = triathlon.SPORT_LABELS.get(
+                    s['sport'], triathlon.stage_sport_label(s['sport'], s['label']))
+                # Источник длины и названия круга этапа — справочник кругов.
+                if s['lap_type_id'] and s['lap_length'] is not None:
+                    item['length_km'] = s['lap_length']
                 comp_stages.append(item)
         return render_template('races.html', competition=competition,
                                categories_data=categories_data, heat_data=heat_data,
@@ -244,7 +248,7 @@ def heat_create():
         kind = triathlon.comp_kind(conn, cid)
         if kind == 'triathlon':
             if not triathlon.stages_of_comp(conn, cid):
-                flash('У соревнования не заданы этапы триатлона — заполните настройки соревнования', 'error')
+                flash('У соревнования не заданы этапы триатлона — заполните страницу «Этапы»', 'error')
                 return redirect(url_for('races_page', cid=cid))
             transit_mode = (comp['transit_mode'] if 'transit_mode' in comp.keys() else '') or 'skip'
             if transit_mode not in triathlon.TRANSIT_MODES:

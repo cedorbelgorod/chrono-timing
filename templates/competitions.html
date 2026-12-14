@@ -128,7 +128,7 @@
 </section>
 
 <section class="card set-card" id="comp-triathlon">
-    <div class="card-head"><h3>Вид соревнования и этапы триатлона</h3></div>
+    <div class="card-head"><h3>Вид соревнования и транзит</h3></div>
     <form method="post" action="{{ url_for('competition_triathlon_save') }}" id="comp-tri-form">
         <div class="set-row">
             <div class="set-label">Вид</div>
@@ -142,118 +142,23 @@
                 </label>
                 <div class="set-hint">
                     Триатлон задаётся на соревновании: все новые старты получают копию этапов и
-                    матрицы кругов. Формат соревнования (общий/раздельный) задаёт старт этапа 1;
+                    дистанции категорий. Формат соревнования (общий/раздельный) задаёт старт этапа 1;
                     этапы 2+ всегда стартуют индивидуально.
                 </div>
             </div>
         </div>
 
+        <div class="set-row">
+            <div class="set-label">Этапы</div>
+            <div class="set-value">
+                <a class="btn btn-sm btn-secondary" href="{{ url_for('stages_page', cid=competition.id) }}">Этапы →</a>
+                <div class="set-hint">
+                    Этапы, их круги, виды и дистанция категорий редактируются на отдельной странице.
+                </div>
+            </div>
+        </div>
+
         <div data-tri-only {% if comp_kind != 'triathlon' %}hidden{% endif %}>
-            <div class="set-row">
-                <div class="set-label">Этапы</div>
-                <div class="set-value">
-                    <label class="set-inline">
-                        <span>Количество этапов</span>
-                        <select name="stage_count" id="comp-stage-count">
-                            {% for n in range(2, 6) %}
-                            <option value="{{ n }}" {{ 'selected' if triathlon_stage_count == n }}>{{ n }}</option>
-                            {% endfor %}
-                        </select>
-                    </label>
-                    <div class="tw">
-                        <table class="data-table tri-stages">
-                            <thead>
-                                <tr>
-                                    <th>№</th>
-                                    <th>Вид</th>
-                                    <th>Название</th>
-                                    <th>Длина, км</th>
-                                    <th title="Круги по умолчанию для категорий без индивидуальной настройки">Кругов</th>
-                                    <th title="Есть ли транзитная зона после этапа">Транзит</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% set default_sports = ['swim', 'bike', 'run', 'run', 'run'] %}
-                                {% for n in range(1, 6) %}
-                                {% set st = comp_stage_map.get(n) %}
-                                {% set sport = st.sport if st else default_sports[n - 1] %}
-                                <tr data-stage-row="{{ n }}" {% if n > triathlon_stage_count %}hidden{% endif %}>
-                                    <td class="num-cell">{{ n }}</td>
-                                    <td>
-                                        <select name="stage{{ n }}_sport">
-                                            {% for sp in triathlon_sports %}
-                                            <option value="{{ sp.value }}" {{ 'selected' if sp.value == sport }}>{{ sp.label }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <input type="text" name="stage{{ n }}_label" maxlength="80"
-                                               placeholder="для «Другое»"
-                                               value="{{ st.label if st and st.label else '' }}">
-                                    </td>
-                                    <td>
-                                        <input type="text" inputmode="decimal" name="stage{{ n }}_length_km"
-                                               placeholder="напр. 1.5"
-                                               value="{{ st.length_km if st and st.length_km else '' }}">
-                                    </td>
-                                    <td>
-                                        <input type="number" min="1" step="1"
-                                               name="stage{{ n }}_laps_default"
-                                               value="{{ st.laps_default if st else 1 }}">
-                                    </td>
-                                    <td>
-                                        <input type="checkbox" name="stage{{ n }}_transit_after" value="1"
-                                               {% if st %}{% if st.transit_after %}checked{% endif %}{% elif n < 5 %}checked{% endif %}>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <div class="set-row">
-                <div class="set-label">Круги по категориям</div>
-                <div class="set-value">
-                    <div class="set-hint">Пусто — круги по умолчанию этапа.</div>
-                    {% if triathlon_categories %}
-                    <div class="tw">
-                        <table class="data-table tri-matrix">
-                            <thead>
-                                <tr>
-                                    <th>Категория</th>
-                                    {% for n in range(1, 6) %}
-                                    <th data-matrix-stage="{{ n }}" {% if n > triathlon_stage_count %}hidden{% endif %}>Э{{ n }}</th>
-                                    {% endfor %}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for cat in triathlon_categories %}
-                                <tr>
-                                    <td>{{ cat.name }}</td>
-                                    {% for n in range(1, 6) %}
-                                    {% set st = comp_stage_map.get(n) %}
-                                    {% set row_laps = comp_stage_matrix.get(n, {}) %}
-                                    <td data-matrix-stage="{{ n }}" {% if n > triathlon_stage_count %}hidden{% endif %}>
-                                        <input type="number" min="1" step="1"
-                                               name="matrix_{{ n }}_{{ cat.id }}"
-                                               placeholder="{{ st.laps_default if st else 1 }}"
-                                               title="Пусто — кругов по умолчанию этапа"
-                                               value="{{ row_laps.get(cat.id, '') }}">
-                                    </td>
-                                    {% endfor %}
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <div class="set-hint">Сначала добавьте категории.</div>
-                    {% endif %}
-                </div>
-            </div>
-
             <div class="set-row">
                 <div class="set-label">Транзит</div>
                 <div class="set-value">
@@ -526,26 +431,17 @@
 </script>
 
 <script>
-/* Триатлон на соревновании: показ этапов и матрицы по виду и количеству. */
+/* Триатлон на соревновании: показ параметров транзита по виду. */
 (function () {
     var kind = document.getElementById('comp-kind');
-    var countSel = document.getElementById('comp-stage-count');
     if (!kind) return;
     function sync() {
         var isTri = kind.value === 'triathlon';
-        var n = countSel ? (parseInt(countSel.value, 10) || 2) : 2;
         document.querySelectorAll('[data-tri-only]').forEach(function (box) {
             box.hidden = !isTri;
         });
-        document.querySelectorAll('[data-stage-row]').forEach(function (tr) {
-            tr.hidden = parseInt(tr.dataset.stageRow, 10) > n;
-        });
-        document.querySelectorAll('[data-matrix-stage]').forEach(function (cell) {
-            cell.hidden = parseInt(cell.dataset.matrixStage, 10) > n;
-        });
     }
     kind.addEventListener('change', sync);
-    if (countSel) countSel.addEventListener('change', sync);
     sync();
 })();
 </script>
