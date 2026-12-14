@@ -8,7 +8,8 @@ from openpyxl import load_workbook
 from tests.support import ChronoTestCase
 
 from chrono import db as chrono_db
-from chrono.results_helpers import _build_chart_data, _prepare_results_data
+from chrono.results_helpers import (_build_chart_data, _build_protocol, _hub_data,
+                                    _prepare_results_data)
 from chrono.timing import _build_results_detail
 
 
@@ -237,6 +238,69 @@ class DistancesTest(ChronoTestCase):
         self.assertEqual([r['sport'] for r in rows_a], ['run', 'bike'])
         self.assertEqual([r['sport'] for r in rows_b], ['swim', 'bike', 'run'])
         self.assertEqual((race_a['laps_total'], race_b['laps_total']), (3, 6))
+
+    def test_hub_stage_count_uses_participant_distance(self):
+        """Хаб: «этап k/N» по дистанции участника, а не union всех дистанций старта."""
+        self._set_tri()
+        cat_short = self.add_category('Короткая', 9, 1)
+        cat_long = self.add_category('Длинная', 1, 2)
+        self._db_distance('Короткая', [(1, 'run', 1, 0), (2, 'bike', 1, 0)], [cat_short])
+        self._db_distance('Длинная', [(1, 'swim', 1, 1), (2, 'bike', 2, 1), (3, 'run', 1, 0)],
+                          [cat_long])
+        p1 = self.add_participant(1, 'Короткий Один', cat_short)
+        p2 = self.add_participant(2, 'Короткий Два', cat_short)
+        p3 = self.add_participant(3, 'Длинный Один', cat_long)
+        resp = self.client.post('/races/create_heat', data={
+            'competition_id': str(self.comp['id']),
+            'participant_ids': [str(p1), str(p2), str(p3)],
+            'name': 'Общий', 'min_lap_time': '0', 'start_now': '0'})
+        self.assertEqual(resp.status_code, 302)
+        heat = self.conn.execute('SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
+        self.client.post('/heats/%s/start' % heat['id'])
+        data = _hub_data(self.conn, self.comp['entry'])
+        item = next(h for h in data['heats'] if h['id'] == heat['id'])
+        # у выбранного (два бегущих в «Короткой») — 2 этапа, а не 2+3=5
+        self.assertEqual(item['stage_summary'], 'этап 1/2 · Бег')
+
+    def test_protocol_head_laps_is_distance_total(self):
+        """Протокол: «КРУГОВ» = Σ кругов этапов дистанции категории."""
+        self._set_tri()
+        cat = self.add_category('Триатлон', 1, 1)
+        self._db_distance('Дистанция', [
+            (1, 'swim', 1, 1), (2, 'bike', 2, 1), (3, 'run', 1, 0)], [cat])
+        pid = self.add_participant(1, 'Участник', cat)
+        self.client.post('/races/create_heat', data={
+            'competition_id': str(self.comp['id']), 'participant_ids': [str(pid)],
+            'name': 'Старт', 'min_lap_time': '0', 'start_now': '0'})
+        heat = self.conn.execute('SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
+        self.client.post('/heats/%s/start' % heat['id'])
+        data = _build_protocol(self.conn, self.comp['id'])
+        block = next(b for b in data['blocks'] if b['category']['name'] == 'Триатлон')
+        self.assertEqual(block['laps_total'], 4)
+        html = self.client.get('/protocol').get_data(as_text=True)
+        self.assertIn('КРУГОВ:</span><b>4</b>', html)
+
+    def test_excel_export_gender_w_is_female(self):
+        """Excel: gender='W' выводится как «Ж» (как в HTML)."""
+        self._set_tri()
+        cat = self.add_category('Женщины', 1, 1)
+        self._db_distance('Женщины', [
+            (1, 'swim', 1, 1), (2, 'bike', 2, 1), (3, 'run', 1, 0)], [cat])
+        pid = self.add_participant(1, 'Анна Смирнова', cat)
+        with self.conn:
+            self.conn.execute("UPDATE participants SET gender = 'W' WHERE id = ?", (pid,))
+        self.client.post('/races/create_heat', data={
+            'competition_id': str(self.comp['id']), 'participant_ids': [str(pid)],
+            'name': 'Старт', 'min_lap_time': '0', 'start_now': '1'})
+        heat = self.conn.execute('SELECT * FROM heats ORDER BY id DESC LIMIT 1').fetchone()
+        resp = self.client.get('/results/export?cid=%s&target=heat:%s'
+                               % (self.comp['id'], heat['id']))
+        self.assertEqual(resp.status_code, 200)
+        wb = load_workbook(io.BytesIO(resp.data), data_only=True)
+        ws = wb['Женщины']
+        headers = [c.value for c in ws[1]]
+        row = {headers[i]: c.value for i, c in enumerate(ws[2])}
+        self.assertEqual(row['Пол'], 'Ж')
 
     # ---------- итоги/колонки/Excel/график по дистанции категории ----------
     def test_results_columns_and_chart_per_category_distance(self):

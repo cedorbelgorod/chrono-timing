@@ -23,6 +23,16 @@ from chrono.results_helpers import (
 )
 
 
+def _gender_ru(value):
+    """Пол для Excel/HTML: M/М → «М», F/W/Ж → «Ж»."""
+    value = (value or '').strip().upper()
+    if value in ('M', 'М'):
+        return 'М'
+    if value in ('F', 'W', 'Ж'):
+        return 'Ж'
+    return ''
+
+
 def results_page():
     conn = get_db()
     try:
@@ -134,7 +144,7 @@ def _results_export_response(conn, cid, target):
                 row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
                             r.get('place_overall') or '',
                             r['number'], r['full_name'], r['birth_year'] or '',
-                            'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
+                            _gender_ru(r['gender'])]
                 row_vals += list(row_data.get('triathlon_cells') or [])
                 row_vals.append(row_data['total_display'] or '')
                 if has_pen:
@@ -145,7 +155,7 @@ def _results_export_response(conn, cid, target):
             if is_itt:
                 row_vals = [row_data.get('place') if r['status'] == 'ok' else '',
                             r['number'], r['full_name'], r['birth_year'] or '',
-                            'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else ''),
+                            _gender_ru(r['gender']),
                             f"{row_data.get('laps_done', 0)} / {row_data.get('laps_total', 1)}",
                             row_data.get('start_display') or '', row_data.get('finish_display') or '',
                             row_data['total_display'] or '']
@@ -154,7 +164,7 @@ def _results_export_response(conn, cid, target):
                 row_vals.append(row_data['gap_display'] or '')
                 ws.append(row_vals)
                 continue
-            row_vals = [r['number'], r['full_name'], r['birth_year'] or '', 'М' if r['gender'] == 'M' else ('Ж' if r['gender'] == 'F' else '')]
+            row_vals = [r['number'], r['full_name'], r['birth_year'] or '', _gender_ru(r['gender'])]
             for i in range(block['laps_total']):
                 cell_data = row_data['laps'][i]
                 if cell_data:

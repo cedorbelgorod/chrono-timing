@@ -373,7 +373,8 @@ def _render_protocol_pdf(comp, data):
         story.append(KeepTogether(
             head_block(s['proto_track_name'], s['proto_track_reg'],
                        cat['hd'], cat['ms'], cat['ts'],
-                       cat['lap_length'], cat['laps_total'], b['route_display'])
+                       cat['lap_length'],
+                       b.get('laps_total', cat['laps_total']), b['route_display'])
             + [Paragraph(esc(cat['name']), st(11, font=bold, before=2, after=3))]))
         story.append(race_table(b['races']))
         if b.get('dns_races'):

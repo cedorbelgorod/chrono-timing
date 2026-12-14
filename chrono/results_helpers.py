@@ -578,8 +578,14 @@ def _build_protocol(conn, cid):
         # маршрут: у дистанции триатлона — Σ этапов (круг × кругов),
         # у single — прежний круг × кругов
         distance_id = cat.get('distance_id') if hasattr(cat, 'get') else None
+        cat_laps = cat.get('laps_total') if hasattr(cat, 'get') else None
         if distance_id and is_tri_comp:
             route = triathlon.distance_total_length(conn, distance_id)
+            # КРУГОВ в шапке протокола — Σ кругов этапов дистанции категории,
+            # а не устаревшее categories.laps_total.
+            laps_sum = triathlon.distance_total_laps(conn, distance_id)
+            if laps_sum:
+                cat_laps = laps_sum
         else:
             lap = _to_float(cat['lap_length'])
             route = round(lap * (cat['laps_total'] or 0), 1) if lap else None
@@ -681,6 +687,7 @@ def _build_protocol(conn, cid):
         counts = _count_races(prepared)
         block_data = {
             'category': cat,
+            'laps_total': cat_laps,
             'races': prepared,
             'dns_races': dns_races,
             'checkpoint_rows': checkpoint_rows,
@@ -907,28 +914,41 @@ def _hub_data(conn, entry):
         kind = (h['kind'] if 'kind' in h.keys() else 'single') or 'single'
         stage_summary = ''
         if kind == 'triathlon':
-            stages = triathlon.distance_stages_of_heat(conn, h['id'])
-            if stages:
-                by_ord = {int(s['ord']): s for s in stages}
-                active = conn.execute(
-                    "SELECT ds.ord, rs.status, COUNT(*) AS c FROM race_stages rs "
+            # Знаменатель «этап k/N» — число этапов дистанции КОНКРЕТНОГО
+            # участника (его категории), а не объединение этапов всех
+            # дистанций старта (иначе в общем старте получалось 3/9).
+            active = conn.execute(
+                "SELECT ds.distance_id, ds.ord, rs.status, COUNT(*) AS c "
+                'FROM race_stages rs '
+                'JOIN distance_stages ds ON ds.id = rs.distance_stage_id '
+                'JOIN races r ON r.id = rs.race_id '
+                "WHERE r.heat_id = ? AND rs.status IN ('running','pending') "
+                'GROUP BY ds.distance_id, ds.ord, rs.status ORDER BY ds.ord, ds.distance_id',
+                (h['id'],)).fetchall()
+            running = [r for r in active if r['status'] == 'running']
+            chosen = max(running, key=lambda r: r['c']) if running else None
+            if chosen is None:
+                pending = [r for r in active if r['status'] == 'pending']
+                chosen = min(pending, key=lambda r: (int(r['ord']), int(r['distance_id'] or 0))) \
+                    if pending else None
+            if chosen is not None:
+                stages = triathlon.distance_stages_of(conn, chosen['distance_id'])
+                st = next((s for s in stages if int(s['ord']) == int(chosen['ord'])), None)
+                if st is not None:
+                    sport = triathlon.stage_sport_label(st['sport'], st['lap_name'])
+                    stage_summary = 'этап %s/%s · %s' % (st['ord'], len(stages), sport)
+            elif h['status'] == 'finished':
+                last_row = conn.execute(
+                    'SELECT ds.distance_id FROM race_stages rs '
                     'JOIN distance_stages ds ON ds.id = rs.distance_stage_id '
                     'JOIN races r ON r.id = rs.race_id '
-                    "WHERE r.heat_id = ? AND rs.status IN ('running','pending') "
-                    'GROUP BY ds.ord, rs.status ORDER BY ds.ord', (h['id'],)).fetchall()
-                running = [r for r in active if r['status'] == 'running']
-                chosen = max(running, key=lambda r: r['c']) if running else None
-                if chosen is None:
-                    pending = [r for r in active if r['status'] == 'pending']
-                    chosen = min(pending, key=lambda r: r['ord']) if pending else None
-                if chosen is not None:
-                    st = by_ord.get(int(chosen['ord']))
-                    if st is not None:
-                        sport = triathlon.stage_sport_label(st['sport'], st['lap_name'])
-                        stage_summary = 'этап %s/%s · %s' % (st['ord'], len(stages), sport)
-                elif h['status'] == 'finished':
-                    last = stages[-1]
-                    stage_summary = 'этап %s/%s · финиш' % (last['ord'], len(stages))
+                    'WHERE r.heat_id = ? ORDER BY ds.ord DESC, ds.id DESC LIMIT 1',
+                    (h['id'],)).fetchone()
+                if last_row is not None:
+                    stages = triathlon.distance_stages_of(conn, last_row['distance_id'])
+                    if stages:
+                        last = stages[-1]
+                        stage_summary = 'этап %s/%s · финиш' % (last['ord'], len(stages))
         heat_item = {
             'id': h['id'],
             'number': h['heat_number'],
