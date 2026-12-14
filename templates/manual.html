@@ -637,6 +637,10 @@ body.embed .m-mininav { display: none !important; }
     .m-row-actions { display: none; flex: 0 0 auto; justify-content: flex-start; }
     .m-active-row.m-actions-open .m-row-actions { display: flex; }
     .m-active-row.m-actions-open .m-tap-form { display: none; }
+    /* Триатлон: кнопки этапа/транзита — на второй строке, чтобы не сжимать имя/этап.
+       Обычные старты остаются однострочными. */
+    .m-active-row[data-tri] { flex-wrap: wrap; }
+    .m-active-row[data-tri] .m-stage-actions { flex: 1 1 100%; }
     .m-row-menu-btn { width: 24px; height: 22px; font-size: 16px; }
     .m-tap { min-height: 28px; min-width: 80px; padding: 0 9px; font-size: 12px; }
 }
