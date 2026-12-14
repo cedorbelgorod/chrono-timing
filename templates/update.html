@@ -138,7 +138,7 @@
             }
             box.innerHTML = '<p><b>' + esc(data.message) + '</b></p>' +
                 '<p>Ожидаю завершения обновления…</p>';
-            if (data.queued) pollStatus();
+            if (data.queued || data.mode === 'source') pollStatus();
         } catch (e) {
             box.innerHTML = '<span style="color:#b91c1c">Не удалось запустить обновление</span>';
         } finally {

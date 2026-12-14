@@ -112,6 +112,10 @@ READONLY_ALLOWED = {
     'manage_sync_unfreeze',
     'manage_local_preview', 'manage_local_push', 'manage_sync_role_save',
     'manage_delete', 'manage_readonly',
+    # Обновление сервера — админ-операция уровня сервера, не соревнования:
+    # режим «только чтение» у соревнования не должен блокировать обновление.
+    'update_page', 'update_check', 'update_source_save', 'update_apply', 'update_status',
+    'downloads_page', 'release_file',
 }
 
 def _manage_ok():

@@ -2,7 +2,7 @@
 """Участники, категории и номера: подбор категории, выдача номеров, разбор Excel."""
 import re
 import sqlite3
-from flask import redirect, url_for, session
+from flask import redirect, url_for, session, request
 
 from chrono.utils import _age_range_hint, _age_range_years, _parse_age_range
 
@@ -561,6 +561,11 @@ def inject_competition_hook():
     Кэш привязан к выбранному соревнованию (slug), а не глобально.
     """
     global _competition_meta
+    # Страницы уровня сервера (обновление, загрузки) не привязаны к соревнованию:
+    # не показываем ни имя соревнования, ни баннер «только чтение», ни контекст старта.
+    if request.endpoint in ('update_page', 'downloads_page'):
+        return {'current_cid': None, 'competition_name': None, 'has_running_heat': False,
+                'current_comp_slug': session.get('comp'), 'read_only': False}
     try:
         slug = session.get('comp')
         if _competition_meta is None or _competition_meta[0] != slug:

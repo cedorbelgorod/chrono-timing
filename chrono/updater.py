@@ -144,11 +144,41 @@ for f in app.py update.sh update.ps1; do
   [ -f "$ROOT/$f" ] && cp -a "$ROOT/$f" "$BACKUP/$f"
   cp -a "$NEW/$f" "$ROOT/$f"
 done
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl restart chrono.service chrono-https.service 2>/dev/null || true
+DATA={str(DATA_DIR)!r}
+restart_service() {{
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl restart chrono.service 2>/dev/null && return 0
+    sudo -n systemctl restart chrono.service 2>/dev/null && return 0
+  fi
+  # Pi/systemd от непривилегированного пользователя: graceful reload gunicorn (SIGHUP),
+  # иначе код заменится, но сервис останется на старой версии до ручной перезагрузки.
+  pkill -HUP -f gunicorn 2>/dev/null && return 0
+  return 1
+}}
+served_version() {{
+  curl -fsS --max-time 3 http://127.0.0.1:5000/api/update/check 2>/dev/null \
+    | python3 -c 'import sys,json;print(json.load(sys.stdin).get("current",""))' 2>/dev/null
+}}
+restart_service || true
+ok=0; alive=0
+for i in $(seq 1 20); do
+  sleep 1
+  cur=$(served_version || true)
+  [ -n "$cur" ] && alive=1
+  if [ "$cur" = "{version}" ]; then ok=1; break; fi
+done
+if [ "$ok" != "1" ] && [ "$alive" = "1" ]; then
+  restart_service || true
+  sleep 3
+  cur=$(served_version || true)
+  [ "$cur" = "{version}" ] && ok=1
 fi
-sleep 3
-if ! curl -fsS --max-time 5 http://127.0.0.1:5000/ >/dev/null 2>&1; then
+mkdir -p "$DATA"
+if [ "$ok" = "1" ]; then
+  printf '{{"ok": true, "version": "{version}", "restarted": true, "message": "Обновлено до {version}; сервис перезапущен"}}\n' > "$DATA/update-result.json"
+elif [ "$alive" = "1" ]; then
+  printf '{{"ok": false, "version": "{version}", "restarted": false, "message": "Код обновлён до {version}, но сервис не перезапустился автоматически — перезапустите службу вручную"}}\n' > "$DATA/update-result.json"
+else
   echo "health check failed; rollback" | tee -a /tmp/chrono-update.log
   for d in chrono templates static docs tools tests; do
     [ -d "$BACKUP/$d" ] || continue
@@ -159,8 +189,8 @@ if ! curl -fsS --max-time 5 http://127.0.0.1:5000/ >/dev/null 2>&1; then
     [ -f "$BACKUP/$f" ] || continue
     cp -a "$BACKUP/$f" "$ROOT/$f"
   done
-  systemctl restart chrono.service chrono-https.service 2>/dev/null || true
-  echo "rollback done" > /tmp/chrono-update-result.log
+  restart_service || true
+  printf '{{"ok": false, "version": "{version}", "restarted": false, "message": "Сервис не поднялся после обновления; выполнен откат"}}\n' > "$DATA/update-result.json"
   rm -rf "$NEW" "$BACKUP" "$SRC"
   exit 1
 fi
