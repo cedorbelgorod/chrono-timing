@@ -565,7 +565,7 @@ def inject_competition_hook():
     # не показываем ни имя соревнования, ни баннер «только чтение», ни контекст старта.
     if request.endpoint in ('update_page', 'downloads_page'):
         return {'current_cid': None, 'competition_name': None, 'has_running_heat': False,
-                'current_comp_slug': session.get('comp'), 'read_only': False}
+                'current_comp_slug': session.get('comp'), 'read_only': False, 'server_admin': True}
     try:
         slug = session.get('comp')
         if _competition_meta is None or _competition_meta[0] != slug:

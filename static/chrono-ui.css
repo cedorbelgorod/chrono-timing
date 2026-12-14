@@ -227,6 +227,8 @@
         }
         .nav-burger:hover { color: var(--nav-on-text); }
         .nav-burger-icon { display: block; line-height: 1; }
+        /* серверные страницы (обновление/загрузки): вместо меню — ссылка назад */
+        .header-back { margin-left: auto; }
 
         header nav { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-left: auto; }
         header nav a {

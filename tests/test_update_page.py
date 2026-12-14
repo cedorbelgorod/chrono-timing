@@ -45,3 +45,12 @@ class UpdatePageServerLevelTest(ChronoTestCase):
         self.login_admin()
         html = self.client.get('/update').get_data(as_text=True)
         self.assertIn("data.mode === 'source'", html)
+
+    def test_update_has_no_competition_menu(self):
+        """Серверная страница: без соревновательного nav/бургера, со ссылкой назад."""
+        self.login_admin()
+        html = self.client.get('/update').get_data(as_text=True)
+        self.assertNotIn('id="main-nav"', html)
+        self.assertNotIn('nav-burger', html)
+        self.assertIn('header-back', html)
+        self.assertIn('← Назад', html)

@@ -29,17 +29,20 @@
     {% set _role_label = 'Администратор' if _role == 'admin'
                          else ('Хронометрист' if _role == 'timekeeper' else 'Судья') %}
     {# B1: на телефоне шапка сворачивается в одну строку, разделы прячутся
-       в выпадающую панель по ☰; на десктопе кнопка скрыта. #}
+       в выпадающую панель по ☰; на десктопе кнопка скрыта.
+       Серверные страницы (обновление/загрузки) — без соревновательного меню. #}
+    {% if not server_admin %}
     <button type="button" class="nav-burger" id="nav-toggle"
             aria-controls="main-nav" aria-expanded="false" aria-haspopup="true"
             aria-label="Меню разделов" title="Меню разделов">
         <span class="nav-burger-icon" aria-hidden="true">☰</span>
     </button>
+    {% endif %}
     <div class="brand">
         <h1>⏱ Хронометраж</h1>
         {% if session.get('user') %}<span class="brand-role" title="Роль: {{ _role_label }}">{{ _role_label }}</span>{% endif %}
         {% if competition_name %}<span class="brand-comp">{{ competition_name }}</span>{% endif %}
-        {% if current_comp_slug %}
+        {% if current_comp_slug and not server_admin %}
             <a class="brand-switch" href="{{ url_for('index') }}" title="Сменить соревнование">⇄</a>
         {% endif %}
     </div>
@@ -54,6 +57,7 @@
     {% set is_summary = ep.startswith('summary') or is_health %}
     {% set is_users = ep.startswith('user') %}
     {% set is_timekeeper = session.get('role') == 'timekeeper' %}
+    {% if not server_admin %}
     <nav id="main-nav">
         {# E4: хронометристу доступен только экран хронометража (chrono/auth.py),
            поэтому недоступные разделы не показываем — иначе каждый тап даёт
@@ -122,6 +126,9 @@
             </div>
         {% endif %}
     </nav>
+    {% else %}
+    <a class="nav-link header-back" href="{{ url_for('index') }}">← Назад</a>
+    {% endif %}
 </header>
 {% endif %}
 {# Текст полоски зависит от аудитории: в админке речь об изменениях,
