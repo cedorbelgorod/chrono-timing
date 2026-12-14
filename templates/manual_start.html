@@ -6,36 +6,36 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#15803d">
     <style>
-        body { background: #eef2f7; }
+        body { background: var(--bg, #eef2f7); }
         .board { max-width: 720px; margin: 0 auto; padding: 12px 12px 20px; }
         .board-top {
             display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-            margin-bottom: 10px; color: #374151; font-size: 13px;
+            margin-bottom: 10px; color: var(--text-2, #374151); font-size: 13px;
         }
-        .board-top .link { color: #2563eb; text-decoration: none; font-weight: 600; }
+        .board-top .link { color: var(--primary, #2563eb); text-decoration: none; font-weight: 600; }
         .board-top .spacer { margin-left: auto; }
         .sound-btn {
-            border: 1px solid #d1d5db; background: #fff; border-radius: 8px;
+            border: 1px solid var(--border-strong, #d1d5db); background: var(--surface, #fff); border-radius: 8px;
             padding: 6px 10px; font-size: 13px; cursor: pointer; font-family: inherit;
         }
-        .sound-btn.off { color: #9ca3af; }
+        .sound-btn.off { color: var(--text-3, #9ca3af); }
 
         .now-card {
-            background: #fff; border-radius: 16px; padding: 18px 18px 16px;
+            background: var(--surface, #fff); border-radius: 16px; padding: 18px 18px 16px;
             box-shadow: 0 3px 14px rgba(0,0,0,.08); text-align: center; margin-bottom: 12px;
         }
-        .now-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #9ca3af; font-weight: 700; }
-        .now-number { font-size: 64px; line-height: 1.05; font-weight: 900; color: #111827; font-variant-numeric: tabular-nums; }
-        .now-name { font-size: 18px; font-weight: 700; color: #374151; margin-top: 2px; }
-        .now-laps { font-size: 15px; color: #6b7280; margin-top: 2px; }
-        .now-cat { font-size: 13px; color: #6b7280; margin-top: 2px; }
+        .now-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3, #9ca3af); font-weight: 700; }
+        .now-number { font-size: 64px; line-height: 1.05; font-weight: 900; color: var(--text, #111827); font-variant-numeric: tabular-nums; }
+        .now-name { font-size: 18px; font-weight: 700; color: var(--text-2, #374151); margin-top: 2px; }
+        .now-laps { font-size: 15px; color: var(--text-3, #6b7280); margin-top: 2px; }
+        .now-cat { font-size: 13px; color: var(--text-3, #6b7280); margin-top: 2px; }
         .countdown {
             margin-top: 10px; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums;
-            color: #15803d; letter-spacing: .02em;
+            color: var(--ok-text, #15803d); letter-spacing: .02em;
         }
-        .countdown.soon { color: #b45309; }
+        .countdown.soon { color: var(--gap-text, #b45309); }
         .countdown.go { color: #dc2626; }
-        .countdown.idle { font-size: 22px; color: #6b7280; font-weight: 700; }
+        .countdown.idle { font-size: 22px; color: var(--text-3, #6b7280); font-weight: 700; }
 
         .start-btn {
             width: 100%; margin-top: 12px; padding: 20px; border: none; border-radius: 14px;
@@ -43,48 +43,48 @@
             cursor: pointer; letter-spacing: .04em;
         }
         .start-btn:active { background: #15803d; }
-        .start-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+        .start-btn:disabled { background: var(--border-strong, #cbd5e1); cursor: not-allowed; }
         .sub-actions { display: flex; gap: 8px; margin-top: 10px; }
         .sub-actions button {
             flex: 1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 700;
-            font-family: inherit; cursor: pointer; border: 1px solid #d1d5db; background: #fff; color: #374151;
+            font-family: inherit; cursor: pointer; border: 1px solid var(--border-strong, #d1d5db); background: var(--surface, #fff); color: var(--text-2, #374151);
         }
-        .sub-actions button:active { background: #f3f4f6; }
+        .sub-actions button:active { background: var(--surface-2, #f3f4f6); }
         .begin-btn { background: #2563eb; margin-top: 8px; }
         .begin-btn:hover { background: #1d4ed8; }
         .preview-note {
-            background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; border-radius: 10px;
+            background: var(--primary-soft, #eff6ff); color: var(--primary-deep, #1e3a8a); border: 1px solid var(--info-border, #bfdbfe); border-radius: 10px;
             padding: 8px 12px; font-size: 13px; margin-bottom: 10px; text-align: left; line-height: 1.45;
         }
-        .q-pos { color: #9ca3af; font-size: 12px; width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-        .q-cat { font-size: 12px; color: #6b7280; margin-left: 6px; }
-        .order-mode { font-weight: 600; color: #9ca3af; font-size: 11px; text-transform: none; letter-spacing: 0; }
+        .q-pos { color: var(--text-3, #9ca3af); font-size: 12px; width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+        .q-cat { font-size: 12px; color: var(--text-3, #6b7280); margin-left: 6px; }
+        .order-mode { font-weight: 600; color: var(--text-3, #9ca3af); font-size: 11px; text-transform: none; letter-spacing: 0; }
         .q-move { display: inline-flex; gap: 4px; margin-left: auto; }
         .q-move button {
             width: 30px; height: 30px; padding: 0; font-size: 15px; line-height: 1;
-            border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #374151;
+            border: 1px solid var(--border-strong, #d1d5db); border-radius: 8px; background: var(--surface, #fff); color: var(--text-2, #374151);
             cursor: pointer; font-family: inherit;
         }
-        .q-move button:active { background: #e5e7eb; }
+        .q-move button:active { background: var(--surface-2, #e5e7eb); }
 
         .panel {
-            background: #fff; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+            background: var(--surface, #fff); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
             box-shadow: 0 1px 6px rgba(0,0,0,.05);
         }
-        .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; }
+        .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3, #9ca3af); }
         .queue-row, .last-row {
             display: flex; align-items: baseline; gap: 10px; padding: 6px 0;
-            border-bottom: 1px solid #f1f5f9; font-size: 14px;
+            border-bottom: 1px solid var(--row-border, #f1f5f9); font-size: 14px;
         }
         .queue-row:last-child, .last-row:last-child { border-bottom: none; }
-        .q-num { font-weight: 800; font-variant-numeric: tabular-nums; width: 52px; color: #111827; }
-        .q-name { flex: 1; color: #374151; }
-        .q-time { font-variant-numeric: tabular-nums; color: #16a34a; font-weight: 700; font-size: 13px; }
-        .q-done { color: #16a34a; }
-        .queue-row.next-row { background: #f0fdf4; border-radius: 8px; margin: 0 -6px; padding: 8px 6px; }
-        .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #6b7280; }
-        .stats b { color: #111827; }
-        .empty { color: #9ca3af; font-size: 13px; text-align: center; padding: 10px; }
+        .q-num { font-weight: 800; font-variant-numeric: tabular-nums; width: 52px; color: var(--text, #111827); }
+        .q-name { flex: 1; color: var(--text-2, #374151); }
+        .q-time { font-variant-numeric: tabular-nums; color: var(--ok, #16a34a); font-weight: 700; font-size: 13px; }
+        .q-done { color: var(--ok, #16a34a); }
+        .queue-row.next-row { background: var(--ok-row-bg, #f0fdf4); border-radius: 8px; margin: 0 -6px; padding: 8px 6px; }
+        .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3, #6b7280); }
+        .stats b { color: var(--text, #111827); }
+        .empty { color: var(--text-3, #9ca3af); font-size: 13px; text-align: center; padding: 10px; }
         .toast {
             position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
             background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px;

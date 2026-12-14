@@ -11,18 +11,18 @@
 {% include '_competition_nav.html' %}
 
 {% if new_key %}
-<section class="card" style="border-color:#86efac;background:#f0fdf4">
+<section class="card" style="border-color:var(--ok-border, #86efac);background:var(--ok-bg, #f0fdf4)">
     <div class="card-head"><h3>Ключ выпущен — скопируйте сейчас</h3></div>
     <div class="card-body">
         <p>После обновления страницы секрет больше не показывается.</p>
         <p><b>Серийный номер:</b> <code>{{ new_key.serial_number }}</code></p>
         <p><b>URL:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">{{ endpoint }}</pre>
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">{{ endpoint }}</pre>
         <p><b>Заголовки:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">Authorization: Bearer {{ new_key.token }}
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">Authorization: Bearer {{ new_key.token }}
 Content-Type: application/json</pre>
         <p><b>Пример тела:</b></p>
-        <pre class="mono" style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px">{
+        <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #fff);padding:10px;border-radius:8px">{
   "device_id": "{{ new_key.serial_number }}",
   "sent_at": "2026-12-04T12:40:00+03:00",
   "events": [
@@ -107,8 +107,8 @@ Content-Type: application/json</pre>
                 <tr data-device-hint-row>
                     <td colspan="6" style="padding-top:0">
                         <details>
-                            <summary style="cursor:pointer;color:#2563eb;font-size:13px">URL и заголовки для устройства</summary>
-                            <pre class="mono" style="white-space:pre-wrap;background:#f9fafb;padding:10px;border-radius:8px;margin-top:8px">POST {{ endpoint }}
+                            <summary style="cursor:pointer;color:var(--primary, #2563eb);font-size:13px">URL и заголовки для устройства</summary>
+                            <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2, #f9fafb);padding:10px;border-radius:8px;margin-top:8px">POST {{ endpoint }}
 Authorization: Bearer &lt;ключ устройства&gt;
 Content-Type: application/json
 

@@ -162,8 +162,8 @@
 {% endif %}
 
 <style>
-.st-ok { color: #15803d; font-weight: 700; font-size: 13px; }
-.st-del { color: #b91c1c; font-weight: 700; font-size: 13px; }
+.st-ok { color: var(--ok-text, #15803d); font-weight: 700; font-size: 13px; }
+.st-del { color: var(--danger-text, #b91c1c); font-weight: 700; font-size: 13px; }
 .reg-link-card {
     background: linear-gradient(135deg, #1f2937, #374151); color: #f9fafb;
     border-radius: 12px; padding: 16px 18px; margin-bottom: 16px;
@@ -184,36 +184,36 @@
 .reg-qr-hint { text-align: center; color: #9ca3af; font-size: 12px; }
 
 .reg-form .card,
-.card { background: #fff; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.reg-form h3, .card h3 { margin: 0 0 10px; font-size: 14px; color: #374151; }
+.card { background: var(--surface, #fff); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.reg-form h3, .card h3 { margin: 0 0 10px; font-size: 14px; color: var(--text-2, #374151); }
 .reg-form textarea {
-    width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong, #d1d5db); border-radius: 8px;
     font-family: inherit; font-size: 14px; line-height: 1.5; resize: vertical; box-sizing: border-box;
 }
 .reg-form textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
 .reg-switch { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reg-switch input { width: 18px; height: 18px; accent-color: #2563eb; }
 .field-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.field-row label { font-size: 13px; color: #374151; font-weight: 600; }
-.field-row input[type=date] { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-family: inherit; }
+.field-row label { font-size: 13px; color: var(--text-2, #374151); font-weight: 600; }
+.field-row input[type=date] { padding: 8px 10px; border: 1px solid var(--border-strong, #d1d5db); border-radius: 8px; font-family: inherit; }
 .reg-fields { width: 100%; border-collapse: collapse; font-size: 14px; }
-.reg-fields th { text-align: left; font-size: 11px; text-transform: uppercase; color: #6b7280; padding: 6px 8px; }
-.reg-fields td { padding: 8px; border-top: 1px solid #eef2f6; }
+.reg-fields th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--text-3, #6b7280); padding: 6px 8px; }
+.reg-fields td { padding: 8px; border-top: 1px solid var(--row-border, #eef2f6); }
 .reg-fields input[type=checkbox] { width: 18px; height: 18px; accent-color: #2563eb; }
 .reg-entries { width: 100%; border-collapse: collapse; font-size: 13px; }
-.reg-entries th { text-align: left; font-size: 11px; text-transform: uppercase; color: #6b7280; padding: 6px 8px; }
-.reg-entries td { padding: 7px 8px; border-top: 1px solid #eef2f6; }
+.reg-entries th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--text-3, #6b7280); padding: 6px 8px; }
+.reg-entries td { padding: 7px 8px; border-top: 1px solid var(--row-border, #eef2f6); }
 .save-row { display: flex; justify-content: flex-end; margin-bottom: 20px; }
 .btn-save {
     padding: 12px 26px; border: none; border-radius: 10px; cursor: pointer;
     background: #2563eb; color: #fff; font-size: 15px; font-weight: 600; font-family: inherit;
 }
 .btn-save:hover { background: #1d4ed8; }
-.hint { color: #6b7280; font-size: 12px; line-height: 1.5; }
-.muted { color: #6b7280; }
+.hint { color: var(--text-3, #6b7280); font-size: 12px; line-height: 1.5; }
+.muted { color: var(--text-3, #6b7280); }
 .tw { overflow-x: auto; }
 .warn-box {
-    background: #fef3c7; color: #92400e; border-radius: 10px; padding: 11px 14px;
+    background: var(--run-bg, #fef3c7); color: var(--run-text, #92400e); border-radius: 10px; padding: 11px 14px;
     font-size: 13px; line-height: 1.5; margin-bottom: 14px; border-left: 4px solid #f59e0b;
 }
 .entries-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
