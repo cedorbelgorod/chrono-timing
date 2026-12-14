@@ -510,6 +510,8 @@
         }
         .card-head h3 { margin: 0; font-size: var(--fs-lg); color: var(--text-2); }
         .card-body { padding: 16px; }
+        /* карточка с выпадающими меню внутри: не обрезать панель меню */
+        .card--open { overflow: visible; }
 
         /* единая таблица данных (категории, круги и т.п.) */
         .data-table { width: 100%; border-collapse: collapse; }
