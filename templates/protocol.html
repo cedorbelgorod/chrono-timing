@@ -412,10 +412,14 @@
     outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15);
 }
 .btn-weather {
-    background: var(--auto-text); color: var(--on-primary); border: none; border-radius: 6px;
+    background: var(--weather-btn-bg); color: var(--weather-btn-text); border: none; border-radius: 6px;
     padding: 9px 18px; font-size: 14px; font-family: inherit; font-weight: 600; cursor: pointer;
 }
-.btn-weather:hover { background: var(--auto-text-hover); }
+.btn-weather:hover { background: var(--weather-btn-hover); }
+.btn-weather:disabled { opacity: .6; cursor: not-allowed; }
+@media (pointer: coarse) {
+    .btn-weather { min-height: 44px; }
+}
 .weather-hint { color: var(--text-3); font-size: 12px; }
 
 /* мобильные блоки скрыты на десктопе и в печати */

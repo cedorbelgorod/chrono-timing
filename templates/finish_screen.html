@@ -204,6 +204,14 @@
     .fs-heat-title { font-size: 20px; }
     .fs-table th:nth-child(4) { font-size: 0; }
     .fs-table th:nth-child(4)::after { content: "Кр."; font-size: 12px; }
+    /* На узком табло «Поз.» не должен обрезаться в «П...». */
+    .fs-table .col-pos { width: 38px; }
+    .fs-table .col-num { width: 8.5%; }
+    .fs-table .col-name { width: 34%; }
+    .fs-table .col-laps { width: 12%; }
+    .fs-table .col-result { width: 33%; }
+    .fs-table th:first-child,
+    .fs-table td:first-child { padding-left: 0; padding-right: 0; text-align: center; }
 }
 </style>
 </head>

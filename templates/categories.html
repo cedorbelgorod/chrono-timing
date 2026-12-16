@@ -387,7 +387,7 @@
         </div>
     </div>
 
-    <div class="save-bar">
+    <div class="save-bar" hidden>
         <span id="save-status" class="cats-status"></span>
     </div>
 </form>
@@ -663,6 +663,7 @@ body.modal-open { overflow: hidden; }
     border-left:4px solid var(--ok, #16a34a);
     position: sticky; bottom: 12px; z-index: 5;
 }
+.save-bar[hidden] { display: none; }
 .btn-save-all { background:var(--ok, #16a34a); font-size: 16px; padding: 10px 24px; font-weight: 700; }
 .btn-save-all:hover { background:var(--ok-hover, #15803d); }
 .btn-save-all:disabled { background:var(--text-4, #9ca3af); cursor: not-allowed; }
@@ -901,6 +902,8 @@ body.modal-open { overflow: hidden; }
 
     function setStatus(text, kind) {
         if (!statusEl) return;
+        const bar = statusEl.closest('.save-bar');
+        if (bar) bar.hidden = !text;
         statusEl.textContent = text;
         statusEl.className = 'cats-status ' + (kind || '');
     }

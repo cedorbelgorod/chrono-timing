@@ -72,6 +72,8 @@
             --border-strong-2: #cbd5e1;
             --auto-bg: #cffafe;     --auto-text: #0e7490;  --auto-border: #67e8f9;
             --auto-text-hover: #155e75;
+            --btn-primary-bg: #2563eb; --btn-primary-hover: #1d4ed8;
+            --weather-btn-bg: #0e7490; --weather-btn-hover: #155e75; --weather-btn-text: #fff;
             --leader-bg: #eef2ff;   --leader-text: #3730a3; --leader-border: #a5b4fc;
             --sync-bg: #f3e8ff;     --sync-text: #6b21a8;
             --nav-link: #93c5fd;    --nav-on-text: #e8f1ff;
@@ -144,6 +146,8 @@
             --border-strong-2: #475569;
             --auto-bg: #083344;     --auto-text: #67e8f9;  --auto-border: #155e75;
             --auto-text-hover: #a5f3fc;
+            --btn-primary-bg: #2563eb; --btn-primary-hover: #1d4ed8;
+            --weather-btn-bg: #67e8f9; --weather-btn-hover: #a5f3fc; --weather-btn-text: #083344;
             --leader-bg: #27275f;   --leader-text: #c7d2fe; --leader-border: #4338ca;
             --sync-bg: #3b0764;     --sync-text: #d8b4fe;
             --nav-link: #93c5fd;    --nav-on-text: #e8f1ff;
@@ -225,10 +229,16 @@
             color: var(--nav-link); font-size: var(--fs-xl); line-height: 1;
             cursor: pointer;
         }
-        .nav-burger:hover { color: var(--nav-on-text); }
+        .nav-burger:hover { color: var(--nav-on-text); background: rgba(147,197,253,.15); }
         .nav-burger-icon { display: block; line-height: 1; }
         /* серверные страницы (обновление/загрузки): вместо меню — ссылка назад */
-        .header-back { margin-left: auto; }
+        .header-back {
+            margin-left: auto; color: var(--nav-link); text-decoration: none;
+            padding: 6px 10px; border-radius: var(--radius-sm);
+            font-size: var(--fs-md); white-space: nowrap;
+            transition: background .15s, color .15s;
+        }
+        .header-back:hover { background: rgba(147,197,253,.15); color: var(--nav-on-text); }
 
         header nav { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-left: auto; }
         header nav a {
@@ -598,8 +608,8 @@
             cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s;
         }
         .btn:hover, .btn-ghost:hover, .btn-danger:hover, .btn-success:hover { background: var(--surface-2); }
-        .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-primary { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--on-primary); }
+        .btn-primary:hover { background: var(--btn-primary-hover); }
         .btn-secondary { background: var(--primary-soft); border-color: #bfdbfe; color: var(--primary-deep); }
         .btn-secondary:hover { background: #dbeafe; }
         [data-theme="dark"] .btn-secondary { border-color: #1e40af; }
@@ -799,6 +809,7 @@
             }
             /* B1/B3: кнопки шапки и пункты выпадающих меню — не меньше 44px */
             .nav-burger { min-height: 44px; min-width: 44px; }
+            .header-back { min-height: 44px; display: inline-flex; align-items: center; padding: 10px 12px; }
             .brand-switch {
                 min-height: 44px; min-width: 44px;
                 display: inline-flex; align-items: center; justify-content: center;
@@ -838,6 +849,8 @@
             header { padding: 6px 12px; gap: 6px 8px; }
             .nav-burger { display: inline-flex; flex: 0 0 auto; }
             header h1 { display: none; }
+            header.server-admin h1 { display: inline; }
+            header.server-admin .brand-role { display: none; }
             .brand { flex: 1 1 auto; flex-wrap: nowrap; gap: 8px; min-width: 0; align-items: center; }
             .brand-comp {
                 order: 1; flex: 1 1 auto; min-width: 0; display: block;

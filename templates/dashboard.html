@@ -89,6 +89,12 @@
 .gap-leader { color:var(--ok); font-weight: 600; }
 .gap-laps { color:var(--gap-text); font-weight: 600; }
 .gap-time { color:var(--gap-text); }
+@media (max-width: 380px) {
+    /* 360px: ужимаем только боковые отступы ячеек, чтобы live-таблица
+       помещалась без внутреннего горизонтального скролла. */
+    #dashboard-body .tw table th,
+    #dashboard-body .tw table td { padding-left: 2px; padding-right: 2px; }
+}
 </style>
 
 <script>

@@ -176,6 +176,11 @@
             .m-layout { grid-template-columns: 1fr; }
             .m-side { position: static; }
         }
+        @media (pointer: coarse) {
+            .menu > summary { width: 44px; height: 44px; }
+            .menu-panel { top: 50px; }
+            .mi { min-height: 44px; }
+        }
     </style>
 </head>
 <body>

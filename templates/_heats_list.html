@@ -134,11 +134,11 @@
                             К{{ lap.lap_number }}: {{ lap.elapsed_display }} ({{ lap.split_display }})
                             
                             {% if lap.source == 'M' and lap.id %}
-                            <button type="button"
+                            <button type="button" class="heat-time-edit"
                                     onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
                                     title="Изменить время круга"
                                     style="padding:0 6px;font-size:10px;background:var(--primary-bright);line-height:1.6">✎</button>
-                            <button type="button"
+                            <button type="button" class="heat-time-del"
                                     onclick='deleteLap({{ lap.id }}, {{ ("Удалить круг? Финиш будет снят" if loop.last and r.finish_time else "Удалить круг?")|tojson }})'
                                     title="Удалить круг"
                                     style="padding:0 6px;font-size:10px;background:var(--danger);line-height:1.6">🗑</button>
@@ -158,7 +158,7 @@
                     {% if r.laps_behind > 0 %}
                         <span class="badge badge--warn" style="margin-left:4px">+{{ r.laps_behind }} кр.</span>
                     {% endif %}
-                    <button type="button"
+                    <button type="button" class="heat-time-edit heat-finish-edit"
                             onclick="editFinish({{ r.id }}, '{{ r.start_time[:19] }}', '{{ r.finish_time[:19] }}')"
                             title="Изменить время финиша"
                             style="padding:1px 6px;font-size:11px;background:var(--primary-bright);margin-left:4px">✎</button>
@@ -427,7 +427,7 @@
                                                 {{ r.total_display }}
                                             </span>
                                             {% if r.penalty_display %}<span class="badge badge--warn">{{ r.penalty_display }}</span>{% endif %}
-                                            <button type="button"
+                                            <button type="button" class="heat-time-edit heat-finish-edit"
                                                     onclick="editFinish({{ r.id }}, '{{ r.start_time[:19] }}', '{{ r.finish_time[:19] }}')"
                                                     title="Изменить время финиша"
                                                     style="padding:1px 6px;font-size:11px;background:var(--primary-bright);margin-left:4px">✎</button>
@@ -458,11 +458,11 @@
                                                     К{{ lap.lap_number }}: {{ lap.elapsed_display }} ({{ lap.split_display }})
                                                     
                                                     {% if lap.source == 'M' and lap.id %}
-                                                    <button type="button"
+                                                    <button type="button" class="heat-time-edit"
                                                             onclick="editLap({{ lap.id }}, '{{ r.start_time[:19] }}', '{{ prev_iso }}', '{{ lap.lap_time[:19] }}', {{ r.number or 0 }})"
                                                             title="Изменить время круга"
                                                             style="padding:0 6px;font-size:10px;background:var(--primary-bright);line-height:1.6">✎</button>
-                                                    <button type="button"
+                                                    <button type="button" class="heat-time-del"
                                                             onclick='deleteLap({{ lap.id }}, {{ ("Удалить круг? Финиш будет снят" if loop.last and r.finish_time else "Удалить круг?")|tojson }})'
                                                             title="Удалить круг"
                                                             style="padding:0 6px;font-size:10px;background:var(--danger);line-height:1.6">🗑</button>

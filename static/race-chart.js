@@ -156,7 +156,7 @@
                 });
                 const hint = document.createElement('span');
                 hint.style.marginLeft = 'auto';
-                hint.style.color = '#9ca3af';
+                hint.style.color = 'var(--text-4)';
                 hint.textContent = 'цвет категории, оттенки — участники';
                 legend.appendChild(hint);
                 rows.slice(0, 16).forEach(r => {
@@ -222,13 +222,13 @@
             const ys = v => T + ((v / max) * (H - T - B));
             for (let i = 0; i <= 4; i++) {
                 const v = max * i / 4, y = ys(v);
-                svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, stroke:'#eef0f3'}));
-                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#9ca3af'}, Math.round(v) + ' с'));
+                svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, class:'rc-grid-line'}));
+                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, class:'rc-axis-muted'}, Math.round(v) + ' с'));
             }
             const rotate = defs.length > 7;
             defs.forEach(d => {
                 const x = xs(d);
-                const txt = svgEl('text', {x:x, y:H-16, 'text-anchor': rotate ? 'end' : 'middle', 'font-size':10, fill:'#6b7280'},
+                const txt = svgEl('text', {x:x, y:H-16, 'text-anchor': rotate ? 'end' : 'middle', 'font-size':10, class:'rc-axis-text'},
                                    d.short || d.label);
                 if (rotate) txt.setAttribute('transform', 'rotate(-35 ' + x + ' ' + (H-16) + ')');
                 svg.appendChild(txt);
@@ -244,7 +244,7 @@
                 if (pts.length < 2) return;
                 svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}));
                 pts.forEach(([x,y,v], i) => {
-                    const c = svgEl('circle', {cx:x, cy:y, r:4, fill:'#fff', stroke:r.color, 'stroke-width':2});
+                    const c = svgEl('circle', {cx:x, cy:y, r:4, class:'rc-chart-point', stroke:r.color, 'stroke-width':2});
                     c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · ' + (i === pts.length-1 ? 'финиш' : defs[i].label) + ': ' + (v === 0 ? 'лидер' : '+' + fmt(v))));
                     svg.appendChild(c);
                 });
@@ -294,17 +294,17 @@
             const ys = v => T + (((v - min) / (max - min)) * (H - T - B));
             for (let i = 0; i <= 4; i++) {
                 const v = min + (max - min) * i / 4, y = ys(v);
-                svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, stroke:'#eef0f3'}));
-                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#9ca3af'}, fmt(Math.round(v))));
+                svg.appendChild(svgEl('line', {x1:L, x2:W-R, y1:y, y2:y, class:'rc-grid-line'}));
+                svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, class:'rc-axis-muted'}, fmt(Math.round(v))));
             }
-            labs.forEach((l, i) => svg.appendChild(svgEl('text', {x:xs(i), y:H-14, 'text-anchor':'middle', 'font-size':11, fill:'#6b7280'}, l)));
+            labs.forEach((l, i) => svg.appendChild(svgEl('text', {x:xs(i), y:H-14, 'text-anchor':'middle', 'font-size':11, class:'rc-axis-text'}, l)));
             const endLabels = [];
             rows.forEach(r => {
                 const pts = r.vals.map((v, i) => [xs(i), ys(v), v]);
                 if (pts.length < 2) return;
                 svg.appendChild(svgEl('polyline', {points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill:'none', stroke:r.color, 'stroke-width':2.2}));
                 pts.forEach(([x,y,v], i) => {
-                    const c = svgEl('circle', {cx:x, cy:y, r:4, fill:'#fff', stroke:r.color, 'stroke-width':2});
+                    const c = svgEl('circle', {cx:x, cy:y, r:4, class:'rc-chart-point', stroke:r.color, 'stroke-width':2});
                     c.appendChild(svgEl('title', {}, '№' + r.number + ' ' + r.name + ' · Круг ' + (i+1) + ': ' + fmt(v)));
                     svg.appendChild(c);
                 });
@@ -334,13 +334,15 @@
                 const ys = i => T + (i * (H - T - B) / Math.max(1, finished.length - 1));
                 finished.forEach((r, i) => {
                     const y = ys(i), fin = r.split[r.split.length-1];
-                    svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#6b7280'}, '№' + r.number));
-                    svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, fill:'#f3f4f6'}));
+                    svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, class:'rc-axis-text'}, '№' + r.number));
+                    svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, class:'rc-chart-track'}));
                     const barW = Math.max(2, (fin/max)*(W-L-R));
                     svg.appendChild(svgEl('rect', {x:L, y:y-9, width:barW, height:18, rx:9, fill:r.color}));
                     const inside = barW > 120;
-                    svg.appendChild(svgEl('text', {x:inside ? L+8 : L+barW+8, y:y+4, 'font-size':12, fill:inside ? textOn(r.color) : '#374151', 'font-weight':700}, shortName(r.name) + ' · ' + r.split.length + ' кр.'));
-                    svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, fill:'#374151', 'font-weight':700}, fmt(fin)));
+                    const nameAttrs = {x:inside ? L+8 : L+barW+8, y:y+4, 'font-size':12, 'font-weight':700};
+                    if (inside) nameAttrs.fill = textOn(r.color); else nameAttrs.class = 'rc-chart-value';
+                    svg.appendChild(svgEl('text', nameAttrs, shortName(r.name) + ' · ' + r.split.length + ' кр.'));
+                    svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, 'font-weight':700, class:'rc-chart-value'}, fmt(fin)));
                 });
                 meta.textContent = 'Финиш · ' + data.title + ' · общий старт · разные дистанции';
                 note.textContent = 'В общем старте категории едут разное число кругов — показано время финиша и дистанция.';
@@ -356,13 +358,15 @@
                 const ys = i => T + (i * (420 - T - B) / Math.max(1, rows.length - 1));
                 rows.forEach((r, i) => {
                     const y = ys(i);
-                    svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, fill:'#6b7280'}, '№' + r.number));
-                    svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, fill:'#f3f4f6'}));
+                    svg.appendChild(svgEl('text', {x:L-10, y:y+4, 'text-anchor':'end', 'font-size':11, class:'rc-axis-text'}, '№' + r.number));
+                    svg.appendChild(svgEl('rect', {x:L, y:y-9, width:W-L-R, height:18, rx:9, class:'rc-chart-track'}));
                     const barW = Math.max(2, (r.gap/max)*(W-L-R));
                     svg.appendChild(svgEl('rect', {x:L, y:y-9, width:barW, height:18, rx:9, fill:r.color}));
                     const inside = barW > 120;
-                    svg.appendChild(svgEl('text', {x:inside ? L+8 : L+barW+8, y:y+4, 'font-size':12, fill:inside ? textOn(r.color) : '#374151', 'font-weight':700}, shortName(r.name)));
-                    svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, fill:'#374151', 'font-weight':700}, r.gap ? ('+' + fmt(r.gap)) : 'лидер'));
+                    const nameAttrs = {x:inside ? L+8 : L+barW+8, y:y+4, 'font-size':12, 'font-weight':700};
+                    if (inside) nameAttrs.fill = textOn(r.color); else nameAttrs.class = 'rc-chart-value';
+                    svg.appendChild(svgEl('text', nameAttrs, shortName(r.name)));
+                    svg.appendChild(svgEl('text', {x:W-R, y:y+4, 'text-anchor':'end', 'font-size':12, 'font-weight':700, class:'rc-chart-value'}, r.gap ? ('+' + fmt(r.gap)) : 'лидер'));
                 });
                 meta.textContent = 'Финиш · ' + data.title + (mode === 'all' ? ' · общий старт' : ' · ' + cats()[0].name);
                 note.textContent = 'Итоговое отставание от победителя.';

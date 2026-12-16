@@ -386,7 +386,7 @@
         </div>
     </div>
 
-    <div class="save-bar">
+    <div class="save-bar" hidden>
         <span id="save-status" class="cats-status"></span>
     </div>
 </form>
@@ -484,7 +484,11 @@
             const feeOn = card.dataset.fee === '1';
             sub.appendChild(el('span', feeOn ? 'm-paid' : 'm-unpaid',
                                 feeOn ? 'Взнос оплачен' : 'Взнос не отмечен'));
-            if (mismatch) sub.appendChild(el('span', 'm-warn', '⚠ категория'));
+            if (mismatch) {
+                const mismatchLabel = row.querySelector('.mismatch-note');
+                sub.appendChild(el('span', 'm-warn m-person-mismatch',
+                    (mismatchLabel && mismatchLabel.textContent.trim()) || '⚠ не подходит под условия'));
+            }
             main.appendChild(sub);
 
             const more = el('button', 'm-row-more', '⋯');
@@ -631,6 +635,7 @@ body.modal-open { overflow: hidden; }
     position: sticky; bottom: 12px;
     z-index: 5;
 }
+.save-bar[hidden] { display: none; }
 .btn-save-all {
     background:var(--ok, #16a34a); font-size: 16px;
     padding: 10px 24px; font-weight: 700;
@@ -1284,6 +1289,8 @@ tr.row-selected td { background:var(--primary-soft, #eff6ff); }
 
     function setStatus(text, kind) {
         if (!statusEl) return;
+        const bar = statusEl.closest('.save-bar');
+        if (bar) bar.hidden = !text;
         statusEl.textContent = text;
         statusEl.className = 'cats-status ' + (kind || '');
     }

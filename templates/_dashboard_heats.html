@@ -1,6 +1,15 @@
+{% macro participants_word(n) -%}
+{%- set n = n|int -%}
+{%- set mod10 = n % 10 -%}
+{%- set mod100 = n % 100 -%}
+{%- if mod10 == 1 and mod100 != 11 -%}участник
+{%- elif mod10 >= 2 and mod10 <= 4 and not (mod100 >= 12 and mod100 <= 14) -%}участника
+{%- else -%}участников
+{%- endif -%}
+{%- endmacro %}
 {% macro stat_chips(item) %}
     <div class="dash-stats">
-        <span class="stat"><b>{{ item.total }}</b> участников</span>
+        <span class="stat"><b>{{ item.total }}</b> {{ participants_word(item.total) }}</span>
         <span class="stat running"><b>{{ item.running_count }}</b> на дистанции</span>
         <span class="stat done"><b>{{ item.finished_count }}</b> финишировали</span>
         {% if item.dnf_count %}<span class="stat dnf"><b>{{ item.dnf_count }}</b> DNF</span>{% endif %}

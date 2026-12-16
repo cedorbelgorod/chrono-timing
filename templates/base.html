@@ -24,7 +24,7 @@
 </head>
 <body class="{{ 'embed' if request.args.get('embed') == '1' else '' }}">
 {% if not public_view %}
-<header>
+<header{% if server_admin %} class="server-admin"{% endif %}>
     {% set _role = session.get('role') or 'judge' %}
     {% set _role_label = 'Администратор' if _role == 'admin'
                          else ('Хронометрист' if _role == 'timekeeper' else 'Судья') %}

@@ -160,11 +160,17 @@
 .links-table tbody tr:nth-child(even) { background: var(--surface-2, #fafbfc); }
 @media (max-width: 720px) {
     .links-grid { grid-template-columns: 1fr; }
+    .links-grid .link-input { flex-basis: 100%; width: 100%; }
+    .links-grid .link-row > .btn { flex: 1 1 100px; }
 }
 </style>
 
 <script>
 (function () {
+    document.querySelectorAll('.link-input').forEach(function (input) {
+        if (!input.title) input.title = input.value;
+    });
+
     function fallbackCopy(input) {
         try {
             input.removeAttribute('readonly');
@@ -201,6 +207,7 @@
         input.className = 'link-input short-url';
         input.readOnly = true;
         input.value = url;
+        input.title = url;
         var copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'btn btn-sm btn-secondary';

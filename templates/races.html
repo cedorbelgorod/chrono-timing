@@ -950,6 +950,14 @@
     .so-move-btn + .so-move-btn { margin-left: 6px; }
     .so-move { width: auto; }
     .dnf-check input[type=checkbox] { width: 24px; height: 24px; }
+    .heat-time-edit,
+    .heat-time-del {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 44px; min-height: 44px;
+        padding: 8px 10px !important; font-size: 13px !important;
+        line-height: 1.2 !important;
+    }
+    .heat-finish-edit { margin-left: 6px !important; }
 }
 </style>
 
@@ -2062,6 +2070,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (box.dataset.nowTs) ChronoTimers.setServerOffset(parseFloat(box.dataset.nowTs));
     let last = box.innerHTML.trim();
     let busy = false;
+    let pendingForce = false;
 
     // B9: индикатор связи и «данные устарели». Отметка ставится только после
     // УСПЕШНОГО ответа: если fetch упал, судья видит, что данные не обновляются,
@@ -2116,7 +2125,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function refresh(force) {
-        if (busy || document.hidden) return;
+        if (document.hidden) return;
+        // Принудительное обновление после сохранения не должно теряться,
+        // если в этот момент уже идёт плановый polling.
+        if (busy) {
+            if (force) pendingForce = true;
+            return;
+        }
         // не перерисовываем карточки, пока открыт диалог подтверждения:
         // иначе форма удаления отсоединяется от документа и первый клик теряется
         if (!force && (window.__uiConfirmOpen || window.__uiFinishOpen)) return;
@@ -2178,6 +2193,10 @@ document.addEventListener('DOMContentLoaded', () => {
             markFail();
         } finally {
             busy = false;
+            if (pendingForce) {
+                pendingForce = false;
+                refresh(true);
+            }
         }
     }
 
@@ -2320,11 +2339,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (dnsBtn) {
                 e.preventDefault();
                 var who = rowWho(dnsBtn);
+                var dnsRow = dnsBtn.closest('tr');
+                var onCourse = dnsRow && dnsRow.dataset.status === 'running';
                 if (typeof window.uiConfirm === 'function') {
+                    var dnsMsg;
+                    if (onCourse) {
+                        dnsMsg = who
+                            ? ('Отметить DNS: ' + who + '? Участник уже на дистанции — отметить как не стартовавшего?')
+                            : 'Участник уже на дистанции — отметить как не стартовавшего (DNS)?';
+                    } else {
+                        dnsMsg = who
+                            ? ('Отметить DNS: ' + who + '? Участник не выйдет на старт.')
+                            : 'Отметить участника как DNS? Он не выйдет на старт.';
+                    }
                     var ok = await window.uiConfirm(
-                        who ? ('Отметить DNS: ' + who + '? Участник не выйдет на старт.')
-                            : 'Отметить участника как DNS? Он не выйдет на старт.',
-                        { okText: 'DNS', danger: true });
+                        dnsMsg, { okText: 'DNS', danger: true });
                     if (!ok) return;
                 }
                 postRowAction(dnsBtn, 'set_dns', 'Отмечен DNS');
@@ -2585,6 +2614,9 @@ document.addEventListener('DOMContentLoaded', () => {
                       box.dataset.startAt = startAtInput.value;
                       refreshNumbers();
                       setStatus('Время старта сохранено', 'ok');
+                      // Блок отсчёта зависит от start_at: перерисовываем его
+                      // принудительно, даже если фокус остался в списке стартов.
+                      if (typeof window.__refreshHeats === 'function') window.__refreshHeats();
                   })
                   .catch(function (err) { setStatus('Ошибка: ' + (err.message || 'нет связи'), 'err'); });
             });

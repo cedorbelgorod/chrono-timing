@@ -142,7 +142,11 @@
 
 <style>
 .pen-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.pen-form select, .pen-form input[type=text], .pen-form input[type=number] { font-size: 14px; }
+.pen-form select, .pen-form input[type=text], .pen-form input[type=number] { font-size: 14px; min-width: 0; max-width: 100%; }
+.pen-form select[name="race_id"] { flex: 1 1 100%; }
+@media (min-width: 721px) {
+    .pen-form select[name="race_id"] { flex-basis: auto; }
+}
 .pen-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; }
 .pen-row b { color:var(--gap-text); }
 .pen-link { color:var(--primary); text-decoration: none; font-size: 14px; }
