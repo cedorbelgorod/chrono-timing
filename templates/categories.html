@@ -108,7 +108,7 @@
                 <th class="th-sel"><input type="checkbox" id="sel-all-cats" title="Выбрать все категории"></th>
                 <th class="th-sort">Сортировка</th>
                 <th class="th-name">Название</th>
-                <th class="th-laps">{{ 'Дистанция' if is_tri else 'Кругов' }}</th>
+                <th class="th-laps">{{ 'Дистанция' if is_tri else 'Круг / кругов' }}</th>
                 <th class="th-cnt" title="Сколько участников в категории. Пустая — красная, меньше 3 — жёлтая">Участники</th>
                 <th class="th-act" aria-label="Действия"></th>
             </tr>
@@ -120,9 +120,7 @@
             {% set err = row_errors.get(cat.id) if row_errors else none %}
             {% set cnt = counts.get(cat.id, 0) %}
             {% set g = (s.gender if s else cat.gender) or '' %}
-            {% set has_cond = g or (s.age_range if s else cat.age_range)
-                              or (s.lap_length if s else cat.lap_length) or (s.hd if s else cat.hd)
-                              or (s.ms if s else cat.ms) or (s.ts if s else cat.ts) %}
+            {% set has_cond = g or (s.age_range if s else cat.age_range) %}
             <tr class="cat-row {{ 'row-overlap' if ov }} {{ 'row-error' if err }} {{ 'cat-empty' if not cnt }} {{ 'cat-few' if cnt and cnt < 3 }}"
                 data-id="{{ cat.id }}"
                 data-laps="{{ cat.laps_total }}"
@@ -151,12 +149,6 @@
                     {% if age_hint %}
                         <div class="cat-age">{{ age_hint }}</div>
                     {% endif %}
-                    {% if not is_tri %}
-                    {% set cat_lap = (laps|selectattr('id', 'equalto', cat.lap_type_id)|list|first) if cat.lap_type_id else none %}
-                    {% if cat_lap %}
-                        <div class="cat-age cat-lap-name" data-cat-lap>Круг: {{ cat_lap.name }}</div>
-                    {% endif %}
-                    {% endif %}
                     {% if ov %}
                         <div class="cat-overlap">⚠ условия пересекаются: {{ ov|join(', ') }}</div>
                     {% endif %}
@@ -175,14 +167,26 @@
                         {% endfor %}
                     </select>
                     {% else %}
-                    <span class="stepper">
-                        <button type="button" class="step-btn" data-step="-1" tabindex="-1"
-                                aria-label="Меньше кругов">−</button>
-                        <input type="number" name="cat_{{ cat.id }}_laps"
-                               value="{{ s.laps if s else cat.laps_total }}" min="1" required
-                               class="row-input laps-input {{ 'input-error' if err and err[1] == 'laps' else '' }}">
-                        <button type="button" class="step-btn" data-step="1" tabindex="-1"
-                                aria-label="Больше кругов">+</button>
+                    <span class="laps-edit">
+                        <span class="stepper">
+                            <button type="button" class="step-btn" data-step="-1" tabindex="-1"
+                                    aria-label="Меньше кругов">−</button>
+                            <input type="number" name="cat_{{ cat.id }}_laps"
+                                   value="{{ s.laps if s else cat.laps_total }}" min="1" required
+                                   class="row-input laps-input {{ 'input-error' if err and err[1] == 'laps' else '' }}">
+                            <button type="button" class="step-btn" data-step="1" tabindex="-1"
+                                    aria-label="Больше кругов">+</button>
+                        </span>
+                        <select name="cat_{{ cat.id }}_lap_id" class="row-input lap-select" required
+                                title="Какой круг едет категория"
+                                aria-label="Круг для категории {{ cat.name }}">
+                            {% for lap in laps %}
+                            <option value="{{ lap.id }}"
+                                    {{ 'selected' if (s.lap_type_id if s else cat.lap_type_id)|string == lap.id|string }}>
+                                {{ lap.name }}{% if lap.length_km %} · {{ lap.length_km }} км{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
                     </span>
                     {% endif %}
                 </td>
@@ -197,7 +201,7 @@
                 <td class="td-act" data-label="">
                     <button type="button" class="icon-btn gear {{ 'active' if has_cond }}"
                             data-modal="cat-modal-{{ cat.id }}"
-                            title="Условия категории: пол, годы рождения, трасса">⚙</button>
+                            title="Условия категории: пол и возраст">⚙</button>
                     <button type="button" class="icon-btn trash del-btn"
                             data-del-url="{{ url_for('category_delete', catid=cat.id) }}"
                             data-confirm="Удалить категорию «{{ cat.name }}»?"
@@ -299,18 +303,6 @@
                         {% set modal_hint = age_hints.get(cat.id) %}
                         {% if modal_hint %}<span class="cat-age">{{ modal_hint }}</span>{% endif %}
                     </label>
-                    {% if not is_tri %}
-                    <label class="fld wide"><span>Круг</span>
-                        <select name="cat_{{ cat.id }}_lap_id" required>
-                            {% for lap in laps %}
-                            <option value="{{ lap.id }}"
-                                    {{ 'selected' if (s.lap_type_id if s else cat.lap_type_id)|string == lap.id|string }}>
-                                {{ lap.name }}{% if lap.length_km %} · {{ lap.length_km }} км{% endif %}
-                            </option>
-                            {% endfor %}
-                        </select>
-                    </label>
-                    {% endif %}
                 </div>
                 <div class="cat-modal-foot">
                     
@@ -524,6 +516,11 @@
 #cats-table .name-input { font-size: 15px; font-weight: 600; width: 100%; }
 #cats-table .sort-input { width: 52px !important; text-align: center; font-variant-numeric: tabular-nums; }
 #cats-table .laps-input { width: 40px !important; text-align: center; font-variant-numeric: tabular-nums; }
+#cats-table .laps-edit { display: inline-flex; align-items: center; gap: 6px; }
+#cats-table .lap-select {
+    width: auto; min-width: 112px; max-width: 200px; padding: 5px 6px;
+    font-size: 12.5px; text-overflow: ellipsis;
+}
 #cats-table .input-error { border-color:var(--danger, #dc2626) !important; background:var(--input-error-bg, #fff5f5); }
 
 #cats-table input[type=number]::-webkit-outer-spin-button,
@@ -563,6 +560,7 @@
 /* B2: на сенсорном планшете кнопки-стрелки в таблице тоже не меньше 44px. */
 @media (pointer: coarse) {
     .step-btn { min-width: 44px; min-height: 44px; }
+    #cats-table .lap-select, #cats-table .distance-select { min-height: 44px; }
 }
 .icon-btn.trash:hover { background:var(--err-bg, #fee2e2); color:var(--danger, #dc2626); }
 @media (hover: none) { .icon-btn { opacity: 1; } }
@@ -909,16 +907,18 @@ body.modal-open { overflow: hidden; }
     }
 
     function updateLap(row, data) {
-        if (!data || !data.lap_name) return;
-        var el = row.querySelector('[data-cat-lap]');
-        if (!el) {
-            el = document.createElement('div');
-            el.className = 'cat-age cat-lap-name';
-            el.setAttribute('data-cat-lap', '');
-            var cell = row.querySelector('.td-name');
-            if (cell) cell.appendChild(el);
+        if (!data || data.lap_type_id === undefined) return;
+        var lapId = data.lap_type_id == null ? '' : String(data.lap_type_id);
+        var sel = row.querySelector('select[name$="_lap_id"]');
+        if (sel && lapId) sel.value = lapId;
+        row.dataset.lapId = lapId;
+        // Скрытая на мобильном карточка должна получить тот же выбор,
+        // если страницу потом открыть в узком окне или повернуть планшет.
+        var card = document.querySelector('.m-cat-card[data-id="' + row.dataset.id + '"]');
+        if (card) {
+            card.dataset.lapId = lapId;
+            if (data.lap_name) card.dataset.lapName = data.lap_name;
         }
-        el.textContent = 'Круг: ' + data.lap_name;
     }
 
     function updateDistance(row, data) {
