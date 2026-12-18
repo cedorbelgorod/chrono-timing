@@ -4,13 +4,13 @@
 
     var style = document.createElement('style');
     style.textContent =
-        '.pac-box{position:fixed;z-index:9999;background:#fff;border:1px solid #d1d5db;border-radius:10px;' +
+        '.pac-box{position:fixed;z-index:9999;background:var(--surface,#fff);border:1px solid var(--border-strong,#d1d5db);border-radius:10px;' +
         'box-shadow:0 12px 32px rgba(0,0,0,.16);max-height:290px;overflow:auto;display:none;padding:4px;' +
         'font-family:-apple-system,"Segoe UI",Roboto,sans-serif}' +
         '.pac-item{padding:9px 12px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.3}' +
-        '.pac-item:hover,.pac-item.on{background:#eff6ff}' +
-        '.pac-name{font-weight:600;color:#111827}' +
-        '.pac-meta{color:#6b7280;font-size:12px;margin-top:2px}';
+        '.pac-item:hover,.pac-item.on{background:var(--primary-soft,#eff6ff)}' +
+        '.pac-name{font-weight:600;color:var(--text,#111827)}' +
+        '.pac-meta{color:var(--text-3,#6b7280);font-size:12px;margin-top:2px}';
     document.head.appendChild(style);
 
     function resolve(x) {
